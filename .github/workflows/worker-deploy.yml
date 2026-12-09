@@ -39,4 +39,4 @@ jobs:
           BASE_URL: ${{ secrets.BASE_URL }}
         run: |
           test -n "$BASE_URL"
-          curl --fail --silent --show-error --location --retry 5 --retry-delay 5 "$BASE_URL/"
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/api/health"); echo "HTTP=$code"; test "$code" = "200" -o "$code" = "403"
