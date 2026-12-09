@@ -1634,13 +1634,27 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   const msg = String(body.message || "").trim().slice(0, 2000);
   const img = typeof body.img === "string" && body.img.length < 1000000 ? body.img : "";
   if (!msg && !img) return bad("اكتب سؤالك أو أرفق صورة");
-  if (!env.GEMINI_API_KEY) {
+  const apiKey = String(env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) {
     return J({ reply: "لم يتم ضبط مفتاح GEMINI_API_KEY في إعدادات الخادم بعد." });
   }
-  const contents = (Array.isArray(body.history) ? body.history.slice(-10) : []).map((m) => ({
-    role: m.role === "model" ? "model" : "user",
-    parts: [{ text: String(m.text || "").slice(0, 1200) }],
-  }));
+  /** @type {Array<{role: string, parts: any[]}>} */
+  const contents = [];
+  const rawHist = Array.isArray(body.history) ? body.history.slice(-10) : [];
+  for (const m of rawHist) {
+    const role = m && m.role === "model" ? "model" : "user";
+    const t = String((m && m.text) || "").trim().slice(0, 1200);
+    if (!t) continue;
+    if (contents.length === 0 && role !== "user") continue;
+    if (contents.length > 0 && contents[contents.length - 1].role === role) {
+      contents[contents.length - 1].parts.push({ text: t });
+    } else {
+      contents.push({ role, parts: [{ text: t }] });
+    }
+  }
+  if (contents.length > 0 && contents[contents.length - 1].role === "user") {
+    contents.pop();
+  }
   /** @type {any[]} */
   const userParts = [{ text: msg || "حلّ أو صحّح ما في هذه الصورة" }];
   if (img) userParts.push({ inlineData: { mimeType: "image/jpeg", data: img } });
@@ -1666,7 +1680,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
     {
       method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: sysPrompt }] },
         contents,
@@ -1674,7 +1688,8 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     }
   );
   const j = await r.json().catch(() => ({}));
-  const reply = j?.candidates?.[0]?.content?.parts?.[0]?.text || "تعذّر الحصول على رد حالياً.";
+  const errMsg = j?.error?.message ? String(j.error.message) : "";
+  const reply = j?.candidates?.[0]?.content?.parts?.[0]?.text || (errMsg ? `تعذّر الحصول على رد: ${errMsg}` : "تعذّر الحصول على رد حالياً.");
   return J({ reply });
 }
 
@@ -1911,7 +1926,7 @@ if (p === "/api/quiz/generate-from-booklet" && req.method === "POST" && MGR.incl
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
     {
       method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      headers: { "content-type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY || "").trim() },
       body: JSON.stringify({
         contents: [{ role: "user", parts }],
         generationConfig: { responseMimeType: "application/json" },
@@ -2011,7 +2026,7 @@ if (p === "/api/bank/check" && req.method === "POST") {
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
     {
       method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      headers: { "content-type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY || "").trim() },
       body: JSON.stringify({
         contents: [{
           role: "user",
