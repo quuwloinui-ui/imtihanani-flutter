@@ -41,7 +41,7 @@ class AppThemeColors {
 }
 
 class AppTheme {
-  static const Color defaultPrimary = Color(0xFF0F766E);
+  static const Color defaultPrimary = Color(0xFF0D9488);
 
   static bool isValidHex(String? s) =>
       s != null && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(s);
@@ -81,9 +81,9 @@ class AppTheme {
 
   static AppThemeColors colorsFor(Brightness brightness, String? customHex) {
     final dark = brightness == Brightness.dark;
-    Color pr = dark ? const Color(0xFF38B2AC) : defaultPrimary;
-    Color pt = dark ? const Color(0xFF071B1A) : Colors.white;
-    Color ps = dark ? const Color(0xFF163235) : const Color(0xFFE6F4F1);
+    Color pr = dark ? const Color(0xFF00D4AA) : defaultPrimary;
+    Color pt = dark ? const Color(0xFF041E19) : Colors.white;
+    Color ps = dark ? const Color(0xFF0C2D27) : const Color(0xFFE6F7F5);
 
     if (isValidHex(customHex)) {
       pr = hexToColor(customHex!);
@@ -96,49 +96,49 @@ class AppTheme {
       pt = relativeLuminance(pr) > 0.4 ? const Color(0xFF0F1B33) : Colors.white;
       ps = mixColor(
         pr,
-        dark ? const Color(0xFF0F141B) : Colors.white,
+        dark ? const Color(0xFF0A111F) : Colors.white,
         dark ? 0.78 : 0.88,
       );
     }
 
     if (dark) {
       return AppThemeColors(
-        bg: const Color(0xFF0F141B),
-        surface: const Color(0xFF171E28),
-        text: const Color(0xFFE8EEF5),
-        muted: const Color(0xFF94A3B8),
+        bg: const Color(0xFF080C10),
+        surface: const Color(0xFF10161D),
+        text: const Color(0xFFF1F5F9),
+        muted: const Color(0xFF8B9BB4),
         primary: pr,
         onPrimary: pt,
         primarySoft: ps,
-        border: const Color(0xFF232D3B),
-        line: const Color(0xFF2D394A),
-        error: const Color(0xFFF87171),
-        ok: const Color(0xFF34D399),
-        okBg: const Color.fromRGBO(52, 211, 153, 0.13),
-        warn: const Color(0xFFFBBF24),
-        warnBg: const Color.fromRGBO(251, 191, 36, 0.13),
-        no: const Color(0xFFF87171),
-        noBg: const Color.fromRGBO(248, 113, 113, 0.13),
+        border: const Color(0xFF1C2530),
+        line: const Color(0xFF253140),
+        error: const Color(0xFFFF8087),
+        ok: const Color(0xFF4FD6A0),
+        okBg: const Color.fromRGBO(79, 214, 160, 0.14),
+        warn: const Color(0xFFF5C15A),
+        warnBg: const Color.fromRGBO(245, 193, 90, 0.14),
+        no: const Color(0xFFFF8087),
+        noBg: const Color.fromRGBO(255, 128, 135, 0.14),
       );
     }
 
     return AppThemeColors(
-      bg: const Color(0xFFF7F8FA),
-      surface: const Color(0xFFFFFFFF),
-      text: const Color(0xFF111827),
-      muted: const Color(0xFF64748B),
+      bg: const Color(0xFFF6F7F4),
+      surface: Colors.white,
+      text: const Color(0xFF0D1512),
+      muted: const Color(0xFF5A6B65),
       primary: pr,
       onPrimary: pt,
       primarySoft: ps,
-      border: const Color(0xFFE5E9F0),
-      line: const Color(0xFFD5DCE6),
-      error: const Color(0xFFDC2626),
-      ok: const Color(0xFF059669),
-      okBg: const Color(0xFFD1FAE5),
-      warn: const Color(0xFFD97706),
-      warnBg: const Color(0xFFFEF3C7),
-      no: const Color(0xFFDC2626),
-      noBg: const Color(0xFFFEE2E2),
+      border: const Color(0xFFE2E7E4),
+      line: const Color(0xFFCED6D2),
+      error: const Color(0xFFC0262D),
+      ok: const Color(0xFF12805C),
+      okBg: const Color(0xFFDCF5EA),
+      warn: const Color(0xFFA15C07),
+      warnBg: const Color(0xFFFDF0D5),
+      no: const Color(0xFFC0262D),
+      noBg: const Color(0xFFFDE4E4),
     );
   }
 
@@ -168,69 +168,33 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: textTheme,
-      dividerTheme: DividerThemeData(
-        color: c.border,
-        thickness: 1,
-        space: 1,
-      ),
       cardTheme: CardThemeData(
         color: c.surface,
         elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
           side: BorderSide(color: c.border),
         ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: c.surface,
-        selectedColor: c.primarySoft,
-        side: BorderSide(color: c.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
-        labelStyle: GoogleFonts.cairo(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
-          color: c.text,
-        ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.transparent,
-        indicatorColor: c.primarySoft,
-        elevation: 0,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return GoogleFonts.cairo(
-            fontSize: 11.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? c.primary : c.muted,
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          final selected = states.contains(WidgetState.selected);
-          return IconThemeData(
-            size: 22,
-            color: selected ? c.primary : c.muted,
-          );
-        }),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: c.surface,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.border),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c.line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.border),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c.line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.primary, width: 1.4),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c.primary, width: 1.8),
         ),
-        hintStyle: TextStyle(color: c.muted.withValues(alpha: 0.78)),
+        hintStyle: TextStyle(color: c.muted.withValues(alpha: 0.8)),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -239,24 +203,10 @@ class AppTheme {
           minimumSize: const Size(0, 44),
           elevation: 0,
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           textStyle: GoogleFonts.cairo(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: c.primary,
-          foregroundColor: c.onPrimary,
-          minimumSize: const Size(0, 44),
-          elevation: 0,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          textStyle: GoogleFonts.cairo(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w700,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
@@ -265,11 +215,11 @@ class AppTheme {
           backgroundColor: c.surface,
           foregroundColor: c.text,
           minimumSize: const Size(0, 44),
-          side: BorderSide(color: c.border),
+          side: BorderSide(color: c.line),
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           textStyle: GoogleFonts.cairo(
-            fontSize: 14.5,
+            fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
         ),
