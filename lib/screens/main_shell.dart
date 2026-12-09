@@ -203,46 +203,56 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ),
               ),
-            Expanded(child: ResponsiveContainer(child: _buildBody(cur))),
+            Expanded(
+              child: ResponsiveContainer(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  switchInCurve: Curves.easeOut,
+                  switchOutCurve: Curves.easeIn,
+                  child: KeyedSubtree(
+                    key: ValueKey(cur),
+                    child: _buildBody(cur),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
-        bottomNavigationBar: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: c.border),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+            color: c.surface,
+            border: Border(
+              top: BorderSide(color: c.border.withValues(alpha: 0.9)),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(28),
-              child: NavigationBar(
-                height: 66,
-                backgroundColor: Colors.transparent,
-                indicatorColor: c.primarySoft,
-                selectedIndex: navIndex < 0 ? 0 : navIndex,
-                onDestinationSelected: (idx) => _selectTab(tabs[idx].key),
-                destinations: tabs.map((t) {
-                  final badge = t.key == 'ch' && totalUnread > 0;
-                  return NavigationDestination(
-                    icon: badge
-                        ? Badge(
-                            label:
-                                Text(totalUnread > 9 ? '9+' : '$totalUnread'),
-                            child: Icon(t.icon),
-                          )
-                        : Icon(t.icon),
-                    label: t.label,
-                  );
-                }).toList(),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.04),
+                blurRadius: 12,
+                offset: const Offset(0, -3),
               ),
+            ],
+          ),
+          child: SafeArea(
+            top: false,
+            child: NavigationBar(
+              height: 64,
+              backgroundColor: Colors.transparent,
+              indicatorColor: c.primarySoft,
+              selectedIndex: navIndex < 0 ? 0 : navIndex,
+              onDestinationSelected: (idx) => _selectTab(tabs[idx].key),
+              destinations: tabs.map((t) {
+                final badge = t.key == 'ch' && totalUnread > 0;
+                return NavigationDestination(
+                  icon: badge
+                      ? Badge(
+                          label:
+                              Text(totalUnread > 9 ? '9+' : '$totalUnread'),
+                          child: Icon(t.icon),
+                        )
+                      : Icon(t.icon),
+                  label: t.label,
+                );
+              }).toList(),
             ),
           ),
         ),
