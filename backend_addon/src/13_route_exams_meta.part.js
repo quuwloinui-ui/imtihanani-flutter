@@ -1,0 +1,108 @@
+// @ts-check
+  if (p === "/api/boot") {
+    let me = { code: A.c, name: A.n, role: A.r, grd: "", tg: false };
+    if (!["owner", "admin", "guest"].includes(A.r)) { const u = await fget(env, "usr", A.c); if (!u || isLocked(u)) return bad("الحساب غير متاح", 401); me = pub(u); }
+    const gl = await groups(env); const mg = me.role === "student" ? sg(me) : (me.role === "teacher" || me.role === "group_admin") ? await myGroupIds(env, A) : []; me.gname = gl.filter((x) => mg.includes(x.id)).map((x) => x.name).join("، ");
+    return sessionResponse({ user: me, now: Date.now(), bot: await botName(env) }, await mkToken(env, { c: A.c, r: A.r, n: A.n, e: (me.role === "student" && Number(me.exp) > 0) ? Math.min(Date.now() + SESSION_MS, Number(me.exp)) : Date.now() + SESSION_MS, pv: A.pv })); // تجديد الجلسة عند كل فتح
+  }
+  if (p === "/api/exams") {
+    if (isStaff && url.searchParams.get("fresh") === "1") bust("exams"); // الإدارة بعد إضافة/حذف: اقرأ من القاعدة مباشرة (كاش كل نسخة من الخادم منفصل)
+    const L = await examsFor(env, A), t = Date.now();
+    if (isStaff) return J({ exams: L, now: t });
+    return J({ exams: L.map((e) => ({ ...e, qimgs: t >= e.start ? e.qimgs || [] : [], aimgs: e.ended || t > e.start + e.mins * 60000 ? e.aimgs || [] : [] })), now: t });
+  }
+
+  if (p === "/api/classes") {
+    let L = await classes(env);
+    if (!ADM.includes(A.r)) { const mine = new Set(await myGroupIds(env, A)), ids = new Set((await groups(env)).filter((g) => mine.has(g.id)).map((g) => g.classId).filter(Boolean)); L = L.filter((x) => ids.has(x.id)); }
+    return J({ classes: L });
+  }
+  if (p === "/api/subjects") {
+    let L = await subjects(env);
+    if (!ADM.includes(A.r)) { const mine = new Set(await myGroupIds(env, A)), ids = new Set((await groups(env)).filter((g) => mine.has(g.id)).map((g) => g.subjectId).filter(Boolean)); L = L.filter((x) => ids.has(x.id)); }
+    return J({ subjects: L });
+  }
+  if (p === "/api/class" && ADM.includes(A.r)) {
+    const oldId = body.id ? lc(body.id) : "", id = oldId || "cl_" + genCode(10), name = String(body.name || "").trim().slice(0, 100);
+    if (!name) return bad("اسم الصف مطلوب");
+    const obj = { id, name, code: String(body.code || "").trim().slice(0, 30), active: body.active !== false, order: Number(body.order) || 0 };
+    if (oldId && !(await fget(env, "cl", id))) return bad("الصف غير موجود", 404);
+    if (oldId) await fupd(env, "cl", id, obj); else if (!(await fcreate(env, "cl", id, obj))) return bad("المعرف مستخدم", 409);
+    bust("classes"); return J({ class: obj });
+  }
+  if (p === "/api/class/del" && FULL.includes(A.r)) {
+    const id = lc(body.id); if (!id) return bad("المعرف مطلوب");
+    if ((await groups(env)).some((g) => g.classId === id)) return bad("لا يمكن حذف صف مرتبط بمجموعات", 409);
+    await fdel(env, "cl", id); bust("classes"); return J({ ok: true });
+  }
+  if (p === "/api/subject" && ADM.includes(A.r)) {
+    const oldId = body.id ? lc(body.id) : "", id = oldId || "sb_" + genCode(10), name = String(body.name || "").trim().slice(0, 100);
+    if (!name) return bad("اسم المادة مطلوب");
+    const obj = { id, name, code: String(body.code || "").trim().slice(0, 30), active: body.active !== false, order: Number(body.order) || 0 };
+    if (oldId && !(await fget(env, "sb", id))) return bad("المادة غير موجودة", 404);
+    if (oldId) await fupd(env, "sb", id, obj); else if (!(await fcreate(env, "sb", id, obj))) return bad("المعرف مستخدم", 409);
+    bust("subjects"); return J({ subject: obj });
+  }
+  if (p === "/api/subject/del" && FULL.includes(A.r)) {
+    const id = lc(body.id); if (!id) return bad("المعرف مطلوب");
+    if ((await groups(env)).some((g) => g.subjectId === id)) return bad("لا يمكن حذف مادة مرتبطة بمجموعات", 409);
+    await fdel(env, "sb", id); bust("subjects"); return J({ ok: true });
+  }
+
+  if (p === "/api/exam" && MGR.includes(A.r)) {
+    const id = body.id ? String(body.id) : "e" + Date.now().toString(36);
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || id.includes("__")) return bad("معرّف غير صالح");
+    const old = body.id ? await fget(env, "exm", id) : null;
+    if (old && !(await canEditEx(env, A, old))) return bad("لا تملك صلاحية على هذا الامتحان", 403);
+    const gall = (await groups(env)).map((g) => g.id);
+    let gids = body.gids === undefined && old ? exG(old) : cleanG(body.gids).filter((g) => gall.includes(g));
+    if (A.r === "teacher" || A.r === "group_admin") {
+      const mine = await myGroupIds(env, A);
+      if (!gids.length || !gids.every((g) => mine.includes(g))) return bad("اختر مجموعة واحدة أو أكثر من مجموعاتك", 403);
+    } else if (body.gids !== undefined && Array.isArray(body.gids) && body.gids.length && !gids.length) return bad("المجموعات المختارة غير موجودة");
+    const e = cleanExam({ ...body, gids, by: old ? old.by : A.c, ended: old ? old.ended : false, pub: old ? old.pub : false, qimgs: old ? old.qimgs : [], aimgs: old ? old.aimgs : [] }, id);
+    await fset(env, "exm", id, e); bust("exams");
+    return J({ exam: e });
+  }
+  if (p === "/api/exam/end" && [...MGR, "assistant"].includes(A.r)) {
+    const ex0 = await examGet(env, A, String(body.id));
+    if (!ex0) return bad("الامتحان غير موجود", 404);
+    if ((A.r === "teacher" || A.r === "group_admin") && !(await canEditEx(env, A, ex0))) return bad("هذا امتحان موحّد من الإدارة", 403); // بدون هذا الفحص كان PATCH ينشئ وثيقة امتحان فارغة
+    await fupd(env, "exm", String(body.id), { ended: true }); bust("exams");
+    return J({ ok: true });
+  }
+  if (p === "/api/exam/pub" && [...MGR, "assistant"].includes(A.r)) { const ex0 = await examGet(env, A, String(body.id)); if (!ex0) return bad("الامتحان غير موجود", 404); if ((A.r === "teacher" || A.r === "group_admin") && !(await canEditEx(env, A, ex0))) return bad("هذا امتحان موحّد من الإدارة", 403); await fupd(env, "exm", String(body.id), { pub: !!body.v }); bust("exams"); return J({ ok: true }); }
+  if (p === "/api/imgup" && MGR.includes(A.r)) {
+    const ex = await examGet(env, A, String(body.exam)); const k = body.kind === "a" ? "aimgs" : "qimgs";
+    if (!ex) return bad("الامتحان غير موجود", 404);
+    if (!(await canEditEx(env, A, ex))) return bad("لا تملك صلاحية على هذا الامتحان", 403);
+    const d = String(body.d || ""); if (d.length < 100 || d.length > 900000 || !d.startsWith("/9j/") || !/^[A-Za-z0-9+/=]+$/.test(d)) return bad("الصورة غير صالحة أو كبيرة");
+    if ((ex[k] || []).length >= 15) return bad("الحد الأقصى 15 صورة");
+    const id = "i" + Date.now().toString(36) + genCode(3);
+    await fset(env, "img", id, { exam: ex.id, kind: body.kind === "a" ? "a" : "q", d });
+    await fupd(env, "exm", ex.id, { [k]: [...(ex[k] || []), id] }); bust("exams");
+    return J({ id });
+  }
+  if (p === "/api/imgdel" && MGR.includes(A.r)) {
+    const ex = await examGet(env, A, String(body.exam)); if (!ex) return bad("غير موجود", 404);
+    if (!(await canEditEx(env, A, ex))) return bad("لا تملك صلاحية على هذا الامتحان", 403);
+    const id = String(body.id);
+    await fupd(env, "exm", ex.id, { qimgs: (ex.qimgs || []).filter((x) => x !== id), aimgs: (ex.aimgs || []).filter((x) => x !== id) });
+    PIC.delete(id); await fdel(env, "img", id); bust("exams"); return J({ ok: true });
+  }
+  if (p === "/api/pic") {
+    const pidv = String(url.searchParams.get("id") || "x");
+    let im = PIC.get(pidv);
+    if (!im || Date.now() - im.at > 600000) {
+      const d = await fget(env, "img", pidv);
+      if (!d) { PIC.delete(pidv); return new Response("not found", { status: 404 }); }
+      im = { exam: d.exam, kind: d.kind, bytes: b64bytes(d.d), at: Date.now() };
+      PIC.set(pidv, im); if (PIC.size > 24) PIC.delete(PIC.keys().next().value);
+    }
+    if (!ADM.includes(A.r)) {
+      const ex = await examGet(env, A, im.exam); const t = Date.now();
+      if (!ex) return new Response("forbidden", { status: 403 });
+      if (!isStaff && (im.kind === "q" ? t < ex.start : !(ex.ended || t > ex.start + ex.mins * 60000))) return new Response("forbidden", { status: 403 });
+    }
+    return new Response(im.bytes, { headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
+  }

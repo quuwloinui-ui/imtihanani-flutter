@@ -1,0 +1,6 @@
+# انسخ هذا الملف إلى android/key.properties وأدخل بيانات مفتاح التوقيع الحقيقي
+# لا ترفع android/key.properties أو ملف .jks إلى Git أبداً
+storePassword=YOUR_KEYSTORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=upload
+storeFile=upload-keystore.jks

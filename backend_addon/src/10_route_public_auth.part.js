@@ -1,0 +1,70 @@
+// @ts-check
+async function api(env, req, url) {
+  const p = url.pathname;
+  if (p === "/api/client-log") {
+    // تقارير أعطال التطبيق: بدون جلسة (قد يقع العطل قبل الدخول)، لذلك محدودة بالمعدل والحجم ولا تُخزَّن في قاعدة البيانات؛ تظهر في سجلات Workers.
+    if (req.method !== "POST") return bad("طريقة الطلب غير مسموحة", 405);
+    if (!ipRate("clog|" + (req.headers.get("CF-Connecting-IP") || "x"), 20, 600000)) return bad("طلبات كثيرة", 429);
+    if (Number(req.headers.get("content-length") || 0) > 8192) return bad("الطلب كبير", 413);
+    const cb = await req.json().catch(() => ({}));
+    const clip = (v, n) => String(v == null ? "" : v).replace(/[\r\n]+/g, " ").slice(0, n);
+    console.error("client-error " + JSON.stringify({ w: clip(cb.where, 60), e: clip(cb.error, 400), s: clip(cb.stack, 1200), p: clip(cb.platform, 20), v: clip(cb.version, 20) }));
+    return J({ ok: true });
+  }
+  if (p === "/api/login" && req.method === "POST") return login(env, req, await req.json().catch(() => ({})));
+  if (p === "/api/login/google" && req.method === "POST") {
+    const ip = req.headers.get("CF-Connecting-IP") || "x";
+    if (!ipRate("login|" + ip, 2500, 60000)) return bad("طلبات كثيرة، حاول بعد قليل", 429);
+    const body = await req.json().catch(() => ({}));
+    const idToken = String(body.idToken || "").trim();
+    if (!idToken) return bad("رمز Google مفقود");
+    const gr = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
+    const gj = await gr.json().catch(() => ({}));
+    if (!gr.ok || !gj.sub || gj.email_verified === "false") return bad("فشل التحقق من حساب Google", 401);
+    const code = "g_" + String(gj.sub).slice(-10).toLowerCase();
+    let u = await fget(env, "usr", code).catch(() => null);
+    if (!u) {
+      const now = Date.now();
+      const trialEnd = now + TRIAL_MS;
+      u = {
+        id: code, code, name: String(gj.name || gj.email || "طالب Google").slice(0, 60),
+        email: String(gj.email || ""), role: "student", gids: [], locked: false,
+        prov: String(body.prov || "").slice(0, 40),
+        trialEnd, subEnd: 0, exp: trialEnd, at: now,
+      };
+      await fset(env, "usr", code, u);
+      bust("stu");
+    } else if (body.prov && !u.prov) {
+      u.prov = String(body.prov || "").slice(0, 40);
+      await fupd(env, "usr", code, { prov: u.prov });
+    }
+    if (isLocked(u)) return bad("الحساب موقوف مؤقتاً", 403);
+    const tok = await mkToken(env, { r: "student", n: u.name, c: code, e: Date.now() + SESSION_MS });
+    return sessionResponse({ user: pub(u), now: Date.now(), bot: env.BOT_USERNAME || "" }, tok);
+  }
+  if (p === "/api/login/guest" && req.method === "POST") {
+    const ip = req.headers.get("CF-Connecting-IP") || "x";
+    if (!ipRate("login|" + ip, 2500, 60000)) return bad("طلبات كثيرة، حاول بعد قليل", 429);
+    const guestCode = "guest_" + genCode(6).toLowerCase();
+    const guestUser = { code: guestCode, name: "طالب تجريبي", role: "guest", gids: [], tg: false, locked: false };
+    const tok = await mkToken(env, { r: "guest", n: guestUser.name, c: guestCode, e: Date.now() + 86400000 });
+    return sessionResponse({ user: guestUser, now: Date.now(), bot: "" }, tok);
+  }
+  if (p === "/api/logout" && req.method === "POST") return clearSessionResponse();
+  // تحميل الملفات المصدّرة (PDF): رابط عادي بمعرّف عشوائي غير قابل للتخمين وصالح ساعة واحدة،
+  // لأن روابط blob: لا تعمل داخل التطبيقات المحوّلة (WebView). الرفع يتطلب جلسة موظف.
+  if (p === "/api/dl" && req.method === "GET") {
+    const id = String(url.searchParams.get("id") || "");
+    if (!/^[a-z0-9]{20}$/.test(id)) return new Response("not found", { status: 404 });
+    let body = null, nm = "file.pdf", at = 0;
+    if (env.R2) { const o = await env.R2.get("dl/" + id).catch(() => null); if (o) { body = o.body; at = Number((o.customMetadata || {}).at || 0); nm = String((o.customMetadata || {}).name || nm); } }
+    if (!body) { // بديل بدون R2: أجزاء في Firestore
+      const m = await fget(env, "dlm", id).catch(() => null);
+      if (m && m.n) {
+        const ch = await Promise.all(Array.from({ length: m.n }, (_, i) => fget(env, "dlc", id + "_" + i)));
+        if (ch.every((c) => c && c.d)) { body = new Blob(ch.map((c) => b64bytes(c.d))); at = Number(m.at || 0); nm = String(m.name || nm); }
+      }
+    }
+    if (!body || Date.now() - at > 3600000) return new Response("expired", { status: 404 });
+    return new Response(body, { headers: { "content-type": "application/pdf", "content-disposition": "attachment; filename=\"results.pdf\"; filename*=UTF-8''" + encodeURIComponent(nm), "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
+  }

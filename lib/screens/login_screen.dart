@@ -1,0 +1,365 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../core/config/app_config.dart';
+import '../core/constants/app_constants.dart';
+import '../core/l10n/app_strings.dart';
+import '../core/network/api_client.dart';
+import '../core/theme/theme_provider.dart';
+import '../core/utils/app_log.dart';
+import '../providers/auth_provider.dart';
+
+class LoginScreen extends StatefulWidget {
+  final String? initialError;
+  const LoginScreen({super.key, this.initialError});
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen>
+    with SingleTickerProviderStateMixin {
+  final _codeCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  String _selectedProv = AppConstants.iraqiGovernorates.first;
+  bool _loading = false;
+  bool _showStaffLogin = false;
+  String? _error;
+  late final AnimationController _floatCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _error = widget.initialError;
+    _floatCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4500),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _floatCtrl.dispose();
+    _codeCtrl.dispose();
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitStaff() async {
+    if (_loading) return;
+    if (_codeCtrl.text.trim().isEmpty || _nameCtrl.text.trim().isEmpty) {
+      setState(() => _error = 'أدخل كود الكادر وكلمة المرور أو الاسم');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final auth = context.read<AuthProvider>();
+      final theme = context.read<ThemeProvider>();
+      await auth.login(_codeCtrl.text, _nameCtrl.text, theme);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e, st) {
+      AppLog.error('login_screen', e, st);
+      if (mounted) {
+        setState(() => _error = AppStrings.connectionError);
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submitGoogle() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await context.read<AuthProvider>().loginWithGoogle(
+            context.read<ThemeProvider>(),
+            prov: _selectedProv,
+          );
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'تعذّر تسجيل الدخول بحساب Google');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _submitGuest() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await context
+          .read<AuthProvider>()
+          .loginAsGuest(context.read<ThemeProvider>());
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e, st) {
+      AppLog.error('login_screen', e, st);
+      if (mounted) setState(() => _error = 'تعذّر فتح الوضع التجريبي');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<ThemeProvider>().colors(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                children: [
+                  AnimatedBuilder(
+                    animation: _floatCtrl,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(
+                          0, -6 * Curves.easeInOut.transform(_floatCtrl.value)),
+                      child: child,
+                    ),
+                    child: Container(
+                      width: 84,
+                      height: 84,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: c.primary.withValues(alpha: 0.32),
+                            blurRadius: 24,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: Image.asset('assets/images/icon-192.png'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    AppConfig.appName,
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: c.text,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'منصة السادس الإعدادي المتكاملة في العراق 🇮🇶',
+                    style: TextStyle(
+                        color: c.muted,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: c.primarySoft,
+                      borderRadius: BorderRadius.circular(99),
+                      border:
+                          Border.all(color: c.primary.withValues(alpha: 0.3)),
+                    ),
+                    child: Text(
+                      '✨ تجربة مجانية كاملة لمدة 3 ساعات فور التسجيل بحساب Google',
+                      style: TextStyle(
+                        color: c.primary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'تسجيل / دخول الطلاب',
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: c.text),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'كل طالب يمتلك حسابه الخاص المرتبط ببريد Google للمشاركة في الامتحانات والمسابقات والملازم.',
+                            style: TextStyle(
+                                fontSize: 12.5, color: c.muted, height: 1.45),
+                          ),
+                          const SizedBox(height: 14),
+                          DropdownButtonFormField<String>(
+                            value: _selectedProv,
+                            decoration: const InputDecoration(
+                              labelText: 'اختر محافظتك',
+                              prefixIcon: Icon(Icons.location_on_outlined),
+                            ),
+                            items: AppConstants.iraqiGovernorates
+                                .map((g) =>
+                                    DropdownMenuItem(value: g, child: Text(g)))
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) setState(() => _selectedProv = v);
+                            },
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: c.noBg,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                _error!,
+                                style: TextStyle(
+                                    color: c.error,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: _loading ? null : _submitGoogle,
+                            icon: _loading
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.g_mobiledata_rounded,
+                                    size: 28),
+                            label: const Text('الدخول / التسجيل بحساب Google'),
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(double.infinity, 52),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          TextButton.icon(
+                            onPressed: _loading ? null : _submitGuest,
+                            icon: const Icon(Icons.science_outlined, size: 18),
+                            label: const Text(
+                                '🧪 جرّب «اختبر نفسك بالمادة» مجاناً'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: Icon(Icons.admin_panel_settings_outlined,
+                              color: c.primary),
+                          title: const Text(
+                            'دخول الكادر التعليمي والإدارة',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w700, fontSize: 14),
+                          ),
+                          subtitle: Text(
+                            'خاص بالمدرسين، المصححين، المساعدين، والإدارة',
+                            style: TextStyle(fontSize: 12, color: c.muted),
+                          ),
+                          trailing: Icon(_showStaffLogin
+                              ? Icons.expand_less
+                              : Icons.expand_more),
+                          onTap: () => setState(
+                              () => _showStaffLogin = !_showStaffLogin),
+                        ),
+                        if (_showStaffLogin)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: TextField(
+                                    controller: _codeCtrl,
+                                    textAlign: TextAlign.center,
+                                    textCapitalization:
+                                        TextCapitalization.characters,
+                                    textInputAction: TextInputAction.next,
+                                    decoration: const InputDecoration(
+                                      labelText: 'كود الكادر',
+                                      hintText: AppStrings.codeExample,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                TextField(
+                                  controller: _nameCtrl,
+                                  obscureText: true,
+                                  textInputAction: TextInputAction.done,
+                                  onSubmitted: (_) => _submitStaff(),
+                                  decoration: const InputDecoration(
+                                    labelText: 'كلمة المرور أو الاسم',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                OutlinedButton(
+                                  onPressed: _loading ? null : _submitStaff,
+                                  style: OutlinedButton.styleFrom(
+                                      minimumSize:
+                                          const Size(double.infinity, 46)),
+                                  child: const Text('دخول الكادر'),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    '© جميع الحقوق محفوظة — منصة امتحاناني',
+                    style: TextStyle(color: c.muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 4),
+                  InkWell(
+                    onTap: () => launchUrl(
+                      Uri.parse(
+                          'https://t.me/${AppConstants.adminTelegramHandle}'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    child: Text(
+                      'الإدارة والتفعيل: @${AppConstants.adminTelegramHandle}',
+                      style: TextStyle(
+                        color: c.primary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

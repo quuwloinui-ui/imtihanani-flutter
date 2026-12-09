@@ -1,0 +1,22 @@
+import 'package:flutter/material.dart';
+
+/// نقطة واحدة للتنقل بين الشاشات: أي تغيير في الانتقالات أو التسجيل
+/// (analytics / أسماء المسارات) يتم هنا فقط بدل تكراره في كل شاشة.
+class AppNav {
+  AppNav._();
+
+  /// يفتح شاشة جديدة ويعيد القيمة الممررة عند الإغلاق (إن وُجدت).
+  static Future<dynamic> push(
+    BuildContext context,
+    Widget page, {
+    bool fullscreenDialog = false,
+  }) {
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        settings: RouteSettings(name: page.runtimeType.toString()),
+        fullscreenDialog: fullscreenDialog,
+        builder: (_) => page,
+      ),
+    );
+  }
+}

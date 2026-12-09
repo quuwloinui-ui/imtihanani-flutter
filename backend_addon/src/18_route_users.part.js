@@ -1,0 +1,180 @@
+// @ts-check
+  // users
+  if (p === "/api/users" && isStaff) {
+    const role = url.searchParams.get("role") || "student";
+    if (!["student", "grader", "assistant", "deputy", "teacher", "group_admin"].includes(role)) return bad("دور غير معروف");
+    if ((A.r === "grader" || A.r === "assistant") && role !== "student") return J({ users: [] }); // لا تُكشف أكواد المصححين/المساعدين لغير الإدارة
+    if ((role === "deputy" || role === "group_admin") && !FULL.includes(A.r)) return bad("غير مسموح", 403);
+    if (role === "teacher" && !ADM.includes(A.r) && A.r !== "teacher") return bad("غير مسموح", 403);
+    if (role === "deputy" && !FULL.includes(A.r)) return bad("غير مسموح", 403);
+    if (url.searchParams.get("fresh") === "1" && MGR.includes(A.r) && Date.now() - FRESH_AT > 700) { FRESH_AT = Date.now(); bust("stu"); bust("usr:"); }
+    let list = await usersOf(env, A, role);
+    if (A.r === "teacher" && role !== "student") list = list.filter((u) => u.id === A.c || !u.own || u.own === A.c); // المدرس: مصححوه الخاصون + العامون
+    if (role === "teacher" && A.r === "teacher") list = list.filter((u) => u.id === A.c);
+    return J({ users: list.map(fullU) });
+  }
+  if (p === "/api/student/find" && MGR.includes(A.r)) { // بحث عن طالب موجود لإضافته لمجموعة أخرى
+    const q = norm(url.searchParams.get("q")); if (q.length < 2) return J({ users: [] });
+    const gl = await groups(env), gn = new Map(gl.map((g) => [g.id, g.name]));
+    const L = (await usersOf(env, A, "student")).filter((u) => norm(u.name).includes(q) || String(u.id).toLowerCase() === q).slice(0, 15);
+    return J({ users: L.map((u) => ({ code: u.id, name: u.name, gids: sg(u), groups: sg(u).map((g) => gn.get(g)).filter(Boolean) })) });
+  }
+  if (p === "/api/user" && MGR.includes(A.r)) {
+    const role = ["student", "grader", "assistant", "deputy", "teacher", "group_admin"].includes(body.role) ? body.role : "student";
+    if (A.r === "deputy" && ["deputy", "group_admin"].includes(role)) return bad("لا تملك صلاحية إنشاء هذا الدور", 403);
+    if (role === "group_admin" && !FULL.includes(A.r)) return bad("إنشاء مسؤول المجموعة من صلاحية المدير فقط", 403);
+    if ((A.r === "teacher" || A.r === "group_admin") && !["student", "grader", "assistant"].includes(role)) return bad("يمكنك إضافة الطلاب والمصححين والمساعدين ضمن مجموعتك فقط", 403);
+    const name = String(body.name || "").trim().slice(0, 80);
+    if (!name) return bad("الاسم مطلوب");
+    const gall = (await groups(env)).map((g) => g.id);
+    let gids = cleanG(body.gids !== undefined ? body.gids : body.gid ? [body.gid] : []).filter((g) => gall.includes(g));
+    if (A.r === "teacher" || A.r === "group_admin") {
+      const mine = await myGroupIds(env, A);
+      if (!mine.length) return bad("لم تُسند إليك مجموعة بعد", 403);
+      if (!gids.length && role === "student") gids = [mine[0]];
+      if (!gids.every((g) => mine.includes(g))) return bad("يمكنك الإضافة لمجموعاتك فقط", 403);
+    }
+    let cred = {};
+    if (role !== "student") {
+      const dpw = String(body.pw || ""); if (dpw.length < 6) return bad("كلمة المرور 6 أحرف على الأقل");
+      const pws = genCode(16); cred = { pws, pwh: await pwHash(dpw, pws) };
+    }
+    const code = lc(body.code) || genCode(8);
+    if (["owner", "admin"].includes(code)) return bad("كود محجوز");
+    if (code.includes("__")) return bad("كود غير صالح");
+    if (body.code && code.length < 8) return bad("الكود المخصص 8 أحرف على الأقل");
+    const own = (A.r === "teacher" || A.r === "group_admin") && role !== "student" ? A.c : "";
+    if (!(await fcreate(env, "usr", code, { code, name, role, grd: "", gid: role === "student" ? gids[0] || "" : "", gids: role === "student" ? gids : [], own, prov: String(body.prov || "").slice(0, 40), pph: String(body.pph || "").slice(0, 20), sph: String(body.sph || "").slice(0, 20), tgid: "", dev: "", locked: false, exp: role === "student" ? addMonth(Date.now()) : 0, at: Date.now(), ...cred }))) return bad("الكود مستخدم");
+    if (role === "student" && gids.length) await syncMemberships(env, code, [], gids, A.c);
+    if (role !== "student" && gids.length) await attachTo(env, gids, code, role === "teacher" ? "teachers" : role === "grader" ? "graders" : role === "group_admin" ? "admins" : "assts");
+    bust("stu"); bust("usr:");
+    return J({ user: { code, name, role } });
+  }
+  if (p === "/api/users/bulk" && MGR.includes(A.r)) {
+    const rows = (Array.isArray(body.names) ? body.names : []).map((x) => (typeof x === "string" ? { name: x } : x || {})).filter((x) => String(x.name || "").trim()).slice(0, 400);
+    if (!rows.length) return bad("لا توجد أسماء");
+    const gall = (await groups(env)).map((g) => g.id);
+    let gids = cleanG(body.gids !== undefined ? body.gids : body.gid ? [body.gid] : []).filter((g) => gall.includes(g));
+    if (A.r === "teacher" || A.r === "group_admin") { const mine = await myGroupIds(env, A); if (!gids.length) gids = mine.slice(0, 1); if (!gids.length || !gids.every((g) => mine.includes(g))) return bad("يمكنك الإضافة لمجموعاتك فقط", 403); }
+    const out = [];
+    const ws = rows.map((r) => { const code = genCode(8), name = String(r.name).trim().slice(0, 80); out.push({ code, name }); return wSet("usr", code, { code, name, role: "student", grd: "", gid: gids[0] || "", gids, prov: String(r.prov || "").slice(0, 40), pph: String(r.pph || "").slice(0, 20), sph: String(r.sph || "").slice(0, 20), tgid: "", dev: "", locked: false, exp: addMonth(Date.now()), at: Date.now() }); });
+    await fcommit(env, ws); await syncMembershipBatch(env, out.map((u) => ({ code: u.code, before: [], after: gids })), A.c); bust("stu");
+    return J({ users: out });
+  }
+  if (p === "/api/user/groups" && MGR.includes(A.r)) { // ضبط مجموعات الطالب: add / remove / set. المدرس يؤثر على مجموعاته فقط
+    const code = lc(body.code); const u = await fget(env, "usr", code);
+    if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
+    const gall = (await groups(env)).map((g) => g.id);
+    const mine = (A.r === "teacher" || A.r === "group_admin") ? await myGroupIds(env, A) : null;
+    const cur = sg(u); if (mine && !hit(cur, mine)) return bad("ليس من طلاب مجموعاتك", 403); const ok = (g) => gall.includes(g) && (!mine || mine.includes(g));
+    let nx;
+    if (Array.isArray(body.set)) { const want = cleanG(body.set); if (!want.every(ok)) return bad("مجموعة غير مسموحة", 403); nx = mine ? uniq([...cur.filter((g) => !mine.includes(g)), ...want]) : want; }
+    else { const add = cleanG(body.add), rem = cleanG(body.remove); if (![...add, ...rem].every(ok)) return bad("مجموعة غير مسموحة", 403); nx = uniq([...cur.filter((g) => !rem.includes(g)), ...add]); }
+    await fupd(env, "usr", code, { gids: nx, gid: nx[0] || "" });
+    await syncMemberships(env, code, cur, nx, A.c);
+    bust("stu"); bust("usr:"); bust("ug:");
+    return J({ ok: true, gids: nx });
+  }
+  if (p === "/api/user/edit" && MGR.includes(A.r)) {
+    const code = lc(body.code); const u = await fget(env, "usr", code);
+    if (!u) return bad("غير موجود", 404);
+    if (A.r === "deputy" || A.r === "teacher" || A.r === "group_admin") { // نائب المدير والمدرس: إيقاف/تفعيل كود الطالب فقط (المدرس لطلاب مجموعاته)
+      if (u.role !== "student") return bad("غير مسموح", 403);
+      if ((A.r === "teacher" || A.r === "group_admin") && !hit(sg(u), await myGroupIds(env, A))) return bad("ليس من طلاب مجموعاتك", 403);
+      if (body.lock === undefined) return bad("صلاحيتك إيقاف الكود أو تفعيله فقط", 403);
+      if (!body.lock && !["deputy"].includes(A.r)) return bad("إعادة تفعيل الكود من المدير أو نائبه فقط", 403);
+      await fupd(env, "usr", code, body.lock ? { locked: true } : { locked: false, subEnd: addMonth(Date.now()), exp: addMonth(Date.now()) }); // التفعيل يبدأ شهراً جديداً
+      bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
+      return J({ ok: true });
+    }
+    const patch = {};
+    if (body.pw !== undefined && u.role !== "student") { const dpw = String(body.pw); if (dpw.length < 6) return bad("كلمة المرور 6 أحرف على الأقل"); const pws = genCode(16); patch.pws = pws; patch.pwh = await pwHash(dpw, pws); }
+    if (body.name !== undefined) { const nn = String(body.name).trim().slice(0, 80); if (!nn) return bad("الاسم مطلوب"); patch.name = nn; }
+    for (const k of ["prov", "pph", "sph"]) if (body[k] !== undefined) patch[k] = String(body[k]).slice(0, 40);
+    if (body.gids !== undefined || body.gid !== undefined) {
+      const nx = cleanG(body.gids !== undefined ? body.gids : [body.gid]);
+      const valid = new Set((await groups(env)).map((g) => g.id));
+      if (nx.some((g) => !valid.has(g))) return bad("توجد مجموعة غير موجودة", 400);
+      patch.gids = nx; patch.gid = nx[0] || "";
+    }
+    if (body.lock !== undefined) { patch.locked = !!body.lock; if (!body.lock && u.role === "student") { const nx = addMonth(Date.now()); patch.subEnd = nx; patch.exp = nx; } }
+    if (body.unlink) { patch.tgid = ""; patch.dev = ""; if (u.tgid) await fdel(env, "tgu", u.tgid); }
+    if (body.unbind) patch.dev = "";
+    if (Object.keys(patch).length) await fupd(env, "usr", code, patch);
+    bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
+    return J({ ok: true });
+  }
+  if (p === "/api/user/del" && FULL.includes(A.r)) {
+    const code = lc(body.code); const u = await fget(env, "usr", code);
+    if (u && u.tgid) await fdel(env, "tgu", u.tgid);
+    await fdel(env, "usr", code); bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
+    return J({ ok: true });
+  }
+  if (p === "/api/assign/auto" && ADM.includes(A.r)) {
+    const gr = (await fq(env, "usr", [["role", "grader"]], 500)).map((g) => g.id).sort();
+    if (!gr.length) return bad("أضف مصححاً أولاً");
+    const un = (await fq(env, "usr", [["role", "student"]], 20000)).filter((u) => !u.grd);
+    const ws = un.map((u, i) => (root) => ({ update: { name: root + "usr/" + eid(u.id), fields: encF({ grd: gr[i % gr.length] }) }, updateMask: { fieldPaths: ["grd"] } }));
+    for (let i = 0; i < ws.length; i += 400) await fcommit(env, ws.slice(i, i + 400));
+    bust("stu");
+    return J({ assigned: un.length });
+  }
+
+  if (p === "/api/profile/prov" && req.method === "POST") {
+    const prov = String(body.prov || "").trim().slice(0, 40);
+    if (!prov) return bad("اختر المحافظة");
+    await fupd(env, "usr", A.c, { prov });
+    bust("stu"); bust("acc:");
+    return J({ ok: true, prov });
+  }
+  if (p === "/api/subscription/status") {
+    const u = await fget(env, "usr", A.c);
+    if (!u) return bad("الحساب غير موجود", 404);
+    const reqs = await fq(env, "subreq", [["code", A.c]], 20).catch(() => []);
+    reqs.sort((a, b) => (b.at || 0) - (a.at || 0));
+    return J({ user: pub(u), requests: reqs.slice(0, 5) });
+  }
+  if (p === "/api/subscription/request" && req.method === "POST") {
+    if (!ipRate("subreq|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+    const method = ["telegram", "asiacell", "mastercard"].includes(body.method) ? body.method : "";
+    if (!method) return bad("اختر طريقة الدفع");
+    const fullName = String(body.fullName || A.n || "").trim().slice(0, 80);
+    if (!fullName) return bad("أدخل الاسم الثلاثي");
+    const cardPin = String(body.cardPin || "").trim().slice(0, 40);
+    const cardLast4 = String(body.cardLast4 || "").trim().slice(0, 20);
+    const receiptNote = String(body.receiptNote || "").trim().slice(0, 200);
+    if (method === "asiacell" && cardPin.length < 8) return bad("أدخل رقم كارت آسيا سيل بشكل صحيح");
+    if (method === "mastercard" && cardLast4.length < 4 && !receiptNote) return bad("أدخل رقم التحويل أو آخر 4 أرقام من البطاقة");
+    const id = "sr_" + Date.now().toString(36) + "_" + genCode(4).toLowerCase();
+    const doc = { id, code: A.c, name: A.n || fullName, fullName, method, cardPin, cardLast4, receiptNote, status: "pending", at: Date.now() };
+    await fset(env, "subreq", id, doc);
+    return J({ ok: true, request: doc });
+  }
+  if (p === "/api/subscription/requests" && ADM.includes(A.r)) {
+    const list = await fq(env, "subreq", [], 200).catch(() => []);
+    list.sort((a, b) => (b.at || 0) - (a.at || 0));
+    return J({ requests: list });
+  }
+  if (p === "/api/subscription/activate" && req.method === "POST" && ADM.includes(A.r)) {
+    const code = lc(body.code);
+    const u = await fget(env, "usr", code);
+    if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
+    const nx = addMonth(Date.now());
+    await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx });
+    if (body.requestId) {
+      await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now() }).catch(() => {});
+    }
+    bust("stu"); bust("usr:"); bust("acc:");
+    return J({ ok: true, subEnd: nx });
+  }
+
+  if (p === "/api/account/delete" && req.method === "POST") {
+    if (A.r !== "student") return bad("حذف الحساب الذاتي متاح للطلاب فقط", 403);
+    const u = await fget(env, "usr", A.c);
+    if (u && u.tgid) await fdel(env, "tgu", u.tgid).catch(() => {});
+    await fdel(env, "usr", A.c);
+    await fdel(env, "frnd", A.c).catch(() => {});
+    bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
+    return clearSessionResponse();
+  }
+

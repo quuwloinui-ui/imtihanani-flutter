@@ -1,0 +1,72 @@
+import 'package:flutter/foundation.dart';
+import '../config/app_config.dart';
+import '../network/api_client.dart';
+import 'app_log.dart';
+
+/// يرسل أعطال التطبيق إلى الخادم (`/api/client-log`) ليظهر السجل في Cloudflare Workers Logs.
+/// لا يرسل بيانات شخصية: اسم الموضع ونص الخطأ والمكدس مقتطعة فقط.
+/// محدود بالمعدل (واحد كل 30 ثانية، وحد أقصى 10 تقارير في الجلسة) ويتجاهل التكرار.
+class RemoteErrorReporter {
+  RemoteErrorReporter._();
+
+  static const Duration _minGap = Duration(seconds: 30);
+  static const int _maxPerSession = 10;
+  static const String _version = AppConfig.appVersion;
+
+  static final Set<String> _seen = <String>{};
+  static DateTime? _last;
+  static int _sent = 0;
+  static bool _sending = false;
+
+  /// يربط [AppLog.sink]. لا يعمل في وضع debug حتى لا تُملأ السجلات أثناء التطوير.
+  static void install() {
+    if (kDebugMode) return;
+    AppLog.sink = (where, error, stack) => report(where, error, stack);
+  }
+
+  @visibleForTesting
+  static void resetForTest() {
+    _seen.clear();
+    _last = null;
+    _sent = 0;
+    _sending = false;
+  }
+
+  static Future<void> report(
+    String where,
+    Object error,
+    StackTrace? stack, {
+    Future<void> Function(Map<String, dynamic> body)? sender,
+    DateTime? now,
+  }) async {
+    final t = now ?? DateTime.now();
+    final text = error.toString();
+    final key = '$where|${text.length > 120 ? text.substring(0, 120) : text}';
+    if (_sending || _sent >= _maxPerSession || _seen.contains(key)) return;
+    if (_last != null && t.difference(_last!) < _minGap) return;
+    _seen.add(key);
+    _last = t;
+    _sending = true;
+    try {
+      final body = <String, dynamic>{
+        'where': where,
+        'error': text,
+        'stack': stack?.toString() ?? '',
+        'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
+        'version': _version,
+      };
+      if (sender != null) {
+        await sender(body);
+      } else {
+        await ApiClient.instance.post('client-log', body);
+      }
+      _sent++;
+    } catch (e, st) {
+      // فشل الإرسال لا يجوز أن يسبب حلقة تسجيل جديدة.
+      debugPrint('RemoteErrorReporter send failed: $e');
+      if (kDebugMode) debugPrintStack(stackTrace: st, maxFrames: 4);
+    } finally {
+      _sending = false;
+    }
+  }
+}

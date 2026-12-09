@@ -1,0 +1,7 @@
+name = "chem-exam"
+compatibility_date = "2025-04-11"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "."
+
+# Add R2 bindings here only after the bucket is created and its name is confirmed.
+# Secrets are configured with `wrangler pages secret put` and are never committed.

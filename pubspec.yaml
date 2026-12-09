@@ -1,0 +1,68 @@
+name: imtihanani
+description: منصة امتحاناني لإدارة الامتحانات وتسليم الإجابات والتصحيح والنتائج بأمان.
+publish_to: 'none'
+version: 1.0.0+45
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+  flutter: '>=3.29.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.19.0
+  provider: ^6.1.2
+  dio: ^5.7.0
+  dio_cookie_manager: ^3.1.1
+  cookie_jar: ^4.0.8
+  path_provider: ^2.1.4
+  shared_preferences: ^2.3.2
+  flutter_secure_storage: ^9.2.4
+  google_fonts: ^6.2.1
+  image_picker: ^1.1.2
+  image: ^4.2.0
+  connectivity_plus: ^6.0.5
+  url_launcher: ^6.3.1
+  confetti: ^0.8.0
+  speech_to_text: ^7.0.0
+  pdf: ^3.11.1
+  printing: ^5.13.3
+  share_plus: ^10.0.2
+  flutter_local_notifications: ^17.2.3
+  timezone: ^0.9.4
+  onesignal_flutter: ^5.2.9
+  file_picker: ^8.1.4
+  google_sign_in: ^6.2.2
+  sentry_flutter: ^8.14.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.3
+  flutter_native_splash: ^2.4.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/images/icon-512.png
+  adaptive_icon_background: "#0B132B"
+  adaptive_icon_foreground: assets/images/icon-512.png
+  remove_alpha_ios: true
+
+flutter_native_splash:
+  color: "#0B132B"
+  image: assets/images/icon-512.png
+  android_12:
+    color: "#0B132B"
+    image: assets/images/icon-512.png
+  ios: true

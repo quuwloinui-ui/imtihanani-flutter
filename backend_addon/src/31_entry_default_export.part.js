@@ -1,0 +1,34 @@
+// @ts-check
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const p = url.pathname;
+    const ok = !!env.WEBHOOK_SECRET && teq(request.headers.get("x-admin-key") || url.searchParams.get("k") || "", env.WEBHOOK_SECRET);
+    if (!ok && (p === "/api/health" || p === "/api/cron" || p === "/api/setup") && !ipRate("akf|" + (request.headers.get("CF-Connecting-IP") || "x"), 10, 600000)) return bad("محاولات كثيرة", 429);
+    try {
+      if (p === "/api/health") return ok ? J(await health(env)) : bad("forbidden", 403);
+      if (p === "/api/cron") return ok ? J(await reminders(env)) : bad("forbidden", 403);
+      if (p === "/api/setup") {
+        if (!ok) return bad("forbidden", 403);
+        const j = await (await tg(env, "setWebhook", { url: url.origin + "/webhook", secret_token: env.WEBHOOK_SECRET, allowed_updates: ["message"] })).json();
+        return J({ ok: j.ok, description: j.description, webhook: url.origin + "/webhook" });
+      }
+      if (p === "/webhook") {
+        if (request.method !== "POST") return new Response("ok");
+        if (!env.WEBHOOK_SECRET || !teq(request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "", env.WEBHOOK_SECRET)) return new Response("Forbidden", { status: 403 });
+        try { await handle(env, await request.json()); } catch (e) { console.error(e.message); if (e.retry) return new Response("retry", { status: 500 }); }
+        return new Response("ok");
+      }
+      if (p === "/privacy" && request.method === "GET") {
+        const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سياسة الخصوصية — امتحاناني</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:32px auto;padding:0 16px;line-height:1.8;color:#1e293b}h1{color:#0b132b}h2{margin-top:24px;color:#1e40af}</style></head><body><h1>سياسة الخصوصية — منصة امتحاناني</h1><p>تحترم منصة <strong>امتحاناني</strong> خصوصية الطلاب والكادر التعليمي. تُستخدم البيانات المدخلة (الاسم، كود الدخول، المحافظة، وأوراق الإجابة) حصراً لإدارة الامتحانات، التصحيح، عرض النتائج، والتواصل التعليمي داخل المنصة.</p><h2>الأذونات المستخدمة</h2><ul><li><strong>الكاميرا والصور:</strong> لتصوير أو اختيار صفحات الإجابة ورفعها للامتحان.</li><li><strong>الميكروفون والتعرف على الكلام:</strong> للإملاء الصوتي في ملاحظات المصحح والاختبار الذاتي.</li><li><strong>الإشعارات:</strong> للتنبيه بمواعيد الامتحانات وصدور النتائج.</li></ul><h2>أمان البيانات وحذفها</h2><p>تُحفظ الجلسات عبر اتصال HTTPS مشفر ولا تُباع أو تُشارك البيانات مع أي أطراف إعلانية. لطلب حذف الحساب أو البيانات، تواصل مع إدارة المنصة عبر القنوات الرسمية داخل التطبيق.</p></body></html>`;
+        return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600" } });
+      }
+      if (p.startsWith("/api/")) return await api(env, request, url);
+    } catch (e) {
+      console.error(e.message);
+      if (/ 429( |$)|RESOURCE_EXHAUSTED|Quota exceeded/i.test(String(e.message))) return bad("تم استنفاد حصة قاعدة البيانات مؤقتاً. حاول بعد قليل.", 503);
+      return bad("خطأ في الخادم", 500);
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

@@ -1,0 +1,11 @@
+{
+  "name": "imtihanani-worker-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "test": "node build.mjs --check && node --test tests/*.test.mjs",
+    "typecheck": "npx --yes -p typescript@6.0.3 tsc -p tsconfig.json"
+  }
+}

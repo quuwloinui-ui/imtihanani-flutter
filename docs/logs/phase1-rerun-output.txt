@@ -1,0 +1,420 @@
+=== PUB_GET ===
+Resolving dependencies...
+Downloading packages...
++ archive 4.7.1
++ args 2.7.0
++ async 2.13.1
++ barcode 2.2.9
++ bidi 2.0.13
++ boolean_selector 2.1.2
+  characters 1.4.1 (from direct dependency to transitive dependency)
++ clock 1.1.3
++ code_assets 2.2.0
+  collection 1.19.1 (from direct dependency to transitive dependency)
++ confetti 0.8.0
++ connectivity_plus 6.1.5 (7.3.2 available)
++ connectivity_plus_platform_interface 2.1.0
++ cookie_jar 4.0.9
++ cross_file 0.3.5+5 (0.4.0 available)
++ crypto 3.0.8
++ dbus 0.7.15 (0.8.1 available)
++ dio 5.11.1
++ dio_cookie_manager 3.5.0
++ dio_web_adapter 2.2.2
++ fake_async 1.3.3
++ ffi 2.2.0
++ file 7.0.1
++ file_picker 8.3.7 (13.6.0 available)
++ file_selector_linux 0.9.4+1
++ file_selector_macos 0.9.5+2
++ file_selector_platform_interface 2.7.0
++ file_selector_windows 0.9.3+6
++ fixnum 1.1.1
++ flutter 0.0.0 from sdk flutter
++ flutter_lints 4.0.0 (6.0.0 available)
++ flutter_local_notifications 17.2.4 (23.0.4 available)
++ flutter_local_notifications_linux 4.0.1 (9.0.0 available)
++ flutter_local_notifications_platform_interface 7.2.0 (13.0.0 available)
++ flutter_localizations 0.0.0 from sdk flutter
++ flutter_plugin_android_lifecycle 2.0.35
++ flutter_test 0.0.0 from sdk flutter
++ flutter_web_plugins 0.0.0 from sdk flutter
++ google_fonts 6.3.3 (9.0.0 available)
++ google_identity_services_web 0.3.3+1
++ google_sign_in 6.3.0 (7.2.0 available)
++ google_sign_in_android 6.2.1 (7.2.20 available)
++ google_sign_in_ios 5.9.0 (6.4.0 available)
++ google_sign_in_platform_interface 2.5.0 (3.1.0 available)
++ google_sign_in_web 0.12.4+4 (1.1.3 available)
++ hooks 2.2.0
++ http 1.6.0
++ http_parser 4.1.2
++ image 4.13.1
++ image_picker 1.2.4
++ image_picker_android 0.8.13+25
++ image_picker_for_web 3.1.1
++ image_picker_ios 0.8.13+16
++ image_picker_linux 0.2.2
++ image_picker_macos 0.2.2+1
++ image_picker_platform_interface 2.11.2
++ image_picker_windows 0.2.2
++ jni 1.2.1
++ jni_flutter 1.1.0
++ jni_util 1.0.0
++ json_annotation 4.12.0
++ leak_tracker 11.0.2
++ leak_tracker_flutter_testing 3.0.10
++ leak_tracker_testing 3.0.2
++ lints 4.0.0 (6.1.0 available)
++ logging 1.3.0
++ matcher 0.12.20
+  material_color_utilities 0.13.0 (from direct dependency to transitive dependency) (0.13.1 available)
+  meta 1.19.0 (from direct dependency to transitive dependency)
++ mime 2.1.0
++ nested 1.0.0
++ nm 0.5.0 (0.6.0 available)
++ objective_c 9.6.4
++ onesignal_flutter 5.8.1
++ package_config 3.0.0
+  path 1.9.1 (from direct dependency to transitive dependency)
++ path_parsing 1.1.0
++ path_provider 2.1.6
++ path_provider_android 2.3.1
++ path_provider_foundation 2.6.0
++ path_provider_linux 2.2.2
++ path_provider_platform_interface 2.1.3
++ path_provider_windows 2.3.0
++ pdf 3.13.1
++ pdf_widget_wrapper 1.0.4
++ petitparser 7.3.0
++ platform 3.2.0
++ plugin_platform_interface 2.1.8
++ posix 6.5.4
++ printing 5.15.1
++ provider 6.1.5+1
++ pub_semver 2.2.1
++ qr 3.0.3 (4.0.1 available)
++ record_use 1.1.1
++ share_plus 10.1.4 (13.3.1 available)
++ share_plus_platform_interface 5.0.2 (7.2.0 available)
++ shared_preferences 2.5.6
++ shared_preferences_android 2.5.5
++ shared_preferences_foundation 2.6.2
++ shared_preferences_linux 2.4.1
++ shared_preferences_platform_interface 2.4.2
++ shared_preferences_web 2.4.3
++ shared_preferences_windows 2.4.1
++ sky_engine 0.0.0 from sdk flutter
++ source_span 1.10.2
++ speech_to_text 7.5.0
++ speech_to_text_platform_interface 2.5.0
++ speech_to_text_windows 1.0.1
++ stack_trace 1.12.2
++ stream_channel 2.1.4
++ string_scanner 1.4.1
++ term_glyph 1.2.2
++ test_api 0.7.14 (0.7.16 available)
++ timezone 0.9.4 (0.11.2 available)
++ typed_data 1.4.0
++ universal_io 2.3.1
++ url_launcher 6.3.3
++ url_launcher_android 6.3.35
++ url_launcher_ios 6.4.2
++ url_launcher_linux 3.2.3
++ url_launcher_macos 3.2.6
++ url_launcher_platform_interface 2.3.2
++ url_launcher_web 2.4.3
++ url_launcher_windows 3.1.7
++ uuid 4.6.0
+  vector_math 2.4.3 (from direct dependency to transitive dependency) (2.4.4 available)
++ vm_service 15.4.0
++ web 1.1.2
++ win32 5.15.0 (6.4.0 available)
++ xdg_directories 1.1.0
++ xml 7.2.0
++ yaml 3.1.4
+Changed 132 dependencies!
+24 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Upgrading analysis_options.yaml to exclude build and platform directories.
+EXIT_flutter=0
+=== ANALYZE ===
+Analyzing imtihanani_flutter...                                 
+
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/core/constants/app_constants.dart:1:1 • deprecated_member_use
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • lib/core/network/api_client.dart:3:8 • unnecessary_import
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:2:1 • deprecated_member_use
+   info • 'red' is deprecated and shouldn't be used. Use (*.r * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:55:18 • deprecated_member_use
+   info • 'green' is deprecated and shouldn't be used. Use (*.g * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:56:14 • deprecated_member_use
+   info • 'blue' is deprecated and shouldn't be used. Use (*.b * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:57:14 • deprecated_member_use
+   info • 'red' is deprecated and shouldn't be used. Use (*.r * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:63:10 • deprecated_member_use
+   info • 'red' is deprecated and shouldn't be used. Use (*.r * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:63:28 • deprecated_member_use
+   info • 'green' is deprecated and shouldn't be used. Use (*.g * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:64:10 • deprecated_member_use
+   info • 'green' is deprecated and shouldn't be used. Use (*.g * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:64:30 • deprecated_member_use
+   info • 'blue' is deprecated and shouldn't be used. Use (*.b * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:65:10 • deprecated_member_use
+   info • 'blue' is deprecated and shouldn't be used. Use (*.b * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:65:29 • deprecated_member_use
+   info • 'red' is deprecated and shouldn't be used. Use (*.r * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:76:26 • deprecated_member_use
+   info • 'green' is deprecated and shouldn't be used. Use (*.g * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:76:47 • deprecated_member_use
+   info • 'blue' is deprecated and shouldn't be used. Use (*.b * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:76:70 • deprecated_member_use
+   info • 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss. Try replacing the use of the deprecated member with the replacement • lib/core/theme/app_theme.dart:193:45 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/core/theme/theme_provider.dart:2:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/main.dart:2:1 • deprecated_member_use
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/main.dart:31:38 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/main.dart:32:16 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/main.dart:33:18 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/main.dart:35:20 • prefer_const_constructors
+   info • 'GlobalMaterialLocalizations' is deprecated and shouldn't be used. Use GlobalMaterialLocalizations from package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/main.dart:96:9 • deprecated_member_use
+   info • 'GlobalCupertinoLocalizations' is deprecated and shouldn't be used. Use GlobalCupertinoLocalizations from package:cupertino_ui/cupertino_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/main.dart:98:9 • deprecated_member_use
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • lib/providers/upload_queue_provider.dart:5:8 • unnecessary_import
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/account/account_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/admin_exams_screen.dart:1:1 • deprecated_member_use
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/admin_exams_screen.dart:254:42 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/admin_exams_screen.dart:254:74 • curly_braces_in_flow_control_structures
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/exam_images_screen.dart:2:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/group_detail_screen.dart:1:1 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/group_detail_screen.dart:169:25 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/group_detail_screen.dart:179:25 • deprecated_member_use
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/group_detail_screen.dart:195:46 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/group_detail_screen.dart:195:74 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/group_detail_screen.dart:207:44 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/group_detail_screen.dart:207:71 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/group_detail_screen.dart:218:44 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/group_detail_screen.dart:218:69 • curly_braces_in_flow_control_structures
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/groups_screen.dart:1:1 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/groups_screen.dart:169:27 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/monthly_ranking_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/students_screen.dart:1:1 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/students_screen.dart:392:21 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/students_screen.dart:421:21 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/team_screen.dart:1:1 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/team_screen.dart:149:19 • deprecated_member_use
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/team_screen.dart:179:40 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/team_screen.dart:179:72 • curly_braces_in_flow_control_structures
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/admin/user_detail_screen.dart:1:1 • deprecated_member_use
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/user_detail_screen.dart:196:46 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/user_detail_screen.dart:196:68 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/user_detail_screen.dart:247:48 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/admin/user_detail_screen.dart:247:70 • curly_braces_in_flow_control_structures
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/ai/ai_assistant_screen.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/chat/chat_screen.dart:3:1 • deprecated_member_use
+   info • 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss. Try replacing the use of the deprecated member with the replacement • lib/screens/chat/chat_screen.dart:630:77 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/grading/exam_stats_screen.dart:2:1 • deprecated_member_use
+   info • The variable name '_Tile' isn't a lowerCamelCase identifier. Try changing the name to follow the lowerCamelCase style • lib/screens/grading/exam_stats_screen.dart:292:10 • non_constant_identifier_names
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/grading/grading_exams_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/grading/grading_list_screen.dart:2:1 • deprecated_member_use
+   info • The variable name '_FilterBtn' isn't a lowerCamelCase identifier. Try changing the name to follow the lowerCamelCase style • lib/screens/grading/grading_list_screen.dart:331:10 • non_constant_identifier_names
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/grading/grading_paper_screen.dart:2:1 • deprecated_member_use
+   info • 'localeId' is deprecated and shouldn't be used. Use SpeechListenOptions.localeId instead. Try replacing the use of the deprecated member with the replacement • lib/screens/grading/grading_paper_screen.dart:175:7 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion. Try replacing the use of the deprecated member with the replacement • lib/screens/grading/grading_paper_screen.dart:351:60 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion. Try replacing the use of the deprecated member with the replacement • lib/screens/grading/grading_paper_screen.dart:351:73 • deprecated_member_use
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check. Guard a 'State.context' use with a 'mounted' check on the State, and other BuildContext use with a 'mounted' check on the BuildContext • lib/screens/grading/grading_paper_screen.dart:660:52 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check. Guard a 'State.context' use with a 'mounted' check on the State, and other BuildContext use with a 'mounted' check on the BuildContext • lib/screens/grading/grading_paper_screen.dart:663:52 • use_build_context_synchronously
+   info • The variable name '_ToolChip' isn't a lowerCamelCase identifier. Try changing the name to follow the lowerCamelCase style • lib/screens/grading/grading_paper_screen.dart:715:10 • non_constant_identifier_names
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/login_screen.dart:1:1 • deprecated_member_use
+   info • 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss. Try replacing the use of the deprecated member with the replacement • lib/screens/login_screen.dart:126:46 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/main_shell.dart:1:1 • deprecated_member_use
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart'. Try removing the import directive • lib/screens/quiz/online_quizzes_screen.dart:2:8 • unnecessary_import
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/online_quizzes_screen.dart:4:1 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/online_quizzes_screen.dart:82:13 • deprecated_member_use
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:101:18 • use_build_context_synchronously
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/online_quizzes_screen.dart:220:21 • deprecated_member_use
+   info • 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/online_quizzes_screen.dart:291:71 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/online_quizzes_screen.dart:304:25 • deprecated_member_use
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:322:42 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:326:42 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:329:40 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:344:44 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:348:42 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:350:42 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:366:44 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:370:42 • use_build_context_synchronously
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/quiz/online_quizzes_screen.dart:372:42 • use_build_context_synchronously
+   info • 'groupValue' is deprecated and shouldn't be used. Use a RadioGroup ancestor to manage group value instead. This feature was deprecated after v3.32.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/online_quizzes_screen.dart:393:25 • deprecated_member_use
+   info • 'onChanged' is deprecated and shouldn't be used. Use RadioGroup to handle value change instead. This feature was deprecated after v3.32.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/online_quizzes_screen.dart:394:25 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/quiz_play_screen.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/self_test_screen.dart:2:1 • deprecated_member_use
+  error • Unterminated string literal • lib/screens/quiz/self_test_screen.dart:84:58 • unterminated_string_literal
+  error • Unterminated string literal • lib/screens/quiz/self_test_screen.dart:86:21 • unterminated_string_literal
+  error • Expected an identifier • lib/screens/quiz/self_test_screen.dart:87:7 • missing_identifier
+  error • Expected to find ':' • lib/screens/quiz/self_test_screen.dart:87:7 • expected_token
+  error • Expected to find ')' • lib/screens/quiz/self_test_screen.dart:87:8 • expected_token
+   info • 'localeId' is deprecated and shouldn't be used. Use SpeechListenOptions.localeId instead. Try replacing the use of the deprecated member with the replacement • lib/screens/quiz/self_test_screen.dart:128:7 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/student/student_exam_detail_screen.dart:3:1 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/student/student_exam_detail_screen.dart:266:19 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/student/student_exams_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/app_header.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/drawing_canvas.dart:4:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/fullscreen_viewer.dart:4:1 • deprecated_member_use
+   info • 'scale' is deprecated and shouldn't be used. Use scaleByVector3, scaleByVector4, or scaleByDouble instead. Try replacing the use of the deprecated member with the replacement • lib/widgets/fullscreen_viewer.dart:81:50 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion. Try replacing the use of the deprecated member with the replacement • lib/widgets/fullscreen_viewer.dart:227:73 • deprecated_member_use
+   info • 'value' is deprecated and shouldn't be used. Use component accessors like .r or .g, or toARGB32 for an explicit conversion. Try replacing the use of the deprecated member with the replacement • lib/widgets/fullscreen_viewer.dart:227:86 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/help_guide_sheet.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/net_banner.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/perf_chart.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/score_ring.dart:2:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/skeleton_loader.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/status_tag.dart:2:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/theme_mixer_sheet.dart:1:1 • deprecated_member_use
+   info • The variable name '_ColorPickerBox' isn't a lowerCamelCase identifier. Try changing the name to follow the lowerCamelCase style • lib/widgets/theme_mixer_sheet.dart:293:10 • non_constant_identifier_names
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/app_test.dart:1:1 • deprecated_member_use
+   info • 'red' is deprecated and shouldn't be used. Use (*.r * 255.0).round().clamp(0, 255). Try replacing the use of the deprecated member with the replacement • test/app_test.dart:29:18 • deprecated_member_use
+   info • The imported package 'material_ui' isn't a dependency of the importing package. Try adding a dependency for 'material_ui' in the 'pubspec.yaml' file • test/widget_test.dart:9:8 • depend_on_referenced_packages
+  error • Target of URI doesn't exist: 'package:material_ui/material_ui.dart'. Try creating the file referenced by the URI, or try using a URI for a file that does exist • test/widget_test.dart:9:8 • uri_does_not_exist
+  error • The name 'MyApp' isn't a class. Try correcting the name to match an existing class • test/widget_test.dart:16:35 • creation_with_non_type
+  error • Undefined name 'Icons'. Try correcting the name to one that is defined, or defining the name • test/widget_test.dart:23:34 • undefined_identifier
+
+121 issues found. (ran in 20.0s)
+EXIT_flutter=1
+=== TEST ===
+00:00 +0: loading /home/ubuntu/work/imtihanani_flutter/test/app_test.dart
+Error: Couldn't resolve the package 'material_ui' in 'package:material_ui/material_ui.dart'.
+test/widget_test.dart:9:8: Error: Not found: 'package:material_ui/material_ui.dart'
+import 'package:material_ui/material_ui.dart';
+       ^
+lib/screens/quiz/self_test_screen.dart:84:31: Error: String starting with ' must end with '.
+        feedback: (timedOut ? 'انتهى وقت السؤال (5 دقائق).
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+lib/screens/quiz/self_test_screen.dart:86:6: Error: String starting with ' must end with '.
+' : '') + bookletAns,
+     ^^^^^^^^^^^^^^^^
+lib/screens/quiz/self_test_screen.dart:81:17: Error: Can't find ')' to match '('.
+      _result = (
+                ^
+00:00 +0: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: ExamModel statusAt transitions correctly
+00:00 +1: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: Formatters formatClock formats hours and minutes cleanly
+00:00 +2: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: AppTheme mixColor and hex validation work accurately
+00:00 +3: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: DrawStroke round-trips JSON cleanly
+00:00 +4: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: Quiz models quiz for managers keeps the answer, max points computed
+00:00 +5: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: Quiz models quiz for students has no answer (server hides it)
+00:00 +6: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: Quiz models OnlineQuizModel.statusAt transitions
+00:00 +7: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: Quiz models QuizReviewItem parses server review and ignores garbage
+00:00 +8: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: Quiz models ChallengeModel parses JSON
+00:00 +9: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: Quiz models BankQuestionModel without answer gives -1 and safe quiz question
+00:00 +10: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: PrefsStorage quick phrases round-trip and are capped at 12
+00:00 +11: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: PrefsStorage device id is stable once generated
+00:00 +12: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: PrefsStorage celebration flag is per code and exam
+00:00 +13: /home/ubuntu/work/imtihanani_flutter/test/app_test.dart: AppLog records errors and forwards them to the sink
+[test] boom
+test/widget_test.dart:16:35: Error: Couldn't find constructor 'MyApp'.
+    await tester.pumpWidget(const MyApp());
+                                  ^^^^^
+test/widget_test.dart:23:34: Error: Undefined name 'Icons'.
+    await tester.tap(find.byIcon(Icons.add));
+                                 ^^^^^
+lib/screens/quiz/self_test_screen.dart:87:7: Error: Expected ':' before this.
+      );
+      ^
+lib/screens/quiz/self_test_screen.dart:87:7: Error: Expected an identifier, but got ')'.
+Try inserting an identifier before ')'.
+      );
+      ^
+00:09 +14 -1: loading /home/ubuntu/work/imtihanani_flutter/test/widget_test.dart [E]
+  Failed to load "/home/ubuntu/work/imtihanani_flutter/test/widget_test.dart":
+  Compilation failed for testPath=/home/ubuntu/work/imtihanani_flutter/test/widget_test.dart: Error: Couldn't resolve the package 'material_ui' in 'package:material_ui/material_ui.dart'.
+  test/widget_test.dart:9:8: Error: Not found: 'package:material_ui/material_ui.dart'
+  import 'package:material_ui/material_ui.dart';
+         ^
+  lib/screens/quiz/self_test_screen.dart:84:31: Error: String starting with ' must end with '.
+          feedback: (timedOut ? 'انتهى وقت السؤال (5 دقائق).
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  lib/screens/quiz/self_test_screen.dart:86:6: Error: String starting with ' must end with '.
+  ' : '') + bookletAns,
+       ^^^^^^^^^^^^^^^^
+  lib/screens/quiz/self_test_screen.dart:81:17: Error: Can't find ')' to match '('.
+        _result = (
+                  ^
+  test/widget_test.dart:16:35: Error: Couldn't find constructor 'MyApp'.
+      await tester.pumpWidget(const MyApp());
+                                    ^^^^^
+  test/widget_test.dart:23:34: Error: Undefined name 'Icons'.
+      await tester.tap(find.byIcon(Icons.add));
+                                   ^^^^^
+  lib/screens/quiz/self_test_screen.dart:87:7: Error: Expected ':' before this.
+        );
+        ^
+  lib/screens/quiz/self_test_screen.dart:87:7: Error: Expected an identifier, but got ')'.
+  Try inserting an identifier before ')'.
+        );
+        ^
+  .
+00:09 +14 -1: Some tests failed.
+
+Failing tests:
+  /home/ubuntu/work/imtihanani_flutter/test/widget_test.dart: loading /home/ubuntu/work/imtihanani_flutter/test/widget_test.dart
+EXIT_flutter=1
+
+> test
+> node --test tests/quiz_routes.test.mjs
+
+TAP version 13
+# Subtest: /api/quizzes: students never receive answers; questions hidden before start; managers see all
+ok 1 - /api/quizzes: students never receive answers; questions hidden before start; managers see all
+  ---
+  duration_ms: 3.779017
+  type: 'test'
+  ...
+# Subtest: /api/quiz/submit: server-side scoring, one attempt, sanitised answers
+ok 2 - /api/quiz/submit: server-side scoring, one attempt, sanitised answers
+  ---
+  duration_ms: 3.145034
+  type: 'test'
+  ...
+# Subtest: /api/quiz/submit: rejects before start, after end, ended quizzes, unknown quiz
+ok 3 - /api/quiz/submit: rejects before start, after end, ended quizzes, unknown quiz
+  ---
+  duration_ms: 0.960527
+  type: 'test'
+  ...
+# Subtest: /api/challenge/create: no self-challenge, friend must exist, quiz must have started
+ok 4 - /api/challenge/create: no self-challenge, friend must exist, quiz must have started
+  ---
+  duration_ms: 1.390357
+  type: 'test'
+  ...
+# Subtest: /api/challenge/submit: members only, once each, winner decided server-side
+ok 5 - /api/challenge/submit: members only, once each, winner decided server-side
+  ---
+  duration_ms: 1.544353
+  type: 'test'
+  ...
+# Subtest: /api/challenge/submit: tie on score is broken by time, then DRAW
+ok 6 - /api/challenge/submit: tie on score is broken by time, then DRAW
+  ---
+  duration_ms: 2.219723
+  type: 'test'
+  ...
+# Subtest: /api/challenge/random: matches a different player, never yourself, respects the lock
+ok 7 - /api/challenge/random: matches a different player, never yourself, respects the lock
+  ---
+  duration_ms: 1.433828
+  type: 'test'
+  ...
+# Subtest: /api/challenge/random: parallel requests cannot double-match the same challenge
+ok 8 - /api/challenge/random: parallel requests cannot double-match the same challenge
+  ---
+  duration_ms: 0.927378
+  type: 'test'
+  ...
+# Subtest: /api/bank: students get no answers; /bank/check grades MCQ on the server
+ok 9 - /api/bank: students get no answers; /bank/check grades MCQ on the server
+  ---
+  duration_ms: 2.306576
+  type: 'test'
+  ...
+# Subtest: /api/challenge/find: validates id format and only returns students
+ok 10 - /api/challenge/find: validates id format and only returns students
+  ---
+  duration_ms: 1.747563
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 128.91091
+EXIT_NPM_TEST=0
+EXIT_NODE_CHECK=0

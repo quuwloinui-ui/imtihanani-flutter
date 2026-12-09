@@ -1,0 +1,467 @@
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../widgets/status_tag.dart';
+import '../quiz_play_controller.dart';
+
+class QuizQuestionView extends StatelessWidget {
+  const QuizQuestionView({
+    super.key,
+    required this.colors,
+    required this.controller,
+  });
+
+  final AppThemeColors colors;
+  final QuizPlayController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final qs = controller.quiz.questions;
+    final q = qs[controller.qIndex];
+    final selected = controller.answers[controller.qIndex];
+    final progress = (controller.qIndex + 1) / qs.length;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    StatusTag(
+                        'السؤال ${controller.qIndex + 1} من ${qs.length}'),
+                    StatusTag(
+                      'أجبت ${controller.answers.where((a) => a != null).length}/${qs.length}',
+                      tone: TagTone.primary,
+                    ),
+                    StatusTag(
+                      '⏱ ${Formatters.formatClock(controller.remainingSec * 1000)}',
+                      tone: controller.remainingSec < 60
+                          ? TagTone.red
+                          : TagTone.green,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 7,
+                    backgroundColor: colors.primarySoft,
+                    color: colors.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    StatusTag('${q.points} نقطة', tone: TagTone.primary),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  q.text,
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: colors.text),
+                ),
+                const SizedBox(height: 14),
+                for (int i = 0; i < q.options.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: InkWell(
+                      onTap: () => controller.selectAnswer(i),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 13),
+                        decoration: BoxDecoration(
+                          color: selected == i ? colors.primarySoft : colors.bg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color:
+                                selected == i ? colors.primary : colors.border,
+                            width: selected == i ? 2 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              selected == i
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked,
+                              color:
+                                  selected == i ? colors.primary : colors.muted,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                q.options[i],
+                                style: TextStyle(
+                                  fontWeight: selected == i
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: colors.text,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            if (controller.qIndex > 0)
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: controller.prevQuestion,
+                  child: const Text('السابق'),
+                ),
+              ),
+            if (controller.qIndex > 0) const SizedBox(width: 10),
+            Expanded(
+              child: controller.qIndex < qs.length - 1
+                  ? ElevatedButton(
+                      onPressed: controller.nextQuestion,
+                      child: const Text('التالي'),
+                    )
+                  : ElevatedButton(
+                      onPressed:
+                          controller.submitting ? null : controller.submitQuiz,
+                      child: Text(controller.submitting
+                          ? 'جارٍ الإرسال…'
+                          : 'إنهاء وتسليم النقاط 🏆'),
+                    ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class QuizResultView extends StatelessWidget {
+  const QuizResultView({
+    super.key,
+    required this.colors,
+    required this.controller,
+    required this.myCode,
+  });
+
+  final AppThemeColors colors;
+  final QuizPlayController controller;
+  final String myCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final ch = controller.challengeResult;
+    if (controller.challengeId != null && ch != null) {
+      final bothDone = ch.fromScore != null && ch.toScore != null;
+      final won = bothDone && ch.winnerCode == myCode;
+      final draw = bothDone && ch.winnerCode == 'DRAW';
+
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                children: [
+                  Text(
+                    !bothDone
+                        ? '⏳ تم تسجيل نتيجتك!'
+                        : (won
+                            ? '🏆 مبروك! فزت بالتحدي'
+                            : (draw
+                                ? '🤝 تعادل!'
+                                : '💪 حظاً أوفر في المرة القادمة')),
+                    style: const TextStyle(
+                        fontSize: 19, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PlayerBox(
+                          name: ch.fromName,
+                          score: ch.fromScore,
+                          timeSec: ch.fromTime,
+                          colors: colors,
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 10),
+                        child: Text('VS',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w800, fontSize: 16)),
+                      ),
+                      Expanded(
+                        child: _PlayerBox(
+                          name: ch.toName,
+                          score: ch.toScore,
+                          timeSec: ch.toTime,
+                          colors: colors,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (!bothDone) ...[
+                    const SizedBox(height: 12),
+                    Text('بانتظار إكمال صديقك للتحدي لإعلان الفائز.',
+                        style: TextStyle(color: colors.muted, fontSize: 13)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          ..._buildReviewWidgets(colors, controller),
+        ],
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: controller.loadLeaderboard,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                children: [
+                  const Text('🏆 نتيجتك في المسابقة',
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${controller.finalScore} / ${controller.quiz.maxPoints} نقطة',
+                    style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: colors.primary),
+                  ),
+                  const SizedBox(height: 4),
+                  Text('كلما جمعت نقاطاً أكثر تتصدر قائمة الفائزين!',
+                      style: TextStyle(color: colors.muted, fontSize: 13)),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      final myId = myCode.toUpperCase();
+                      Share.share(
+                        '🏆 حققت ${controller.finalScore} / ${controller.quiz.maxPoints} نقطة في «${controller.quiz.title}» على منصة امتحاناني!\nتحداني الآن باستخدام الايدي الخاص بي: $myId',
+                      );
+                    },
+                    icon: const Icon(Icons.share_rounded, size: 18),
+                    label: const Text('📤 مشاركة نتيجتي وتحدي الأصدقاء'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          ..._buildReviewWidgets(colors, controller),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('🥇 قائمة الفائزين والمتصدرين',
+                      style:
+                          TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 10),
+                  if (controller.loadingBoard)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: CircularProgressIndicator(),
+                      ),
+                    )
+                  else if (controller.leaderboard.isEmpty)
+                    Text('لا توجد مشاركات بعد',
+                        style: TextStyle(color: colors.muted))
+                  else
+                    ...controller.leaderboard.map((row) {
+                      final medal = switch (row.rank) {
+                        1 => '🥇',
+                        2 => '🥈',
+                        3 => '🥉',
+                        _ => '${row.rank}',
+                      };
+                      return Container(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: row.me ? colors.primarySoft : colors.bg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color: row.me ? colors.primary : colors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(medal,
+                                style: const TextStyle(
+                                    fontSize: 18, fontWeight: FontWeight.w700)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(row.name,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700)),
+                                  Text('الزمن: ${row.timeSec} ثانية',
+                                      style: TextStyle(
+                                          color: colors.muted, fontSize: 12)),
+                                ],
+                              ),
+                            ),
+                            if (row.me)
+                              const Padding(
+                                padding: EdgeInsetsDirectional.only(end: 6),
+                                child: StatusTag('أنت', tone: TagTone.green),
+                              ),
+                            StatusTag('${row.score} نقطة',
+                                tone: TagTone.orange),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+List<Widget> _buildReviewWidgets(
+  AppThemeColors colors,
+  QuizPlayController controller,
+) {
+  final qs = controller.quiz.questions;
+  final review = controller.review;
+  if (review.isEmpty || qs.isEmpty) return const [];
+  return [
+    Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('📋 مراجعة إجاباتك',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            for (int i = 0; i < qs.length && i < review.length; i++)
+              Container(
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.bg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: review[i].ok ? Colors.green : Colors.red),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${review[i].ok ? '✅' : '❌'} ${i + 1}. ${qs[i].text}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    if (!review[i].ok &&
+                        controller.answers[i] != null &&
+                        controller.answers[i]! < qs[i].options.length)
+                      Text('إجابتك: ${qs[i].options[controller.answers[i]!]}',
+                          style: TextStyle(color: colors.muted, fontSize: 13)),
+                    if (review[i].correctIndex >= 0 &&
+                        review[i].correctIndex < qs[i].options.length)
+                      Text('الصحيحة: ${qs[i].options[review[i].correctIndex]}',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                    if (review[i].explanation.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(review[i].explanation,
+                            style:
+                                TextStyle(color: colors.muted, fontSize: 12)),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  ];
+}
+
+class _PlayerBox extends StatelessWidget {
+  const _PlayerBox({
+    required this.name,
+    required this.score,
+    required this.timeSec,
+    required this.colors,
+  });
+
+  final String name;
+  final int? score;
+  final int? timeSec;
+  final AppThemeColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        children: [
+          Text(name,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 6),
+          Text(
+            score != null ? '$score نقطة' : 'بانتظار اللعب',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: score != null ? colors.primary : colors.muted,
+            ),
+          ),
+          if (timeSec != null)
+            Text('$timeSec ثانية',
+                style: TextStyle(color: colors.muted, fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
