@@ -26,7 +26,7 @@ class QuizPlayController extends ChangeNotifier {
   final VoidCallback onCelebrate;
   final QuizRepository _repository;
 
-  late List<int?> answers;
+  late List<dynamic> answers;
   int qIndex = 0;
   int elapsedSec = 0;
   int remainingSec = 0;
@@ -45,9 +45,9 @@ class QuizPlayController extends ChangeNotifier {
   }
 
   void init() {
-    answers = List<int?>.filled(quiz.questions.length, null);
+    answers = List<dynamic>.filled(quiz.questions.length, null);
     remainingSec = quiz.mins * 60;
-    if (challengeId == null) {
+    if (challengeId == null && !quiz.open24h) {
       final nowMs = authProvider.nowMs();
       final windowSec =
           ((quiz.start + quiz.mins * 60000 - nowMs) / 1000).floor();
@@ -82,6 +82,13 @@ class QuizPlayController extends ChangeNotifier {
   void selectAnswer(int optionIdx) {
     if (finished) return;
     answers[qIndex] = optionIdx;
+    _notify();
+  }
+
+  void setWrittenAnswer(String text) {
+    if (finished) return;
+    final trimmed = text.trim();
+    answers[qIndex] = trimmed.isEmpty ? null : text;
     _notify();
   }
 

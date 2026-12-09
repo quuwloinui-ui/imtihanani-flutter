@@ -30,6 +30,9 @@
     const L = await memo("chat:" + room, 2000, async () => (await fq(env, "msg", [["room", room]], 60, true)).reverse());
     const v = L.length + ":" + (L.length ? L[0].id + ":" + L[L.length - 1].id : "") + ":" + L.reduce((a, m) => Math.max(a, m.up || 0), 0);
     if (url.searchParams.get("v") === v) return J({ same: true, v });
+    if (STAFF.includes(A.r) && /^d_/.test(room)) {
+      try { await fupd(env, "rmu", room, { su: 0 }); bust("unr"); } catch (e) {}
+    }
     const view = (m) => {
       const rx = {}; let my = "";
       for (const k of RX) { const a = m["x_" + k]; if (Array.isArray(a) && a.length) { rx[k] = a.length; if (a.includes(A.c)) my = k; } }

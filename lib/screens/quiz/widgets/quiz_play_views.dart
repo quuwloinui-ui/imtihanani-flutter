@@ -37,7 +37,7 @@ class QuizQuestionView extends StatelessWidget {
                     StatusTag(
                         'السؤال ${controller.qIndex + 1} من ${qs.length}'),
                     StatusTag(
-                      'أجبت ${controller.answers.where((a) => a != null).length}/${qs.length}',
+                      'أجبت ${controller.answers.where((a) => a != null && (a is! String || a.trim().isNotEmpty)).length}/${qs.length}',
                       tone: TagTone.primary,
                     ),
                     StatusTag(
@@ -82,7 +82,21 @@ class QuizQuestionView extends StatelessWidget {
                       color: colors.text),
                 ),
                 const SizedBox(height: 14),
-                for (int i = 0; i < q.options.length; i++)
+                if (q.type == 'written' || q.options.isEmpty)
+                  TextFormField(
+                    key: ValueKey('written_${controller.qIndex}'),
+                    initialValue: selected is String ? selected : '',
+                    onChanged: controller.setWrittenAnswer,
+                    minLines: 2,
+                    maxLines: 5,
+                    decoration: const InputDecoration(
+                      labelText: 'اكتب إجابتك بالكيبورد هنا…',
+                      alignLabelWithHint: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  )
+                else
+                  for (int i = 0; i < q.options.length; i++)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: InkWell(
@@ -393,16 +407,28 @@ List<Widget> _buildReviewWidgets(
                   children: [
                     Text('${review[i].ok ? '✅' : '❌'} ${i + 1}. ${qs[i].text}',
                         style: const TextStyle(fontWeight: FontWeight.w700)),
-                    if (!review[i].ok &&
-                        controller.answers[i] != null &&
-                        controller.answers[i]! < qs[i].options.length)
-                      Text('إجابتك: ${qs[i].options[controller.answers[i]!]}',
-                          style: TextStyle(color: colors.muted, fontSize: 13)),
-                    if (review[i].correctIndex >= 0 &&
-                        review[i].correctIndex < qs[i].options.length)
-                      Text('الصحيحة: ${qs[i].options[review[i].correctIndex]}',
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600)),
+                    if (review[i].type == 'written' || qs[i].type == 'written') ...[
+                      if (controller.answers[i] is String &&
+                          (controller.answers[i] as String).trim().isNotEmpty)
+                        Text('إجابتك: ${controller.answers[i]}',
+                            style: TextStyle(color: colors.muted, fontSize: 13)),
+                      if (review[i].modelAnswer.isNotEmpty)
+                        Text('الإجابة النموذجية: ${review[i].modelAnswer}',
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600)),
+                    ] else ...[
+                      if (!review[i].ok &&
+                          controller.answers[i] is int &&
+                          (controller.answers[i] as int) >= 0 &&
+                          (controller.answers[i] as int) < qs[i].options.length)
+                        Text('إجابتك: ${qs[i].options[controller.answers[i] as int]}',
+                            style: TextStyle(color: colors.muted, fontSize: 13)),
+                      if (review[i].correctIndex >= 0 &&
+                          review[i].correctIndex < qs[i].options.length)
+                        Text('الصحيحة: ${qs[i].options[review[i].correctIndex]}',
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
                     if (review[i].explanation.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),

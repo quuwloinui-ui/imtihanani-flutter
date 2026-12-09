@@ -71,7 +71,7 @@ class BookletManagerUploadCard extends StatelessWidget {
                       child: DropdownButtonFormField<int>(
                         value: controller.extractCount,
                         decoration: const InputDecoration(labelText: 'العدد'),
-                        items: const [10, 15, 20, 30, 40]
+                        items: const [10, 20, 40, 60, 100, 200, 500, 1000, 2000, 4000]
                             .map((n) =>
                                 DropdownMenuItem(value: n, child: Text('$n س')))
                             .toList(),
@@ -109,7 +109,7 @@ class BookletManagerUploadCard extends StatelessWidget {
                         )
                       : const Icon(Icons.auto_fix_high_rounded),
                   label: Text(controller.extracting
-                      ? 'جارٍ الاستخراج والتعميم…'
+                      ? (controller.extractProgress.isNotEmpty ? controller.extractProgress : 'جارٍ الاستخراج والتعميم…')
                       : 'استخراج وتعميم الأسئلة والأجوبة'),
                 ),
               ],

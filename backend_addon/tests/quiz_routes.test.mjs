@@ -46,10 +46,13 @@ function makeEnv() {
 }
 
 // يبني دالة تنفذ مسار واحداً ويعيد استجابته
+const bankHelperStart = src.indexOf("// دالة مساعدة: خلط مصفوفة عشوائياً");
+const bankHelperSrc = bankHelperStart >= 0 ? src.slice(bankHelperStart) : "";
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
     "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,J,bad,fget,fset,fupd,fcreate,fq,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz} = ctx;\n" +
+      bankHelperSrc + "\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });
@@ -222,19 +225,51 @@ test("/api/challenge/status: detects 5-minute expiry and /api/challenge/cancel c
   assert.equal(ctx.db.get("chl/c_exp").toCode, "CANCELLED");
 });
 
-test("/api/friends/add & /api/friends & /api/challenge/respond: saves friends and handles accept/decline", async () => {
+test("/api/friends/add & /api/friends/respond & /api/challenge/enter: requires approval and room entry", async () => {
   const ctx = makeEnv();
+  ctx.db.set("usr/p1", { name: "Noor", role: "student", locked: false, prov: "نينوى" });
   ctx.db.set("usr/p2", { name: "Ali", role: "student", locked: false, prov: "بغداد" });
   const addRun = runner(ctx, "/api/friends/add");
   const added = await addRun({ A: student("p1"), body: { code: "p2" } });
-  assert.equal(added.body.friends.length, 1);
-  assert.equal(added.body.friends[0].prov, "بغداد");
+  assert.equal(added.body.pending, true);
+  assert.equal(added.body.friends.length, 0);
 
-  ctx.db.set("chl/c1", { id: "c1", fromCode: "p1", toCode: "p2", status: "pending" });
+  const fRespRun = runner(ctx, "/api/friends/respond");
+  const accepted = await fRespRun({ A: student("p2"), body: { fromCode: "p1", accept: true } });
+  assert.equal(accepted.body.accepted, true);
+  assert.equal(accepted.body.friends.length, 1);
+  assert.equal(accepted.body.friends[0].code, "p1");
+  assert.equal(ctx.db.get("frnd/p1").list.length, 1);
+  assert.equal(ctx.db.get("frnd/p1").list[0].prov, "بغداد");
+
+  ctx.db.set("chl/c1", { id: "c1", fromCode: "p1", toCode: "p2", status: "pending", fromInRoom: false, toInRoom: false });
   const respRun = runner(ctx, "/api/challenge/respond");
   const r = await respRun({ A: student("p2"), body: { challengeId: "c1", accept: true } });
   assert.equal(r.body.status, "accepted");
-  assert.equal(ctx.db.get("chl/c1").status, "accepted");
+
+  const enterRun = runner(ctx, "/api/challenge/enter");
+  const e1 = await enterRun({ A: student("p1"), body: { challengeId: "c1" } });
+  assert.equal(e1.body.bothReady, false);
+  const e2 = await enterRun({ A: student("p2"), body: { challengeId: "c1" } });
+  assert.equal(e2.body.bothReady, true);
+  assert.equal(e2.body.challenge.status, "ready");
+});
+
+test("/api/quiz/submit: scores mcq, tf, and written answers", async () => {
+  const ctx = makeEnv();
+  const now = Date.now();
+  ctx.db.set("qz/q_mix", {
+    id: "q_mix", title: "Mix", start: now - 1000, mins: 10, open24h: true,
+    qs: [
+      { t: "Q1", type: "mcq", opts: ["a", "b"], ans: 1, pts: 10 },
+      { t: "Q2", type: "tf", opts: ["صح", "خطأ"], ans: 0, pts: 10 },
+      { t: "Q3", type: "written", opts: [], modelAnswer: "التفاعل الباعث للحرارة", pts: 10 },
+    ],
+  });
+  const subRun = runner(ctx, "/api/quiz/submit");
+  const res = await subRun({ A: student("s1"), body: { id: "q_mix", answers: [1, 0, "التفاعل الباعث للحراره"], timeSec: 25 } });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.score, 30);
 });
 
 test("/api/quiz/monthly-leaderboard: returns top50 and exact rank", async () => {
@@ -254,3 +289,51 @@ test("/api/quiz/monthly-leaderboard: returns top50 and exact rank", async () => 
   assert.equal(res.body.myScore, 50);
 });
 
+test("/api/bank/add & /api/bank/qa: packs questions into qpack (100/doc) and paginates", async () => {
+  const ctx = makeEnv();
+  const addRun = runner(ctx, "/api/bank/add");
+  for (let i = 1; i <= 5; i++) {
+    const r = await addRun({
+      A: { c: "mgr1", r: "admin", n: "Mgr" },
+      body: { subject: "الكيمياء", type: "mcq", t: "سؤال " + i, opts: ["أ", "ب"], ans: 0 },
+    });
+    assert.equal(r.status, 200);
+  }
+  const packs = [...ctx.db.entries()].filter(([k]) => k.startsWith("qpack/"));
+  assert.equal(packs.length, 1);
+  assert.equal(packs[0][1].items.length, 5);
+
+  const qaRun = runner(ctx, "/api/bank/qa");
+  const page1 = await qaRun({ A: student("s1"), req: { method: "GET" }, url: new URL("https://x/y?subject=" + encodeURIComponent("الكيمياء") + "&page=1&limit=2") });
+  assert.equal(page1.body.questions.length, 2);
+  assert.equal(page1.body.total, 5);
+  assert.equal(page1.body.hasMore, true);
+});
+
+test("/api/ai/ask: extracts and strips [SCHEDULE_JSON] when schedule is generated", async () => {
+  const ctx = makeEnv();
+  ctx.env.GEMINI_API_KEY = "test-key";
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    json: async () => ({
+      candidates: [{
+        content: {
+          parts: [{
+            text: 'تفضل جدولك الدراسي:\n[SCHEDULE_JSON]{"title":"جدول المراجعة","subtitle":"الأسبوع الأول","days":[{"day":"السبت","slots":[{"time":"4:00 - 6:00 م","subject":"الكيمياء","task":"الفصل الثالث"}]}],"tip":"استمر بالتركيز"}[/SCHEDULE_JSON]'
+          }]
+        }
+      }]
+    }),
+  });
+  try {
+    const aiRun = runner(ctx, "/api/ai/ask");
+    const res = await aiRun({ A: student("s1"), body: { message: "نظم جدولي", mode: "schedule" } });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.reply, "تفضل جدولك الدراسي:");
+    assert.equal(res.body.schedule.title, "جدول المراجعة");
+    assert.equal(res.body.schedule.days.length, 1);
+    assert.equal(res.body.schedule.days[0].slots[0].subject, "الكيمياء");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

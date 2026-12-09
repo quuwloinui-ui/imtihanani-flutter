@@ -17,8 +17,10 @@ class OnlineQuizzesTabs extends StatelessWidget {
       required this.friendCodeController,
       required this.onStartRandom,
       required this.onAddFriend,
+      required this.onRespondFriend,
       required this.onChallengeFriend,
       required this.onRespondChallenge,
+      required this.onEnterChallengeRoom,
       required this.onCreateQuiz,
       required this.onPlayQuiz,
       required this.onShowLeaderboard,
@@ -31,8 +33,10 @@ class OnlineQuizzesTabs extends StatelessWidget {
   final int nowMs;
   final TextEditingController friendCodeController;
   final VoidCallback onStartRandom, onAddFriend, onCreateQuiz, onSelfTest;
+  final void Function(String, bool) onRespondFriend;
   final void Function(String, String) onChallengeFriend;
   final void Function(ChallengeModel, bool) onRespondChallenge;
+  final void Function(ChallengeModel) onEnterChallengeRoom;
   final Future<void> Function(OnlineQuizModel) onPlayQuiz;
   final void Function(OnlineQuizModel) onShowLeaderboard;
   final Future<void> Function() onRetryMonthly;
@@ -66,7 +70,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
                   child: Icon(Icons.radar_rounded,
                       size: 36, color: colors.onPrimary)),
               const SizedBox(height: 12),
-              Text('البحث العشوائي في محافظات العراق 🇮🇶',
+              Text('تحدي الأونلاين المفتوح 24 ساعة 🇮🇶',
                   style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -74,7 +78,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
                   textAlign: TextAlign.center),
               const SizedBox(height: 6),
               Text(
-                  'ابحث عن متسابق يضغط معك في نفس الوقت من بغداد أو نينوى أو البصرة أو أي محافظة عراقية! ينغلق البحث تلقائياً بعد 5 دقائق إذا لم يتوفر منافس.',
+                  'مفتوح على مدار 24 ساعة! يختار لك أسئلة متنوعة من بنك الأسئلة دون تكرار قدر المستطاع لتنافس متسابقاً من محافظات العراق.',
                   style:
                       TextStyle(fontSize: 13, color: colors.muted, height: 1.5),
                   textAlign: TextAlign.center),
@@ -85,7 +89,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
               ElevatedButton.icon(
                   onPressed: onStartRandom,
                   icon: const Icon(Icons.search_rounded),
-                  label: const Text('ابحث عن متسابق الآن (5 دقائق)'),
+                  label: const Text('ابحث عن متسابق الآن (24 ساعة)'),
                   style: ElevatedButton.styleFrom(
                       minimumSize: const Size(double.infinity, 50))),
             ])),
@@ -105,11 +109,68 @@ class OnlineQuizzesTabs extends StatelessWidget {
         .where((c) =>
             c.toCode.toLowerCase() == myCode.toLowerCase() &&
             c.toScore == null &&
-            c.winnerCode.isEmpty)
+            c.winnerCode.isEmpty &&
+            c.status != 'declined' &&
+            c.status != 'cancelled')
         .toList();
+    final outgoingWaiting = controller.challenges
+        .where((c) =>
+            c.fromCode.toLowerCase() == myCode.toLowerCase() &&
+            c.toCode != 'RANDOM' &&
+            c.fromScore == null &&
+            c.winnerCode.isEmpty &&
+            c.status != 'declined' &&
+            c.status != 'cancelled' &&
+            !c.bothReady)
+        .toList();
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       children: [
+        if (controller.friendRequests.isNotEmpty) ...[
+          Text('طلبات الصداقة الواردة 👋',
+              style: TextStyle(
+                  fontWeight: FontWeight.w800, color: colors.primary)),
+          const SizedBox(height: 8),
+          ...controller.friendRequests.map((req) {
+            final fromCode = (req['fromCode'] ?? '').toString();
+            final fromName = (req['fromName'] ?? fromCode).toString();
+            final fromProv = (req['fromProv'] ?? '').toString();
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '$fromName ($fromCode) أرسل لك طلب صداقة',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    if (fromProv.isNotEmpty)
+                      Text('المحافظة: $fromProv',
+                          style: TextStyle(fontSize: 12, color: colors.muted)),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () => onRespondFriend(fromCode, true),
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: const Text('موافقة'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: () => onRespondFriend(fromCode, false),
+                        child: const Text('رفض'),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            );
+          }),
+          const SizedBox(height: 12),
+        ],
         if (incoming.isNotEmpty) ...[
           Text('دعوات التحدي الواردة 🔔',
               style: TextStyle(
@@ -123,13 +184,18 @@ class OnlineQuizzesTabs extends StatelessWidget {
                     children: [
                       Text('${c.fromName} يتحداك في: ${c.quizTitle}',
                           style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text(
+                        'لن يبدأ التحدي إلا بعد دخولكما معاً لغرفة التحدي',
+                        style: TextStyle(fontSize: 11.5, color: colors.muted),
+                      ),
                       const SizedBox(height: 10),
                       Row(children: [
                         Expanded(
                             child: ElevatedButton.icon(
                                 onPressed: () => onRespondChallenge(c, true),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                                label: const Text('موافقة واللعب'))),
+                                icon: const Icon(Icons.meeting_room_rounded),
+                                label: const Text('موافقة ودخول الغرفة'))),
                         const SizedBox(width: 8),
                         OutlinedButton(
                             onPressed: () => onRespondChallenge(c, false),
@@ -141,17 +207,36 @@ class OnlineQuizzesTabs extends StatelessWidget {
               )),
           const SizedBox(height: 12),
         ],
+        if (outgoingWaiting.isNotEmpty) ...[
+          Text('تحديات بانتظار دخول الغرفة ⏳',
+              style: TextStyle(
+                  fontWeight: FontWeight.w800, color: colors.text)),
+          const SizedBox(height: 8),
+          ...outgoingWaiting.map((c) => Card(
+                child: ListTile(
+                  title: Text('تحدي ضد ${c.toName}',
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(c.quizTitle,
+                      style: TextStyle(fontSize: 12, color: colors.muted)),
+                  trailing: ElevatedButton(
+                    onPressed: () => onEnterChallengeRoom(c),
+                    child: const Text('دخول الغرفة'),
+                  ),
+                ),
+              )),
+          const SizedBox(height: 12),
+        ],
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('إضافة صديق لقائمتك الدائمة',
+                const Text('إرسال طلب صداقة',
                     style: TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
                 Text(
-                    'أضف صديقك مرة واحدة فقط، وبعدها يمكنك تحديه بضغطة زر دون البحث عن اسمه مجدداً.',
+                    'أدخل كود صديقك لإرسال طلب صداقة؛ سيُضاف إلى قائمتك فور موافقته.',
                     style: TextStyle(fontSize: 12, color: colors.muted)),
                 const SizedBox(height: 10),
                 Row(children: [
@@ -165,8 +250,21 @@ class OnlineQuizzesTabs extends StatelessWidget {
                                   isDense: true)))),
                   const SizedBox(width: 8),
                   ElevatedButton(
-                      onPressed: onAddFriend, child: const Text('إضافة')),
+                      onPressed: onAddFriend, child: const Text('إرسال طلب')),
                 ]),
+                if (controller.sentFriendRequests.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: controller.sentFriendRequests
+                        .map((s) => StatusTag(
+                              'بانتظار موافقة ${s['toName'] ?? s['toCode']}',
+                              tone: TagTone.orange,
+                            ))
+                        .toList(),
+                  ),
+                ],
               ],
             ),
           ),
@@ -225,7 +323,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
               child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Center(
-                      child: Text('لا توجد مسابقات حالياً',
+                      child: Text('لا توجد مسابقات مجدولة حالياً',
                           style: TextStyle(color: colors.muted)))))
         else
           ...controller.quizzes.map((quiz) {
@@ -245,9 +343,11 @@ class OnlineQuizzesTabs extends StatelessWidget {
                                         fontWeight: FontWeight.w800,
                                         fontSize: 15.5))),
                             StatusTag(
-                                open
-                                    ? 'مفتوحة'
-                                    : (status == 'up' ? 'قريباً' : 'منتهية'),
+                                quiz.open24h
+                                    ? 'مفتوحة 24 ساعة'
+                                    : (open
+                                        ? 'مفتوحة'
+                                        : (status == 'up' ? 'قريباً' : 'منتهية')),
                                 tone: open
                                     ? TagTone.green
                                     : (status == 'up'

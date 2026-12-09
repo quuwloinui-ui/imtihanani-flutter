@@ -16,6 +16,8 @@ class OnlineQuizzesController extends ChangeNotifier {
   List<OnlineQuizModel> _quizzes = [];
   List<ChallengeModel> _challenges = [];
   List<Map<String, dynamic>> _friends = [];
+  List<Map<String, dynamic>> _friendRequests = [];
+  List<Map<String, dynamic>> _sentFriendRequests = [];
   Map<String, dynamic>? _monthlyLeaderboard;
   bool loading = false;
   bool loadingMonthlyLeaderboard = false;
@@ -26,6 +28,8 @@ class OnlineQuizzesController extends ChangeNotifier {
   List<OnlineQuizModel> get quizzes => _quizzes;
   List<ChallengeModel> get challenges => _challenges;
   List<Map<String, dynamic>> get friends => _friends;
+  List<Map<String, dynamic>> get friendRequests => _friendRequests;
+  List<Map<String, dynamic>> get sentFriendRequests => _sentFriendRequests;
   Map<String, dynamic>? get monthlyLeaderboard => _monthlyLeaderboard;
 
   void _notify() {
@@ -57,7 +61,16 @@ class OnlineQuizzesController extends ChangeNotifier {
           .whereType<Map>()
           .map((e) => ChallengeModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-      final friends = ((results[2]['friends'] as List?) ?? [])
+      final fMap = results[2];
+      final friends = ((fMap['friends'] as List?) ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      final requests = ((fMap['requests'] as List?) ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      final sent = ((fMap['sent'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
@@ -66,6 +79,8 @@ class OnlineQuizzesController extends ChangeNotifier {
       _quizzes = quizzes;
       _challenges = challenges;
       _friends = friends;
+      _friendRequests = requests;
+      _sentFriendRequests = sent;
       loading = false;
       _notify();
     } catch (error, stack) {
@@ -101,13 +116,15 @@ class OnlineQuizzesController extends ChangeNotifier {
         .randomChallenge({'quizId': quizId, 'prov': prov});
   }
 
-  Future<void> addFriend(String code) async {
+  Future<Map<String, dynamic>> addFriend(String code) async {
     final response = await QuizRepository.instance.addFriend(code);
-    _friends = ((response['friends'] as List?) ?? [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-    _notify();
+    await load();
+    return response;
+  }
+
+  Future<void> respondFriend(String fromCode, bool accept) async {
+    await QuizRepository.instance.respondFriend(fromCode, accept);
+    await load();
   }
 
   Future<Map<String, dynamic>> createChallenge(String toCode, String quizId) {
@@ -117,6 +134,16 @@ class OnlineQuizzesController extends ChangeNotifier {
 
   Future<void> respondChallenge(String id, bool accept) {
     return QuizRepository.instance.respondChallenge(id, accept);
+  }
+
+  Future<OnlineQuizModel?> fetchQuizById(String quizId) async {
+    final cached = _quizzes.where((q) => q.id == quizId).toList();
+    if (cached.isNotEmpty) return cached.first;
+    final res = await QuizRepository.instance.getQuiz(quizId);
+    if (res['quiz'] is Map) {
+      return OnlineQuizModel.fromJson(Map<String, dynamic>.from(res['quiz']));
+    }
+    return null;
   }
 
   Future<List<QuizLeaderboardEntry>> leaderboard(String quizId) async {

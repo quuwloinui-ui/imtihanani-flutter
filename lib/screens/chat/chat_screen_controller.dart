@@ -139,6 +139,7 @@ class ChatScreenController extends ChangeNotifier {
         if (response['w'] is bool && currentRoom != null) {
           currentRoom!.writable = response['w'] == true;
         }
+        if (roomId.startsWith('d_')) unawaited(chatProvider.markRoomSeen(roomId));
       }
       _notify();
       if (scrollBottom) {

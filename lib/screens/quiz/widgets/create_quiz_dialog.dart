@@ -15,8 +15,12 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
 
   final qTextCtrl = TextEditingController();
   final optCtrls = List.generate(4, (_) => TextEditingController());
+  final modelAnsCtrl = TextEditingController();
   final ptsCtrl = TextEditingController(text: '10');
+  String qType = 'mcq'; // 'mcq', 'tf', 'written'
   int correctIdx = 0;
+  bool open24h = false;
+  int bookletCount = 20;
   String bookletSubject = AppConstants.iraqi6thSubjects.first;
 
   final created = await showDialog<bool>(
@@ -40,7 +44,14 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                 decoration:
                     const InputDecoration(labelText: 'المدة (بالدقائق)'),
               ),
-              const Divider(height: 20),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('مفتوحة على مدار 24 ساعة',
+                    style: TextStyle(fontSize: 13.5)),
+                value: open24h,
+                onChanged: (v) => setS(() => open24h = v),
+              ),
+              const Divider(height: 16),
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -59,17 +70,37 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                             fontWeight: FontWeight.w700, fontSize: 13)),
                     const SizedBox(height: 4),
                     const Text(
-                        'اختر المادة ثم ارفع ملف الملزمة (PDF/TXT) لتوليد الأسئلة وحفظها دائماً لكل الطلاب:',
+                        'اختر المادة وعدد الأسئلة ليشمل كامل الملزمة من البداية إلى النهاية:',
                         style: TextStyle(fontSize: 11.5)),
                     const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      value: bookletSubject,
-                      items: AppConstants.iraqi6thSubjects
-                          .map((sub) =>
-                              DropdownMenuItem(value: sub, child: Text(sub)))
-                          .toList(),
-                      onChanged: (v) => setS(() => bookletSubject =
-                          v ?? AppConstants.iraqi6thSubjects.first),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: DropdownButtonFormField<String>(
+                            value: bookletSubject,
+                            isExpanded: true,
+                            items: AppConstants.iraqi6thSubjects
+                                .map((sub) => DropdownMenuItem(
+                                    value: sub, child: Text(sub)))
+                                .toList(),
+                            onChanged: (v) => setS(() => bookletSubject =
+                                v ?? AppConstants.iraqi6thSubjects.first),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            value: bookletCount,
+                            items: const [10, 15, 20, 30, 40, 50]
+                                .map((n) => DropdownMenuItem(
+                                    value: n, child: Text('$n س')))
+                                .toList(),
+                            onChanged: (v) =>
+                                setS(() => bookletCount = v ?? 20),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     ElevatedButton.icon(
@@ -111,7 +142,7 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                               .post('quiz/generate-from-booklet', {
                             'saveToBank': true,
                             'subject': bookletSubject,
-                            'count': 10,
+                            'count': bookletCount,
                             if (isPdf)
                               'pdfBase64': base64Encode(bytes)
                             else
@@ -131,7 +162,7 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                           }
                           setS(() => questions.addAll(gen));
                           showAppToast(ctx,
-                              'تم توليد ${gen.length} سؤال مع حلولها من الملزمة ✓');
+                              'تم توليد ${gen.length} سؤال من كامل الملزمة ✓');
                         } catch (e) {
                           if (!ctx.mounted) return;
                           showAppToast(ctx, e.toString(), isError: true);
@@ -157,10 +188,12 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                                 isError: true);
                             return;
                           }
-                          setS(() => questions.addAll(
-                              bank.take(10).map((b) => b.toQuizQuestion())));
+                          bank.shuffle();
+                          final taken = bank.take(10).toList();
+                          setS(() => questions
+                              .addAll(taken.map((b) => b.toQuizQuestion())));
                           showAppToast(ctx,
-                              'تم سحب ${bank.take(10).length} سؤال من بنك الأسئلة ✓');
+                              'تم سحب ${taken.length} سؤال من بنك الأسئلة ✓');
                         } catch (e) {
                           showAppToast(ctx, e.toString(), isError: true);
                         }
@@ -174,29 +207,76 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
               const Divider(height: 20),
               Text('الأسئلة المضافة (${questions.length})',
                   style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'mcq', label: Text('اختيارات')),
+                  ButtonSegment(value: 'tf', label: Text('صح / خطأ')),
+                  ButtonSegment(value: 'written', label: Text('كتابة')),
+                ],
+                selected: {qType},
+                onSelectionChanged: (s) => setS(() {
+                  qType = s.first;
+                  correctIdx = 0;
+                }),
+              ),
+              const SizedBox(height: 8),
               TextField(
                   controller: qTextCtrl,
                   decoration: const InputDecoration(labelText: 'نص السؤال')),
               const SizedBox(height: 6),
-              for (int i = 0; i < 4; i++) ...[
+              if (qType == 'mcq') ...[
+                for (int i = 0; i < 4; i++) ...[
+                  Row(
+                    children: [
+                      Radio<int>(
+                        value: i,
+                        groupValue: correctIdx,
+                        onChanged: (v) => setS(() => correctIdx = v ?? 0),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: optCtrls[i],
+                          decoration:
+                              InputDecoration(labelText: 'الخيار ${i + 1}'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ] else if (qType == 'tf') ...[
                 Row(
                   children: [
-                    Radio<int>(
-                      value: i,
-                      groupValue: correctIdx,
-                      onChanged: (v) => setS(() => correctIdx = v ?? 0),
+                    Expanded(
+                      child: RadioListTile<int>(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('صح ✅'),
+                        value: 0,
+                        groupValue: correctIdx,
+                        onChanged: (v) => setS(() => correctIdx = v ?? 0),
+                      ),
                     ),
                     Expanded(
-                      child: TextField(
-                        controller: optCtrls[i],
-                        decoration:
-                            InputDecoration(labelText: 'الخيار ${i + 1}'),
+                      child: RadioListTile<int>(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('خطأ ❌'),
+                        value: 1,
+                        groupValue: correctIdx,
+                        onChanged: (v) => setS(() => correctIdx = v ?? 1),
                       ),
                     ),
                   ],
                 ),
+              ] else ...[
+                TextField(
+                  controller: modelAnsCtrl,
+                  minLines: 2,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                      labelText: 'الإجابة النموذجية (للتصحيح التلقائي)'),
+                ),
               ],
+              const SizedBox(height: 6),
               TextField(
                 controller: ptsCtrl,
                 keyboardType: TextInputType.number,
@@ -206,25 +286,64 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
               OutlinedButton(
                 onPressed: () {
                   final qt = qTextCtrl.text.trim();
-                  final opts = optCtrls.map((c) => c.text.trim()).toList();
-                  if (qt.isEmpty || opts.any((o) => o.isEmpty)) {
-                    showAppToast(ctx, 'أكمل نص السؤال والخيارات الأربعة',
-                        isError: true);
+                  if (qt.isEmpty) {
+                    showAppToast(ctx, 'اكتب نص السؤال', isError: true);
                     return;
                   }
-                  setS(() {
-                    questions.add(QuizQuestionModel(
-                      text: qt,
-                      options: opts,
-                      correctIndex: correctIdx,
-                      points: int.tryParse(ptsCtrl.text.trim()) ?? 10,
-                    ));
-                    qTextCtrl.clear();
-                    for (final c in optCtrls) {
-                      c.clear();
+                  final pts = int.tryParse(ptsCtrl.text.trim()) ?? 10;
+                  if (qType == 'mcq') {
+                    final opts = optCtrls.map((c) => c.text.trim()).toList();
+                    if (opts.any((o) => o.isEmpty)) {
+                      showAppToast(ctx, 'أكمل الخيارات الأربعة', isError: true);
+                      return;
                     }
-                    correctIdx = 0;
-                  });
+                    setS(() {
+                      questions.add(QuizQuestionModel(
+                        text: qt,
+                        type: 'mcq',
+                        options: opts,
+                        correctIndex: correctIdx,
+                        points: pts,
+                      ));
+                      qTextCtrl.clear();
+                      for (final c in optCtrls) {
+                        c.clear();
+                      }
+                      correctIdx = 0;
+                    });
+                  } else if (qType == 'tf') {
+                    setS(() {
+                      questions.add(QuizQuestionModel(
+                        text: qt,
+                        type: 'tf',
+                        options: const ['صح', 'خطأ'],
+                        correctIndex: correctIdx == 1 ? 1 : 0,
+                        points: pts,
+                      ));
+                      qTextCtrl.clear();
+                      correctIdx = 0;
+                    });
+                  } else {
+                    final ma = modelAnsCtrl.text.trim();
+                    if (ma.isEmpty) {
+                      showAppToast(ctx, 'اكتب الإجابة النموذجية',
+                          isError: true);
+                      return;
+                    }
+                    setS(() {
+                      questions.add(QuizQuestionModel(
+                        text: qt,
+                        type: 'written',
+                        options: const [],
+                        correctIndex: -1,
+                        modelAnswer: ma,
+                        points: pts,
+                        explanation: ma,
+                      ));
+                      qTextCtrl.clear();
+                      modelAnsCtrl.clear();
+                    });
+                  }
                 },
                 child: const Text('+ إضافة السؤال للقائمة'),
               ),
@@ -247,6 +366,7 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                   'title': titleCtrl.text.trim(),
                   'start': DateTime.now().millisecondsSinceEpoch,
                   'mins': int.tryParse(minsCtrl.text.trim()) ?? 15,
+                  'open24h': open24h,
                   'qs': questions.map((q) => q.toJson()).toList(),
                 });
                 if (ctx.mounted) Navigator.pop(ctx, true);

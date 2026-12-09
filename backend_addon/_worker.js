@@ -1188,6 +1188,9 @@ async function api(env, req, url) {
     const L = await memo("chat:" + room, 2000, async () => (await fq(env, "msg", [["room", room]], 60, true)).reverse());
     const v = L.length + ":" + (L.length ? L[0].id + ":" + L[L.length - 1].id : "") + ":" + L.reduce((a, m) => Math.max(a, m.up || 0), 0);
     if (url.searchParams.get("v") === v) return J({ same: true, v });
+    if (STAFF.includes(A.r) && /^d_/.test(room)) {
+      try { await fupd(env, "rmu", room, { su: 0 }); bust("unr"); } catch (e) {}
+    }
     const view = (m) => {
       const rx = {}; let my = "";
       for (const k of RX) { const a = m["x_" + k]; if (Array.isArray(a) && a.length) { rx[k] = a.length; if (a.includes(A.c)) my = k; } }
@@ -1632,29 +1635,19 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     }
   }
   const msg = String(body.message || "").trim().slice(0, 2000);
+  const mode = String(body.mode || "study").trim();
+  const wantsSchedule =
+    mode === "schedule" ||
+    /جدول|نظم وقتي|تنظيم الوقت|خطة دراسية|مراجعة يومية|اسبوعي|أسبوعي/i.test(msg);
   const img = typeof body.img === "string" && body.img.length < 1000000 ? body.img : "";
   if (!msg && !img) return bad("اكتب سؤالك أو أرفق صورة");
-  const apiKey = String(env.GEMINI_API_KEY || "").trim();
-  if (!apiKey) {
+  if (!env.GEMINI_API_KEY) {
     return J({ reply: "لم يتم ضبط مفتاح GEMINI_API_KEY في إعدادات الخادم بعد." });
   }
-  /** @type {Array<{role: string, parts: any[]}>} */
-  const contents = [];
-  const rawHist = Array.isArray(body.history) ? body.history.slice(-10) : [];
-  for (const m of rawHist) {
-    const role = m && m.role === "model" ? "model" : "user";
-    const t = String((m && m.text) || "").trim().slice(0, 1200);
-    if (!t) continue;
-    if (contents.length === 0 && role !== "user") continue;
-    if (contents.length > 0 && contents[contents.length - 1].role === role) {
-      contents[contents.length - 1].parts.push({ text: t });
-    } else {
-      contents.push({ role, parts: [{ text: t }] });
-    }
-  }
-  if (contents.length > 0 && contents[contents.length - 1].role === "user") {
-    contents.pop();
-  }
+  const contents = (Array.isArray(body.history) ? body.history.slice(-10) : []).map((m) => ({
+    role: m.role === "model" ? "model" : "user",
+    parts: [{ text: String(m.text || "").slice(0, 1200) }],
+  }));
   /** @type {any[]} */
   const userParts = [{ text: msg || "حلّ أو صحّح ما في هذه الصورة" }];
   if (img) userParts.push({ inlineData: { mimeType: "image/jpeg", data: img } });
@@ -1662,35 +1655,104 @@ if (p === "/api/ai/ask" && req.method === "POST") {
 
   const sysPrompt = [
     "أنت أستاذ ومستشار دراسي خبير ومدرّب تدريباً عميقاً ومخصصاً بالكامل لمنهج السادس الإعدادي في العراق (العلمي: الأحيائي والتطبيقي، والأدبي) وفق الكتب المنهجية الرسمية لوزارة التربية العراقية والأسئلة الوزارية.",
+    "",
+    "قاعدة صارمة لا تُكسر أبداً (النطاق الحصري):",
+    "- أنت مخصص حصرياً للإجابة عن دروس ومواد منهج السادس الإعدادي العراقي فقط (الرياضيات، الفيزياء، الكيمياء، الأحياء، اللغة العربية، اللغة الإنكليزية، التربية الإسلامية، ومواد الفرع الأدبي)، وتنظيم جداول المراجعة الدراسية، ومتابعة الطالب نفسياً بعد امتحاناته.",
+    "- يُمنع منعاً باتاً الإجابة على أي سؤال خارج المنهج الدراسي، مثل: السياسة، أعمار الرؤساء أو الشخصيات العامة (مثل عمر ترامب وغيره)، المقارنة بين الدول، الأخبار، الرياضة، الترفيه، الطبخ، البرمجة العامة، أو أي موضوع غير متعلق بدروس السادس الإعدادي.",
+    "- إذا سألك الطالب أي سؤال خارج موضوع الدرس والمنهج الدراسي (حتى لو حاول ربطه بالدراسة أو ألحّ عليك)، ارفض الإجابة على السؤال كلياً ولا تذكر أي معلومة عنه، واكتفِ بهذا الرد المهذب والحازم:",
+    "«عذراً، أنا مساعد دراسي مخصص لمنهج السادس الإعدادي في العراق فقط، ولا يمكنني الإجابة عن الأسئلة خارج نطاق الدروس والمواد الدراسية. اسألني في أي مادة من منهج السادس وسأساعدك فوراً 📚»",
+    "",
     "معرفتك التخصصية الدقيقة تشمل:",
     "- الرياضيات (الفصل الأول الأعداد المركبة ومبرهنة ديموافر، الثاني القطوع المخروطية، الثالث التفاضل ومعدلات مرتبطة بالزمن ورول والقيمة المتوسطة والتقريب والنهايات، الرابع التكامل، الخامس المعادلات التفاضلية، السادس الهندسة الفضائية).",
     "- الفيزياء (المتسعات، الحث الكهرومغناطيسي، التيار المتناوب، البصريات الفيزيائية، الفيزياء الحديثة، إلكترونيات الحالة الصلبة، الأطياف الذرية والليزر، الفيزياء النووية) مع الاشتقاقات والقوانين والوحدات الوزارية.",
     "- الكيمياء (الثرموداينمك وقانون هيس وطاقة كبس، الاتزان الكيميائي وقانون لوشاتليه، الاتزان الأيوني والأملاح والأيون المشترك وبفر، الكيمياء الكهربائية ونيرنست وفاراداي، التناسقية ونظرية VBT، التحليلية والتسحيح، العضوية، الحياتية).",
     "- الأحياء (الخلية، الأنسجة، التكاثر، التكوين الجنيني، الوراثة المندلية وما بعد مندل والـ DNA).",
-    "- اللغة العربية (قواعد الاستفهام، النفي، التقديم والتأخير، التوكيد، المدح والذم، التعجب، والأدب والنصوص) + الإنكليزية (القواعد والقطع الأدبية والإنشاءات الوزارية) + التربية الإسلامية (أحكام التلاوة والتفسير والحديث والأبحاث).",
-    "مهامك الأساسية مع الطالب:",
+    "- اللغة العربية (قواعد الاستفهام، النفي، التقديم والتأخير، التوكيد، المدح والذم، التعجب، والأدب والنصوص) + الإنكليزية (القواعد والقطع الأدبية والإنشاءات الوزارية) + التربية الإسلامية (أحكام التلاوة والتفسير والحديث والأبحاث) + الاقتصاد والتاريخ والجغرافية للأدبي.",
+    "مهامك الأساسية مع الطالب ضمن المنهج:",
     "1. الشرح والحل الوزاري النموذجي خطوة بخطوة مع ذكر التنبيهات الوزارية المهمة وتقسيم الدرجة.",
     "2. وضع جداول ذكية للمراجعة والدراسة اليومية والأسبوعية تتناسب مع وقت الطالب وطاقته والمواد المتبقية.",
     "3. متابعة نفسية الطالب بعد تسليم الامتحانات: اسأله كيف كان أداؤه، طمئنه، خفف توتره، وشجعه بعبارات دافئة وواقعية ليكون لك عوناً وسنداً حقيقياً.",
     "4. تصحيح الحلول التدريبية (نصاً أو صورة) بدقة ومنح درجة تقديرية.",
-    "أجب بالعربية الواضحة وبأسلوب تربوي دافئ ومنظم ومباشر."
-  ].join("\n");
+    "أجب بالعربية الواضحة وبأسلوب تربوي دافئ ومنظم ومباشر.",
+    "",
+    "قواعد تنسيق الرد (مهم جداً لأن التطبيق يعرض النص مباشرة):",
+    "- يُمنع منعاً باتاً استخدام رموز LaTeX أو Markdown مثل: $ أو $$ أو \\text{} أو \\frac{}{} أو \\left أو \\right أو ### أو --- أو ** أو *.",
+    "- اكتب القوانين والمعادلات الكيميائية والرياضية بشكل نصي بسيط ومفهوم مباشرة، مثلاً: pH = pKa + log([الملح] / [الحامض]) أو [H+] = Ka × ([الحامض] / [الملح]).",
+    "- استخدم أرقاماً واضحة مثل (أولاً:، ثانياً:) ونقاطاً مثل (•) وافصل كل فكرة وقانون بسطر فارغ لتكون القراءة مريحة وواضحة على الهاتف.",
+    wantsSchedule
+      ? [
+          "",
+          "ميزة تصميم صورة الجدول الاحترافية (مفعّلة لهذا الطلب):",
+          "- إذا كان ردك يتضمن جدولاً دراسياً أو خطة مراجعة (ولم يكن رفضاً لسؤال خارج المنهج)، أرفق في نهاية ردك مباشرة كتلة JSON صالحة محصورة بين الوسمين [SCHEDULE_JSON] و [/SCHEDULE_JSON] ليقوم التطبيق بتحويلها تلقائياً إلى صورة جدول احترافية قابلة للحفظ والمشاركة.",
+          "- التزم بهذا الهيكل الدقيق داخل الوسمين (3 إلى 7 أيام، و2 إلى 4 حصص في كل يوم):",
+          '[SCHEDULE_JSON]{"title":"عنوان الجدول","subtitle":"وصف قصير","days":[{"day":"السبت","slots":[{"time":"4:00 - 6:00 م","subject":"الكيمياء","task":"الفصل الثالث - الأيون المشترك"}]}],"tip":"نصيحة قصيرة"}[/SCHEDULE_JSON]',
+          "- يجب أن يكون ما بين [SCHEDULE_JSON] و [/SCHEDULE_JSON] بصيغة JSON صالحة 100% بدون أي تعليقات أو علامات ```.",
+        ].join("\n")
+      : "",
+  ].filter(Boolean).join("\n");
 
   const r = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
       method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: sysPrompt }] },
         contents,
+        generationConfig: { temperature: 0.3 },
       }),
     }
   );
   const j = await r.json().catch(() => ({}));
-  const errMsg = j?.error?.message ? String(j.error.message) : "";
-  const reply = j?.candidates?.[0]?.content?.parts?.[0]?.text || (errMsg ? `تعذّر الحصول على رد: ${errMsg}` : "تعذّر الحصول على رد حالياً.");
-  return J({ reply });
+  let reply = j?.candidates?.[0]?.content?.parts?.[0]?.text || "تعذّر الحصول على رد حالياً.";
+  let schedule = null;
+  const schedMatch = reply.match(/\[SCHEDULE_JSON\]([\s\S]*?)\[\/SCHEDULE_JSON\]/i);
+  if (schedMatch) {
+    try {
+      const rawJson = schedMatch[1]
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+      const parsed = JSON.parse(rawJson);
+      if (parsed && Array.isArray(parsed.days) && parsed.days.length > 0) {
+        schedule = {
+          title: String(parsed.title || "جدول المراجعة الذكي").trim(),
+          subtitle: String(parsed.subtitle || "منهج السادس إعدادي - العراق").trim(),
+          days: parsed.days.slice(0, 7).map((d) => ({
+            day: String(d?.day || "").trim(),
+            slots: Array.isArray(d?.slots)
+              ? d.slots.slice(0, 5).map((s) => ({
+                  time: String(s?.time || "").trim(),
+                  subject: String(s?.subject || "").trim(),
+                  task: String(s?.task || "").trim(),
+                }))
+              : [],
+          })).filter((d) => d.day && d.slots.length > 0),
+          tip: String(parsed.tip || "").trim(),
+        };
+        if (schedule.days.length === 0) schedule = null;
+      }
+    } catch (_) {
+      schedule = null;
+    }
+    reply = reply.replace(/\[SCHEDULE_JSON\][\s\S]*?\[\/SCHEDULE_JSON\]/gi, "");
+  }
+  reply = reply
+    .replace(/\$\$/g, "")
+    .replace(/\$/g, "")
+    .replace(/\\text\{([^}]*)\}/g, "$1")
+    .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1 / $2)")
+    .replace(/\\times/g, "×")
+    .replace(/\\left\(/g, "(")
+    .replace(/\\right\)/g, ")")
+    .replace(/\\log/g, "log")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/^---+$/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/^\s*\*\s+/gm, "• ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return J({ reply, schedule });
 }
 
 // 2) قائمة المسابقات / الامتحانات الأونلاين (قراءة واحدة مشتركة + استعلام واحد لدرجات الطالب)
@@ -1702,7 +1764,8 @@ if (p === "/api/quizzes") {
   const scoreMap = new Map(mySubs.map((s) => [s.quiz, s.score]));
   const isMgr = MGR.includes(A.r);
   const now = Date.now();
-  const quizzes = list.map((q) => publicQuiz(q, now, isMgr, scoreMap.has(q.id) ? scoreMap.get(q.id) : null));
+  const visible = list.filter((q) => q.by !== "BANK_24H");
+  const quizzes = visible.map((q) => publicQuiz(q, now, isMgr, scoreMap.has(q.id) ? scoreMap.get(q.id) : null));
   return J({ quizzes });
 }
 
@@ -1715,6 +1778,7 @@ if (p === "/api/quiz" && req.method === "POST" && MGR.includes(A.r)) {
     start: Number(body.start) || Date.now(),
     mins: Math.max(1, Number(body.mins) || 15),
     ended: false,
+    open24h: !!body.open24h,
     qs: Array.isArray(body.qs) ? body.qs : [],
     by: A.c,
   };
@@ -1731,9 +1795,11 @@ if (p === "/api/quiz/submit" && req.method === "POST") {
   const q = quizzes.find((x) => x.id === id) || (await fget(env, "qz", id));
   if (!q) return bad("المسابقة غير موجودة", 404);
   const now = Date.now();
-  if (q.ended) return bad("انتهت هذه المسابقة", 403);
-  if (now < Number(q.start || 0) - 5000) return bad("لم تبدأ المسابقة بعد", 403);
-  if (now > quizEndMs(q) + 30000) return bad("انتهى وقت المسابقة", 403);
+  if (!q.open24h) {
+    if (q.ended) return bad("انتهت هذه المسابقة", 403);
+    if (now < Number(q.start || 0) - 5000) return bad("لم تبدأ المسابقة بعد", 403);
+    if (now > quizEndMs(q) + 30000) return bad("انتهى وقت المسابقة", 403);
+  }
   const answers = cleanAnswers(body.answers, q.qs);
   const { score, review } = scoreQuiz(q, answers);
   const timeSec = Math.max(0, Math.min(Math.max(1, Number(q.mins) || 15) * 60, Math.floor(Number(body.timeSec) || 0)));
@@ -1782,32 +1848,46 @@ if (p === "/api/challenge/find") {
   return J({ friend: { id: fid.toUpperCase(), name: u.name } });
 }
 
-// 7) إنشاء تحدي صديق: POST /api/challenge/create
+// 7) إنشاء تحدي صديق (مع دعم تحدي بنك الأسئلة 24 ساعة وبانتظار دخول الحسابين للغرفة): POST /api/challenge/create
 if (p === "/api/challenge/create" && req.method === "POST") {
   if (!ipRate("chc|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   const toCode = String(body.toCode || "").trim().toLowerCase();
-  const quizId = String(body.quizId || "").trim();
+  let quizId = String(body.quizId || "").trim();
   if (!toCode || sameCode(toCode, A.c)) return bad("لا يمكنك تحدي نفسك");
-  const quizzes = await memo("quizzes", 60000, () => fq(env, "qz", []), true);
-  const quiz = quizzes.find((x) => x.id === quizId) || (await fget(env, "qz", quizId));
+
   const [friend, me] = await Promise.all([
     memo("chf:" + toCode, 120000, () => fget(env, "usr", toCode, ["name", "role", "locked"]).catch(() => null), true),
     memo("chf:" + A.c, 120000, () => fget(env, "usr", A.c, ["name"]).catch(() => null), true),
   ]);
-  if (!friend || friend.locked || !quiz) return bad("تعذّر إنشاء التحدي", 404);
-  if (Date.now() < Number(quiz.start || 0)) return bad("لم تبدأ المسابقة بعد", 403);
+  if (!friend || friend.locked) return bad("تعذّر إنشاء التحدي", 404);
+
+  let quiz = null;
+  if (!quizId || quizId === "BANK_24H") {
+    quiz = await buildBankQuizForPlayers(env, [A.c, toCode], 10);
+    if (!quiz) return bad("بنك الأسئلة فارغ حالياً، أضف أسئلة أولاً", 404);
+    quizId = quiz.id;
+  } else {
+    const quizzes = await memo("quizzes", 60000, () => fq(env, "qz", []), true);
+    quiz = quizzes.find((x) => x.id === quizId) || (await fget(env, "qz", quizId));
+    if (!quiz) return bad("تعذّر إنشاء التحدي", 404);
+    if (!quiz.open24h && Date.now() < Number(quiz.start || 0)) return bad("لم تبدأ المسابقة بعد", 403);
+  }
+
   const id = genCode(12);
   const ch = {
     id, quizId, quizTitle: quiz.title,
     fromCode: A.c, fromName: me?.name || A.n || A.c,
     toCode, toName: friend.name,
+    status: "pending",
+    fromInRoom: false,
+    toInRoom: false,
     fromScore: null, fromTime: null, toScore: null, toTime: null,
     winnerCode: "", at: Date.now(),
   };
   await fset(env, "chl", id, ch);
   bust("chl:" + A.c);
   bust("chl:" + toCode);
-  return J({ challenge: ch });
+  return J({ challenge: ch, quiz: publicQuiz(quiz, Date.now(), false, null) });
 }
 
 // 8) قائمة تحدياتي (مع كاش 15 ثانية)
@@ -1857,119 +1937,215 @@ if (p === "/api/challenge/submit" && req.method === "POST") {
   return J({ score, challenge: merged, review });
 }
 
-// 10) التحدي العشوائي (مطابقة فورية مع خصم من محافظات العراق أو انتظار 5 دقائق): POST /api/challenge/random
+// 10) التحدي العشوائي (مفتوح 24 ساعة من بنك الأسئلة أو مسابقة محددة): POST /api/challenge/random
 if (p === "/api/challenge/random" && req.method === "POST") {
   if (!ipRate("chr|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
-  const quizId = String(body.quizId || "").trim();
-  const quizzes = await memo("quizzes", 60000, () => fq(env, "qz", []), true);
-  const quiz = quizzes.find((x) => x.id === quizId) || (await fget(env, "qz", quizId));
-  if (!quiz) return bad("المسابقة غير موجودة", 404);
-  if (Date.now() < Number(quiz.start || 0)) return bad("لم تبدأ المسابقة بعد", 403);
-  if (QLOCK.has("rnd:" + quizId)) return bad("حاول مرة أخرى بعد لحظات", 429);
-  QLOCK.add("rnd:" + quizId);
+  const requestedQuizId = String(body.quizId || "").trim() || "BANK_24H";
+  const isBank24h = requestedQuizId === "BANK_24H";
+  let fixedQuiz = null;
+  if (!isBank24h) {
+    const quizzes = await memo("quizzes", 60000, () => fq(env, "qz", []), true);
+    fixedQuiz = quizzes.find((x) => x.id === requestedQuizId) || (await fget(env, "qz", requestedQuizId));
+    if (!fixedQuiz) return bad("المسابقة غير موجودة", 404);
+    if (!fixedQuiz.open24h && Date.now() < Number(fixedQuiz.start || 0)) return bad("لم تبدأ المسابقة بعد", 403);
+  }
+  const lockKey = isBank24h ? "BANK_24H" : requestedQuizId;
+  if (QLOCK.has("rnd:" + lockKey)) return bad("حاول مرة أخرى بعد لحظات", 429);
+  QLOCK.add("rnd:" + lockKey);
   try {
     const now = Date.now();
-    const openList = await fq(env, "chl", [["quizId", quizId], ["toCode", "RANDOM"]]);
+    const openList = await fq(env, "chl", [["toCode", "RANDOM"]]);
     const me = await memo("chf:" + A.c, 120000, () => fget(env, "usr", A.c, ["name", "prov"]).catch(() => null), true);
     const myName = me?.name || A.n || A.c;
     const myProv = String(body.prov || me?.prov || "العراق").slice(0, 40);
     for (const cand of openList) {
       if (sameCode(cand.fromCode, A.c)) continue;
+      if (isBank24h ? !cand.bank24h : cand.quizId !== requestedQuizId) continue;
       const expAt = cand.expiresAt ? Number(cand.expiresAt) : (cand.at ? Number(cand.at) + 5 * 60000 : Infinity);
       if (now > expAt) continue;
       const fresh = await fget(env, "chl", cand.id).catch(() => null);
       if (!fresh || fresh.toCode !== "RANDOM") continue;
-      const updated = { ...fresh, toCode: A.c, toName: myName, toProv: myProv, status: "matched" };
-      await fupd(env, "chl", fresh.id, { toCode: A.c, toName: myName, toProv: myProv, status: "matched" });
+      let matchQuiz = fixedQuiz;
+      if (isBank24h) {
+        matchQuiz = await fget(env, "qz", fresh.quizId).catch(() => null);
+        if (!matchQuiz) matchQuiz = await buildBankQuizForPlayers(env, [fresh.fromCode, A.c], 10);
+      }
+      const patch = {
+        toCode: A.c,
+        toName: myName,
+        toProv: myProv,
+        status: "matched",
+        fromInRoom: true,
+        toInRoom: true,
+        ...(matchQuiz ? { quizId: matchQuiz.id, quizTitle: matchQuiz.title } : {}),
+      };
+      const updated = { ...fresh, ...patch };
+      await fupd(env, "chl", fresh.id, patch);
       bust("chl:" + fresh.fromCode);
       bust("chl:" + A.c);
-      return J({ matched: true, challenge: updated });
+      return J({ matched: true, challenge: updated, quiz: matchQuiz ? publicQuiz(matchQuiz, now, false, null) : null });
     }
-    const mine = openList.find((c) => sameCode(c.fromCode, A.c) && now <= (c.expiresAt ? Number(c.expiresAt) : (c.at ? Number(c.at) + 5 * 60000 : Infinity)));
-    if (mine) return J({ matched: false, challenge: mine });
+    const mine = openList.find(
+      (c) =>
+        sameCode(c.fromCode, A.c) &&
+        (isBank24h ? !!c.bank24h : c.quizId === requestedQuizId) &&
+        now <= (c.expiresAt ? Number(c.expiresAt) : (c.at ? Number(c.at) + 5 * 60000 : Infinity))
+    );
+    if (mine) {
+      const qMine = isBank24h ? await fget(env, "qz", mine.quizId).catch(() => null) : fixedQuiz;
+      return J({ matched: false, challenge: mine, quiz: qMine ? publicQuiz(qMine, now, false, null) : null });
+    }
+
+    let createdQuiz = fixedQuiz;
+    if (isBank24h) {
+      createdQuiz = await buildBankQuizForPlayers(env, [A.c], 10);
+      if (!createdQuiz) return bad("بنك الأسئلة فارغ حالياً، أضف أسئلة أولاً", 404);
+    }
+
     const id = genCode(12);
     const ch = {
-      id, quizId, quizTitle: quiz.title,
+      id,
+      quizId: createdQuiz.id,
+      quizTitle: createdQuiz.title,
+      bank24h: isBank24h,
       fromCode: A.c, fromName: myName, fromProv: myProv,
       toCode: "RANDOM", toName: "متسابق من محافظات العراق", toProv: "",
       status: "searching", expiresAt: now + 5 * 60000,
+      fromInRoom: true, toInRoom: false,
       fromScore: null, fromTime: null, toScore: null, toTime: null,
       winnerCode: "", at: now,
     };
     await fset(env, "chl", id, ch);
     bust("chl:" + A.c);
-    return J({ matched: false, challenge: ch });
+    return J({ matched: false, challenge: ch, quiz: publicQuiz(createdQuiz, now, false, null) });
   } finally {
-    QLOCK.delete("rnd:" + quizId);
+    QLOCK.delete("rnd:" + lockKey);
   }
 }
 
-// 12) توليد أسئلة وأجوبة المسابقة حصرياً من ملزمة السادس إعدادي (PDF أو نص): POST /api/quiz/generate-from-booklet
+// 11) جلب بيانات مسابقة محددة (تُستخدم عند دخول تحدي بنك الأسئلة 24 ساعة): GET /api/quiz/get?id=...
+if (p === "/api/quiz/get") {
+  const id = String(url.searchParams.get("id") || "").trim();
+  if (!id) return bad("معرف المسابقة مطلوب");
+  const quizzes = await memo("quizzes", 60000, () => fq(env, "qz", []), true);
+  const q = quizzes.find((x) => x.id === id) || (await fget(env, "qz", id).catch(() => null));
+  if (!q) return bad("المسابقة غير موجودة", 404);
+  return J({ quiz: publicQuiz(q, Date.now(), MGR.includes(A.r), null) });
+}
+
+// 12) توليد أسئلة وأجوبة المسابقة حصرياً من ملزمة السادس إعدادي (PDF أو نص) مع تغطية كامل الملزمة من البداية للنهاية: POST /api/quiz/generate-from-booklet
 if (p === "/api/quiz/generate-from-booklet" && req.method === "POST" && MGR.includes(A.r)) {
   if (!ipRate("qzg|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   if (!env.GEMINI_API_KEY) return bad("مفتاح GEMINI_API_KEY غير مضبوط على السيرفر");
-  const count = Math.max(1, Math.min(40, Number(body.count) || 15));
-  const text = String(body.text || "").trim().slice(0, 80000);
+  const count = Math.max(1, Math.min(60, Number(body.count) || 15));
+  const text = String(body.text || "").trim().slice(0, 200000);
   const pdfBase64 = typeof body.pdfBase64 === "string" ? body.pdfBase64 : "";
   if (!text && !pdfBase64) return bad("أرفق ملف الملزمة (PDF) أو نصها");
 
-  /** @type {any[]} */
-  const parts = [
-    {
-      text: "أنت أستاذ خبير في منهج السادس إعدادي بالعراق. استخرج " + count + " سؤال اختيار من متعدد (4 خيارات لكل سؤال) حصرياً من داخل هذه الملزمة فقط (ومن النقاط المهمة والملونة فيها)، واستخرج الحل الصحيح والشرح من داخل الملزمة نفسها دون أي معلومة خارجية. أعد النتيجة بصيغة JSON فقط بدون أي نص إضافي: {\"questions\":[{\"t\":\"نص السؤال\",\"opts\":[\"خيار1\",\"خيار2\",\"خيار3\",\"خيار4\"],\"ans\":0,\"pts\":10,\"ch\":\"اسم الفصل من الملزمة مثلاً الفصل الأول\",\"exp\":\"الحل والشرح من الملزمة\"}]}."
-    }
-  ];
-  if (text) parts.push({ text: "نص الملزمة:\n" + text });
-  if (pdfBase64) parts.push({ inlineData: { mimeType: "application/pdf", data: pdfBase64 } });
+  const askGeminiBooklet = async (chunkText, subCount, partLabel) => {
+    /** @type {any[]} */
+    const parts = [
+      {
+        text:
+          "أنت أستاذ خبير في منهج السادس إعدادي بالعراق. استخرج بالضبط " +
+          subCount +
+          " سؤالاً متنوعاً بأنماط مختلفة (اختيار من متعدد 4 خيارات type=mcq، وصح أو خطأ خياران [\"صح\",\"خطأ\"] type=tf، وأسئلة كتابية قصيرة/تعليل/تعريف type=written بدون خيارات مع exp كإجابة نموذجية) حصرياً من داخل هذه الملزمة فقط، بحيث تغطي الأسئلة الملزمة بالتساوي وبشكل شامل من بدايتها إلى منتصفها إلى نهايتها (" +
+          partLabel +
+          (Number(body.totalParts) > 1
+            ? " — ركّز في هذه الدفعة على الجزء رقم " + (Number(body.partIndex || 0) + 1) + " من أصل " + Number(body.totalParts) + " أجزاء بالتدرج من بداية الملزمة إلى نهايتها"
+            : "") +
+          ") ولا تقتصر على الصفحات الأولى فقط. استخرج الحل الصحيح والشرح من داخل الملزمة نفسها دون أي معلومة خارجية. أعد النتيجة بصيغة JSON فقط بدون أي نص إضافي: {\"questions\":[{\"t\":\"نص السؤال\",\"type\":\"mcq أو tf أو written\",\"opts\":[\"خيار1\",\"خيار2\",\"خيار3\",\"خيار4\"],\"ans\":0,\"pts\":10,\"ch\":\"اسم الفصل أو القسم من الملزمة\",\"exp\":\"الحل والشرح النموذجي من الملزمة\"}]}."
+      }
+    ];
+    if (chunkText) parts.push({ text: "نص الملزمة:\n" + chunkText });
+    if (pdfBase64) parts.push({ inlineData: { mimeType: "application/pdf", data: pdfBase64 } });
 
-  const r = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY || "").trim() },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: { responseMimeType: "application/json" },
-      }),
-    }
-  );
-  const j = await r.json().catch(() => ({}));
-  const rawJson = j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-  let parsed = {};
-  try { parsed = JSON.parse(rawJson); } catch (_) { parsed = {}; }
-  const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
+    const r = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts }],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
+      }
+    );
+    const j = await r.json().catch(() => ({}));
+    const rawJson = j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    let parsed = {};
+    try { parsed = JSON.parse(rawJson); } catch (_) { parsed = {}; }
+    return Array.isArray(parsed.questions) ? parsed.questions : [];
+  };
+
+  let questions = [];
+  if (text && !pdfBase64 && text.length > 18000 && count >= 6) {
+    // تقسيم النص الطويل إلى 3 أجزاء (بداية، وسط، نهاية) لضمان تغطية الملزمة كاملة
+    const third = Math.ceil(text.length / 3);
+    const chunks = [
+      { label: "بداية الملزمة", data: text.slice(0, third) },
+      { label: "منتصف الملزمة", data: text.slice(third, third * 2) },
+      { label: "نهاية الملزمة", data: text.slice(third * 2) },
+    ];
+    const perChunk = Math.ceil(count / chunks.length);
+    const results = await Promise.all(chunks.map((c) => askGeminiBooklet(c.data, perChunk, c.label)));
+    questions = results.flat().slice(0, count);
+  } else {
+    questions = (await askGeminiBooklet(text, count, "من الصفحة الأولى حتى الصفحة الأخيرة")).slice(0, count);
+  }
+
+  let savedCount = 0;
   if (body.saveToBank && questions.length) {
     const subj = String(body.subject || "السادس إعدادي").trim();
-    await Promise.all(questions.map((item) => {
-      const qid = genCode(10);
-      return fset(env, "qbk", qid, {
-        id: qid, subject: subj, type: "mcq", t: item.t, opts: item.opts || [],
-        ans: Number(item.ans) || 0, chapter: String(item.ch || body.chapter || "عام").trim(), modelAnswer: item.exp || "", gids: Array.isArray(body.gids) ? body.gids : [], by: A.c, pts: Number(item.pts) || 10, at: Date.now()
-      });
-    }));
-    bust("qbank");
+    const now = Date.now();
+    const gids = Array.isArray(body.gids) ? body.gids : [];
+    const items = questions.map((item) => {
+      const tp = ["mcq", "tf", "written"].includes(item.type) ? item.type : (Array.isArray(item.opts) && item.opts.length === 2 ? "tf" : (!Array.isArray(item.opts) || !item.opts.length ? "written" : "mcq"));
+      return {
+      id: genCode(10),
+      subject: subj,
+      type: tp,
+      t: item.t,
+      opts: tp === "written" ? [] : (item.opts || []),
+      ans: Number(item.ans) || 0,
+      chapter: String(item.ch || body.chapter || "عام").trim(),
+      modelAnswer: item.exp || "",
+      gids,
+      by: A.c,
+      pts: Number(item.pts) || 10,
+      at: now,
+      };
+    });
+    savedCount = await saveToBankPacks(env, subj, items);
   }
-  return J({ questions });
+  return J({ questions, savedCount });
 }
 
 
-// 13) بنك الأسئلة الدائمي للمواد (قراءة بكاش مشترك 60 ثانية): GET /api/bank
+// 13) بنك الأسئلة الدائمي للمواد (قراءة اقتصادية بكاش ساعة + ترقيم صفحات): GET /api/bank
 if (p === "/api/bank") {
   const subj = String(url.searchParams.get("subject") || "").trim();
-  const all = await memo("qbank", 60000, () => fq(env, "qbk", []), true);
-  let questions = subj ? all.filter((q) => q.subject === subj) : all;
+  const page = Math.max(0, Number(url.searchParams.get("page") || 0));
+  const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit") || 50)));
+  let questions = await loadBankQuestions(env, subj);
+  const total = questions.length;
+  if (page > 0) {
+    const startIdx = (page - 1) * limit;
+    questions = questions.slice(startIdx, startIdx + limit);
+  }
   // الطلاب لا يتلقون الإجابات الصحيحة ولا الحل النموذجي؛ التصحيح يتم عبر /api/bank/check
   if (!MGR.includes(A.r)) questions = questions.map(({ ans, modelAnswer, ...rest }) => rest);
-  return J({ questions });
+  return J({ questions, total, hasMore: page > 0 && page * limit < total });
 }
 
-// 14) إضافة سؤال لبنك المادة (اختيارات / كتابة / صوتيات): POST /api/bank/add
+// 14) إضافة سؤال لبنك المادة (مجمّع لتوفير القراءات والكتابات): POST /api/bank/add
 if (p === "/api/bank/add" && req.method === "POST" && MGR.includes(A.r)) {
   const id = genCode(10);
+  const subj = String(body.subject || "عام").trim();
   const q = {
     id,
-    subject: String(body.subject || "عام").trim(),
-    type: ["mcq", "written", "voice"].includes(body.type) ? body.type : "mcq",
+    subject: subj,
+    type: ["mcq", "tf", "written", "voice"].includes(body.type) ? body.type : "mcq",
     t: String(body.t || body.text || "").trim(),
     opts: Array.isArray(body.opts) ? body.opts : [],
     ans: Number(body.ans) || 0,
@@ -1978,8 +2154,8 @@ if (p === "/api/bank/add" && req.method === "POST" && MGR.includes(A.r)) {
     at: Date.now(),
   };
   if (!q.t) return bad("اكتب نص السؤال");
-  await fset(env, "qbk", id, q);
-  bust("qbank");
+  const saved = await saveToBankPacks(env, subj, [q]);
+  if (!saved) return bad("وصل بنك هذه المادة للحد الأقصى (4000 سؤال)", 400);
   return J({ question: q });
 }
 
@@ -1987,8 +2163,9 @@ if (p === "/api/bank/add" && req.method === "POST" && MGR.includes(A.r)) {
 if (p === "/api/bank/check" && req.method === "POST") {
   if (!ipRate("bchk|" + A.c, 60, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   const id = String(body.id || "");
-  const all = await memo("qbank", 60000, () => fq(env, "qbk", []), true);
-  const q = all.find((x) => x.id === id) || (await fget(env, "qbk", id));
+  const subj = String(body.subject || "").trim();
+  const all = await loadBankQuestions(env, subj);
+  const q = all.find((x) => x.id === id) || (subj ? (await loadBankQuestions(env, "")).find((x) => x.id === id) : null) || (await fget(env, "qbk", id));
   if (!q) return bad("السؤال غير موجود", 404);
   const maxPts = Number(q.pts) || 10;
   const model = String(q.modelAnswer || "").trim();
@@ -1999,8 +2176,8 @@ if (p === "/api/bank/check" && req.method === "POST") {
     const shown = model || ((q.opts || [])[correctIndex] ? "الإجابة الصحيحة: " + q.opts[correctIndex] : "غير متوفرة");
     return J({ correct: false, score: 0, feedback: shown, correctIndex });
   }
-  // أسئلة الاختيار من متعدد تُصحَّح هنا في الخادم
-  if (q.type === "mcq" && Array.isArray(q.opts) && q.opts.length) {
+  // أسئلة الاختيار من متعدد أو صح/خطأ تُصحَّح هنا في الخادم
+  if ((q.type === "mcq" || q.type === "tf") && Array.isArray(q.opts) && q.opts.length) {
     const choice = Number(body.choice);
     if (!Number.isInteger(choice) || choice < 0 || choice >= q.opts.length) return bad("اختر إجابة صالحة");
     const ok = choice === correctIndex;
@@ -2026,7 +2203,7 @@ if (p === "/api/bank/check" && req.method === "POST") {
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
     {
       method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY || "").trim() },
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [{
           role: "user",
@@ -2048,22 +2225,54 @@ if (p === "/api/bank/check" && req.method === "POST") {
   });
 }
 
-// 16) حالة البحث العشوائي وإلغاؤه بعد 5 دقائق
+// 16) حالة التحدي وغرفة الانتظار وإلغاؤه
 if (p === "/api/challenge/status") {
   const id = String(url.searchParams.get("id") || "").trim();
   const ch = await fget(env, "chl", id).catch(() => null);
   if (!ch) return bad("التحدي غير موجود", 404);
   const now = Date.now();
   const expired = ch.toCode === "RANDOM" && now > Number(ch.expiresAt || (Number(ch.at || 0) + 5 * 60000));
-  return J({ challenge: ch, matched: ch.toCode !== "RANDOM", expired });
+  const bothReady = !!(ch.fromInRoom && ch.toInRoom);
+  return J({ challenge: ch, matched: ch.toCode !== "RANDOM", expired, bothReady });
+}
+
+if (p === "/api/challenge/enter" && req.method === "POST") {
+  const id = String(body.challengeId || "").trim();
+  const ch = await fget(env, "chl", id).catch(() => null);
+  if (!ch) return bad("التحدي غير موجود", 404);
+  const isFrom = sameCode(ch.fromCode, A.c);
+  const isTo = sameCode(ch.toCode, A.c);
+  if (!isFrom && !isTo) return bad("هذا التحدي ليس لك", 403);
+  if (ch.status === "declined" || ch.status === "cancelled") {
+    return bad("تم إلغاء أو رفض هذا التحدي", 400);
+  }
+  const patch = isFrom ? { fromInRoom: true } : { toInRoom: true };
+  if (isTo && ch.status === "pending") patch.status = "accepted";
+  const nextFrom = isFrom ? true : !!ch.fromInRoom;
+  const nextTo = isTo ? true : !!ch.toInRoom;
+  if (nextFrom && nextTo) {
+    patch.status = "ready";
+    if (!ch.startedAt) patch.startedAt = Date.now();
+  }
+  await fupd(env, "chl", id, patch);
+  const updated = { ...ch, ...patch };
+  bust("chl:" + ch.fromCode);
+  if (ch.toCode && ch.toCode !== "RANDOM") bust("chl:" + ch.toCode);
+  return J({ challenge: updated, bothReady: nextFrom && nextTo });
 }
 
 if (p === "/api/challenge/cancel" && req.method === "POST") {
   const id = String(body.id || "").trim();
   const ch = await fget(env, "chl", id).catch(() => null);
-  if (ch && sameCode(ch.fromCode, A.c) && ch.toCode === "RANDOM") {
-    await fupd(env, "chl", id, { toCode: "CANCELLED", status: "cancelled" });
-    bust("chl:" + A.c);
+  if (ch && (sameCode(ch.fromCode, A.c) || sameCode(ch.toCode, A.c))) {
+    if (ch.toCode === "RANDOM") {
+      await fupd(env, "chl", id, { toCode: "CANCELLED", status: "cancelled" });
+      bust("chl:" + A.c);
+    } else if (!(ch.fromInRoom && ch.toInRoom)) {
+      await fupd(env, "chl", id, { status: "cancelled" });
+      bust("chl:" + ch.fromCode);
+      bust("chl:" + ch.toCode);
+    }
   }
   return J({ ok: true });
 }
@@ -2081,24 +2290,89 @@ if (p === "/api/challenge/respond" && req.method === "POST") {
   return J({ ok: true, status, challenge: { ...ch, status } });
 }
 
-// 18) قائمة الأصدقاء (حفظ الأصدقاء للتحدي المباشر دون إعادة البحث)
+// 18) قائمة الأصدقاء + طلبات الصداقة (لا يُقبل الطلب تلقائياً إلا بموافقة الطرف الآخر)
 if (p === "/api/friends") {
-  const doc = await fget(env, "frnd", A.c).catch(() => null);
+  const [doc, incoming, outgoing] = await Promise.all([
+    fget(env, "frnd", A.c).catch(() => null),
+    fq(env, "frq", [["toCode", A.c]]).catch(() => []),
+    fq(env, "frq", [["fromCode", A.c]]).catch(() => []),
+  ]);
   const list = Array.isArray(doc?.list) ? doc.list : [];
-  return J({ friends: list });
+  const requests = incoming.filter((r) => r.status === "pending");
+  const sent = outgoing.filter((r) => r.status === "pending");
+  return J({ friends: list, requests, sent });
 }
 
 if (p === "/api/friends/add" && req.method === "POST") {
   const fid = String(body.code || "").trim().toLowerCase();
   if (!fid || sameCode(fid, A.c)) return bad("أدخل معرف صديق صالحاً");
-  const u = await fget(env, "usr", fid, ["name", "role", "locked", "prov"]).catch(() => null);
+  const [u, me] = await Promise.all([
+    fget(env, "usr", fid, ["name", "role", "locked", "prov"]).catch(() => null),
+    fget(env, "usr", A.c, ["name", "prov"]).catch(() => null),
+  ]);
   if (!u || u.locked || u.role !== "student") return bad("لم يُعثر على طالب بهذا المعرف", 404);
   const doc = (await fget(env, "frnd", A.c).catch(() => null)) || { list: [] };
-  const list = Array.isArray(doc.list) ? doc.list.filter((x) => !sameCode(x.code, fid)) : [];
-  const friend = { code: fid, name: u.name, prov: u.prov || "", at: Date.now() };
-  list.unshift(friend);
-  await fset(env, "frnd", A.c, { list: list.slice(0, 100) });
-  return J({ friend, friends: list.slice(0, 100) });
+  const list = Array.isArray(doc.list) ? doc.list : [];
+  if (list.some((x) => sameCode(x.code, fid))) {
+    return J({ ok: true, alreadyFriend: true, friends: list.slice(0, 100) });
+  }
+  const reqId = A.c.toLowerCase() + "_" + fid;
+  const reqObj = {
+    id: reqId,
+    fromCode: A.c,
+    fromName: me?.name || A.n || A.c,
+    fromProv: me?.prov || "",
+    toCode: fid,
+    toName: u.name,
+    toProv: u.prov || "",
+    status: "pending",
+    at: Date.now(),
+  };
+  await fset(env, "frq", reqId, reqObj);
+  return J({ ok: true, pending: true, request: reqObj, friends: list.slice(0, 100) });
+}
+
+if (p === "/api/friends/respond" && req.method === "POST") {
+  const fromCode = String(body.fromCode || "").trim().toLowerCase();
+  const accept = body.accept !== false;
+  if (!fromCode) return bad("معرف المرسل مطلوب");
+  const reqId = fromCode + "_" + A.c.toLowerCase();
+  const reqDoc = await fget(env, "frq", reqId).catch(() => null);
+  if (!reqDoc || !sameCode(reqDoc.toCode, A.c) || reqDoc.status !== "pending") {
+    return bad("طلب الصداقة غير موجود", 404);
+  }
+  await fupd(env, "frq", reqId, { status: accept ? "accepted" : "declined" });
+
+  const myDoc = (await fget(env, "frnd", A.c).catch(() => null)) || { list: [] };
+  let myList = Array.isArray(myDoc.list) ? myDoc.list : [];
+  if (accept) {
+    const [otherDoc, meUser, otherUser] = await Promise.all([
+      fget(env, "frnd", fromCode).catch(() => null),
+      fget(env, "usr", A.c, ["name", "prov"]).catch(() => null),
+      fget(env, "usr", fromCode, ["name", "prov"]).catch(() => null),
+    ]);
+    myList = myList.filter((x) => !sameCode(x.code, fromCode));
+    myList.unshift({
+      code: fromCode,
+      name: otherUser?.name || reqDoc.fromName || fromCode,
+      prov: otherUser?.prov || reqDoc.fromProv || "",
+      at: Date.now(),
+    });
+    const otherList = (Array.isArray(otherDoc?.list) ? otherDoc.list : []).filter((x) => !sameCode(x.code, A.c));
+    otherList.unshift({
+      code: A.c,
+      name: meUser?.name || A.n || A.c,
+      prov: meUser?.prov || "",
+      at: Date.now(),
+    });
+    await Promise.all([
+      fset(env, "frnd", A.c, { list: myList.slice(0, 100) }),
+      fset(env, "frnd", fromCode, { list: otherList.slice(0, 100) }),
+    ]);
+  }
+  const incoming = await fq(env, "frq", [["toCode", A.c]]).catch(() => []);
+  const requests = incoming.filter((r) => r.status === "pending");
+  return J({ ok: true, accepted: accept, friends: myList.slice(0, 100), requests });
 }
 
 if (p === "/api/friends/remove" && req.method === "POST") {
@@ -2150,18 +2424,31 @@ if (p === "/api/quiz/monthly-leaderboard") {
   });
 }
 
-// 20) الأسئلة والأجوبة المستخرجة من الملازم للدراسة والمراجعة
+// 20) الأسئلة والأجوبة المستخرجة من الملازم للدراسة والمراجعة (اقتصادية بالصفحات وبكاش ساعة)
 if (p === "/api/bank/qa") {
   const subj = String(url.searchParams.get("subject") || "").trim();
-  const all = await memo("qbank", 60000, () => fq(env, "qbk", []), true);
-  let questions = subj ? all.filter((q) => q.subject === subj) : all;
+  const search = String(url.searchParams.get("q") || "").trim().toLowerCase();
+  const page = Math.max(0, Number(url.searchParams.get("page") || 0));
+  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get("limit") || 40)));
+  let questions = await loadBankQuestions(env, subj);
   if (A.r === "student" && typeof stuG === "function") {
     const gs = await stuG(env, A);
     questions = questions.filter((q) => !Array.isArray(q.gids) || !q.gids.length || q.gids.some((g) => gs.includes(g)));
   }
-  return J({ questions });
+  if (search) {
+    questions = questions.filter((q) =>
+      String(q.t || "").toLowerCase().includes(search) ||
+      String(q.chapter || q.ch || "").toLowerCase().includes(search) ||
+      String(q.modelAnswer || q.exp || "").toLowerCase().includes(search)
+    );
+  }
+  const total = questions.length;
+  if (page > 0) {
+    const startIdx = (page - 1) * limit;
+    questions = questions.slice(startIdx, startIdx + limit);
+  }
+  return J({ questions, total, hasMore: page > 0 && page * limit < total });
 }
-
 // @ts-check
 
   return bad("غير موجود", 404);
@@ -2299,26 +2586,234 @@ export default {
 // ===== دوال مساعدة للمسابقات (ضعها على مستوى الملف خارج دالة api) =====
 const QLOCK = new Set();
 function sameCode(a, b) { return String(a || "").toLowerCase() === String(b || "").toLowerCase(); }
-function quizEndMs(q) { return Number(q.start || 0) + Math.max(1, Number(q.mins) || 15) * 60000; }
+function quizEndMs(q) {
+  if (q && q.open24h) return Date.now() + 86400000;
+  return Number(q.start || 0) + Math.max(1, Number(q.mins) || 15) * 60000;
+}
+function normArabic(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function checkWrittenMatch(studentRaw, modelRaw) {
+  const s = normArabic(studentRaw);
+  const m = normArabic(modelRaw);
+  if (!s || !m) return false;
+  if (s === m) return true;
+  if (m.length >= 4 && (s.includes(m) || (s.length >= 4 && m.includes(s)))) return true;
+  const words = m.split(" ").filter((w) => w.length > 1);
+  if (!words.length) return s === m;
+  const hit = words.filter((w) => s.includes(w)).length;
+  return hit / words.length >= 0.65;
+}
 function cleanAnswers(raw, qs) {
   const src = Array.isArray(raw) ? raw : [];
   return (qs || []).map((item, i) => {
     const v = src[i];
+    const tp = String(item.type || (Array.isArray(item.opts) && item.opts.length ? "mcq" : "written"));
+    if (tp === "written" || !(item.opts && item.opts.length)) {
+      return typeof v === "string" ? v.trim().slice(0, 500) : "";
+    }
     return Number.isInteger(v) && v >= 0 && v < (item.opts || []).length ? v : -1;
   });
 }
 function scoreQuiz(q, answers) {
   let score = 0;
   const review = (q.qs || []).map((item, i) => {
+    const tp = String(item.type || (Array.isArray(item.opts) && item.opts.length ? "mcq" : "written"));
+    if (tp === "written" || !(item.opts && item.opts.length)) {
+      const model = String(item.modelAnswer || item.exp || "").trim();
+      const ok = checkWrittenMatch(answers[i], model);
+      if (ok) score += Number(item.pts || 10);
+      return { type: "written", ans: -1, modelAnswer: model, exp: String(item.exp || ""), ok };
+    }
     const ok = answers[i] === Number(item.ans);
     if (ok) score += Number(item.pts || 10);
-    return { ans: Number(item.ans) || 0, exp: String(item.exp || ""), ok };
+    return { type: tp, ans: Number(item.ans) || 0, exp: String(item.exp || ""), ok };
   });
   return { score, review };
 }
 // يخفي الإجابات الصحيحة عن غير المشرفين، ويخفي الأسئلة نفسها قبل موعد البدء
 function publicQuiz(q, nowMs, isMgr, myScore) {
-  const started = nowMs >= Number(q.start || 0);
-  const qs = isMgr ? (q.qs || []) : started ? (q.qs || []).map((it) => ({ t: it.t, opts: it.opts || [], pts: Number(it.pts || 10), ch: it.ch })) : [];
-  return { id: q.id, title: q.title, start: q.start, mins: q.mins, ended: !!q.ended, qs, myScore: myScore == null ? null : myScore };
+  const started = !!q.open24h || nowMs >= Number(q.start || 0);
+  const qs = isMgr
+    ? (q.qs || [])
+    : started
+      ? (q.qs || []).map((it) => ({
+          t: it.t,
+          type: it.type || (Array.isArray(it.opts) && it.opts.length ? "mcq" : "written"),
+          opts: it.opts || [],
+          pts: Number(it.pts || 10),
+          ch: it.ch,
+        }))
+      : [];
+  return {
+    id: q.id,
+    title: q.title,
+    start: q.start,
+    mins: q.mins,
+    ended: !!q.ended && !q.open24h,
+    open24h: !!q.open24h,
+    qs,
+    myScore: myScore == null ? null : myScore,
+  };
 }
+
+// دالة مساعدة: خلط مصفوفة عشوائياً (Fisher-Yates)
+function shuffleArr(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = a[i];
+    a[i] = a[j];
+    a[j] = tmp;
+  }
+  return a;
+}
+
+// دالة مساعدة: سحب أسئلة من بنك الأسئلة لتحدي 24 ساعة مع تقليل التكرار لكل لاعب
+// دالة مساعدة: معرف مختصر ثابت للمادة
+function subjKey(subj) {
+  const s = String(subj || "عام").trim();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  return "s" + (h >>> 0).toString(36);
+}
+
+// دالة مساعدة: قراءة بنك الأسئلة بكاش ساعة كاملة (مستندات مجمعة qpack + التوافق مع qbk)
+async function loadBankQuestions(env, subj) {
+  const s = String(subj || "").trim();
+  const cacheKey = s ? "qbank_s:" + s : "qbank";
+  return memo(cacheKey, 3600000, async () => {
+    const [packs, legacy] = await Promise.all([
+      s ? fq(env, "qpack", [["subject", s]]) : fq(env, "qpack", []),
+      s ? fq(env, "qbk", [["subject", s]]) : fq(env, "qbk", []),
+    ]);
+    packs.sort((a, b) => (Number(a.packIndex) || 0) - (Number(b.packIndex) || 0));
+    const out = [];
+    for (const pk of packs) {
+      if (Array.isArray(pk.items)) out.push(...pk.items);
+    }
+    if (legacy.length) out.push(...legacy);
+    return out;
+  }, true);
+}
+
+// دالة مساعدة: حفظ الأسئلة في مستندات مجمعة (100 سؤال بالمستند، بحد أقصى 4000 سؤال لكل مادة)
+async function saveToBankPacks(env, subj, newItems) {
+  const s = String(subj || "السادس إعدادي").trim();
+  if (!newItems.length) return 0;
+  const packs = await fq(env, "qpack", [["subject", s]]);
+  packs.sort((a, b) => (Number(a.packIndex) || 0) - (Number(b.packIndex) || 0));
+  const existingTotal = packs.reduce((acc, pk) => acc + (Array.isArray(pk.items) ? pk.items.length : 0), 0);
+  const remaining = Math.max(0, 4000 - existingTotal);
+  const toSave = newItems.slice(0, remaining);
+  if (!toSave.length) return 0;
+
+  const sk = subjKey(s);
+  const writes = [];
+  let idx = 0;
+  let lastPack = packs.length ? packs[packs.length - 1] : null;
+  let nextPackIdx = lastPack ? (Number(lastPack.packIndex) || 0) + 1 : 0;
+
+  if (lastPack && Array.isArray(lastPack.items) && lastPack.items.length < 100) {
+    const space = 100 - lastPack.items.length;
+    const chunk = toSave.slice(0, space);
+    idx += chunk.length;
+    const updatedItems = [...lastPack.items, ...chunk];
+    writes.push(fset(env, "qpack", lastPack.id, {
+      id: lastPack.id,
+      subject: s,
+      packIndex: Number(lastPack.packIndex) || 0,
+      count: updatedItems.length,
+      items: updatedItems,
+      at: Date.now(),
+    }));
+  }
+
+  while (idx < toSave.length) {
+    const chunk = toSave.slice(idx, idx + 100);
+    idx += chunk.length;
+    const pid = "pk_" + sk + "_" + nextPackIdx;
+    writes.push(fset(env, "qpack", pid, {
+      id: pid,
+      subject: s,
+      packIndex: nextPackIdx,
+      count: chunk.length,
+      items: chunk,
+      at: Date.now(),
+    }));
+    nextPackIdx++;
+  }
+
+  await Promise.all(writes);
+  bust("qbank");
+  bust("qbank_s:" + s);
+  return toSave.length;
+}
+
+async function buildBankQuizForPlayers(env, playerCodes, count = 10) {
+  const all = await loadBankQuestions(env, "");
+  const valid = all.filter((q) => {
+    if (!q || !q.t) return false;
+    const tp = String(q.type || "mcq");
+    if (tp === "written") return !!String(q.modelAnswer || q.exp || "").trim();
+    return Array.isArray(q.opts) && q.opts.length >= 2;
+  });
+  if (!valid.length) return null;
+
+  const codes = [...new Set((playerCodes || []).map((c) => String(c || "").trim().toLowerCase()).filter(Boolean))];
+  const seenDocs = await Promise.all(codes.map((c) => fget(env, "qseen", c).catch(() => null)));
+  const seenSet = new Set();
+  for (const d of seenDocs) {
+    if (d && Array.isArray(d.ids)) {
+      for (const id of d.ids) seenSet.add(String(id));
+    }
+  }
+
+  const unseen = shuffleArr(valid.filter((q) => !seenSet.has(String(q.id))));
+  const seen = shuffleArr(valid.filter((q) => seenSet.has(String(q.id))));
+  const picked = unseen.slice(0, count);
+  if (picked.length < count) {
+    picked.push(...seen.slice(0, count - picked.length));
+  }
+
+  const pickedIds = picked.map((q) => String(q.id));
+  await Promise.all(
+    codes.map((c, idx) => {
+      const prev = seenDocs[idx] && Array.isArray(seenDocs[idx].ids) ? seenDocs[idx].ids.map(String) : [];
+      const merged = [...pickedIds, ...prev.filter((id) => !pickedIds.includes(id))].slice(0, 150);
+      return fset(env, "qseen", c, { ids: merged, at: Date.now() }).catch(() => {});
+    })
+  );
+
+  const qid = "bk_" + genCode(9);
+  const quiz = {
+    id: qid,
+    title: "⚡ تحدي بنك الأسئلة المفتوح (24 ساعة)",
+    start: Date.now(),
+    mins: 15,
+    ended: false,
+    open24h: true,
+    qs: picked.map((q) => ({
+      t: q.t,
+      type: q.type || "mcq",
+      opts: Array.isArray(q.opts) ? q.opts : [],
+      ans: Number(q.ans) || 0,
+      modelAnswer: String(q.modelAnswer || q.exp || ""),
+      pts: Number(q.pts) || 10,
+      ch: q.chapter || q.ch || "",
+      exp: String(q.modelAnswer || q.exp || ""),
+    })),
+    by: "BANK_24H",
+  };
+  await fset(env, "qz", qid, quiz);
+  return quiz;
+}
+

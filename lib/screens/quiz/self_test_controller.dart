@@ -191,7 +191,7 @@ class SelfTestController extends ChangeNotifier {
 
   Future<void> checkAnswer(BankQuestionModel q, String writtenAnswer) async {
     _qTimer?.cancel();
-    if (q.type == 'mcq') {
+    if (q.type == 'mcq' || q.type == 'tf') {
       if (selectedMcq == null) {
         onError('اختر إجابة أولاً');
         return;
@@ -201,7 +201,7 @@ class SelfTestController extends ChangeNotifier {
       _notify();
       try {
         final res = await _repository
-            .checkBankAnswer({'id': q.id, 'choice': selectedMcq});
+            .checkBankAnswer({'id': q.id, 'subject': q.subject, 'choice': selectedMcq});
         if (_disposed) return;
         final sc = (res['score'] as num?)?.toInt() ?? 0;
         totalPoints += sc;
@@ -234,6 +234,7 @@ class SelfTestController extends ChangeNotifier {
     try {
       final res = await _repository.checkBankAnswer({
         'id': q.id,
+        'subject': q.subject,
         'answer': ans,
       });
       if (_disposed) return;

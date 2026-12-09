@@ -10,6 +10,7 @@ import '../../widgets/status_tag.dart';
 import 'online_quizzes_controller.dart';
 import 'quiz_play_screen.dart';
 import 'self_test_screen.dart';
+import 'widgets/challenge_room_dialog.dart';
 import 'widgets/create_quiz_dialog.dart';
 import 'widgets/matchmaking_radar_dialog.dart';
 import 'widgets/online_quizzes_view.dart';
@@ -46,25 +47,29 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
   }
 
   Future<String?> _pickQuizId() async {
-    final quizzes = controller.quizzes;
-    if (quizzes.isEmpty) {
-      showAppToast(context, 'لا توجد مسابقات متاحة حالياً', isError: true);
-      return null;
-    }
-    if (quizzes.length == 1) return quizzes.first.id;
-    var selected = quizzes.first.id;
+    final nowMs = context.read<AuthProvider>().nowMs();
+    final openQuizzes = controller.quizzes
+        .where((q) => q.statusAt(nowMs) == 'open')
+        .toList();
+    if (openQuizzes.isEmpty) return 'BANK_24H';
+
+    var selected = 'BANK_24H';
     return showDialog<String>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-              title: const Text('اختر المسابقة'),
+              title: const Text('اختر التحدي أو المسابقة'),
               content: DropdownButtonFormField<String>(
                   value: selected,
                   isExpanded: true,
-                  items: quizzes
-                      .map((q) =>
-                          DropdownMenuItem(value: q.id, child: Text(q.title)))
-                      .toList(),
-                  onChanged: (v) => selected = v ?? quizzes.first.id),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 'BANK_24H',
+                      child: Text('⚡ تحدي بنك الأسئلة المفتوح (24 ساعة)'),
+                    ),
+                    ...openQuizzes.map((q) =>
+                        DropdownMenuItem(value: q.id, child: Text(q.title))),
+                  ],
+                  onChanged: (v) => selected = v ?? 'BANK_24H'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(dialogContext),
@@ -74,6 +79,14 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
                     child: const Text('متابعة'))
               ],
             ));
+  }
+
+  Future<OnlineQuizModel?> _resolveQuiz(
+      ChallengeModel challenge, dynamic rawQuiz) async {
+    if (rawQuiz is Map) {
+      return OnlineQuizModel.fromJson(Map<String, dynamic>.from(rawQuiz));
+    }
+    return controller.fetchQuizById(challenge.quizId);
   }
 
   Future<void> _startRandom() async {
@@ -87,10 +100,9 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       if (!mounted) return;
       final challenge = ChallengeModel.fromJson(
           Map<String, dynamic>.from(response['challenge']));
-      final quiz = controller.quizzes.firstWhere(
-          (q) => q.id == challenge.quizId,
-          orElse: () => controller.quizzes.first);
       if (response['matched'] == true) {
+        final quiz = await _resolveQuiz(challenge, response['quiz']);
+        if (!mounted || quiz == null) return;
         showAppToast(
             context, 'تم العثور على متسابق: ${challenge.fromName}! انطلقا ⚔️');
         await AppNav.push(
@@ -103,6 +115,8 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
                 MatchmakingRadarDialog(challenge: challenge, myProv: prov));
         if (!mounted) return;
         if (matched != null) {
+          final quiz = await controller.fetchQuizById(matched.quizId);
+          if (!mounted || quiz == null) return;
           showAppToast(context, 'تم العثور على منافس! ابدأ التحدي الآن 🔥');
           await AppNav.push(
               context, QuizPlayScreen(quiz: quiz, challengeId: matched.id));
@@ -121,13 +135,54 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       return;
     }
     try {
-      await controller.addFriend(code);
+      final res = await controller.addFriend(code);
       if (!mounted) return;
       _friendCodeController.clear();
-      showAppToast(context, 'تمت إضافة الصديق إلى قائمتك الدائمة ✅');
+      if (res['alreadyFriend'] == true) {
+        showAppToast(context, 'هذا الطالب موجود في قائمة أصدقائك بالفعل ✓');
+      } else {
+        showAppToast(
+            context, 'تم إرسال طلب الصداقة، بانتظار موافقة الطرف الآخر ⏳');
+      }
     } catch (error) {
       _error(error);
     }
+  }
+
+  Future<void> _respondFriend(String fromCode, bool accept) async {
+    try {
+      await controller.respondFriend(fromCode, accept);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        accept ? 'تمت الموافقة على طلب الصداقة ✅' : 'تم رفض طلب الصداقة',
+      );
+    } catch (error) {
+      _error(error);
+    }
+  }
+
+  Future<void> _enterChallengeRoom(
+      ChallengeModel challenge, dynamic rawQuiz) async {
+    final myCode = context.read<AuthProvider>().user?.code ?? '';
+    final readyChallenge = await showDialog<ChallengeModel>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) =>
+          ChallengeRoomDialog(challenge: challenge, myCode: myCode),
+    );
+    if (!mounted || readyChallenge == null) {
+      await controller.load();
+      return;
+    }
+    final quiz = await _resolveQuiz(readyChallenge, rawQuiz);
+    if (!mounted || quiz == null) return;
+    showAppToast(context, 'دخل الحسابان إلى غرفة التحدي! انطلقا ⚔️');
+    await AppNav.push(
+      context,
+      QuizPlayScreen(quiz: quiz, challengeId: readyChallenge.id),
+    );
+    await controller.load();
   }
 
   Future<void> _challengeFriend(String code, String name) async {
@@ -138,13 +193,9 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       if (!mounted) return;
       final challenge = ChallengeModel.fromJson(
           Map<String, dynamic>.from(response['challenge']));
-      showAppToast(context, 'تم إرسال التحدي إلى $name! ابدأ دورك الآن ⚔️');
-      final quiz = controller.quizzes.firstWhere(
-          (q) => q.id == challenge.quizId,
-          orElse: () => controller.quizzes.first);
-      await AppNav.push(
-          context, QuizPlayScreen(quiz: quiz, challengeId: challenge.id));
-      await controller.load();
+      showAppToast(
+          context, 'تم إرسال التحدي إلى $name! ادخل غرفة التحدي وانتظره ⚔️');
+      await _enterChallengeRoom(challenge, response['quiz']);
     } catch (error) {
       _error(error);
     }
@@ -155,15 +206,11 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       await controller.respondChallenge(challenge.id, accept);
       if (!mounted) return;
       if (accept) {
-        final quiz = controller.quizzes.firstWhere(
-            (q) => q.id == challenge.quizId,
-            orElse: () => controller.quizzes.first);
-        await AppNav.push(
-            context, QuizPlayScreen(quiz: quiz, challengeId: challenge.id));
+        await _enterChallengeRoom(challenge, null);
       } else {
         showAppToast(context, 'تم رفض التحدي');
+        await controller.load();
       }
-      await controller.load();
     } catch (error) {
       _error(error);
     }
@@ -232,8 +279,10 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       onSelectTab: controller.selectTab,
       onStartRandom: _startRandom,
       onAddFriend: _addFriend,
+      onRespondFriend: _respondFriend,
       onChallengeFriend: _challengeFriend,
       onRespondChallenge: _respond,
+      onEnterChallengeRoom: (c) => _enterChallengeRoom(c, null),
       onCreateQuiz: () async {
         if (await showCreateQuizDialog(context) == true) controller.load();
       },
