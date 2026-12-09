@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../core/navigation/app_nav.dart';
 import '../core/theme/theme_provider.dart';
+import '../screens/subscription/subscription_lock_screen.dart';
 import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
 
@@ -101,21 +103,30 @@ class AppHeader extends StatelessWidget {
                     ),
                     if (user != null && user.role == 'student') ...[
                       const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: user.isSubscriptionActive ? c.okBg : c.noBg,
-                          borderRadius: BorderRadius.circular(99),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(99),
+                        onTap: () => AppNav.push(
+                          context,
+                          const SubscriptionLockScreen(embedded: false),
                         ),
-                        child: Text(
-                          user.subStatus == 'trial'
-                              ? 'تجربة 3 ساعات'
-                              : (user.isSubscriptionActive ? 'مشترك' : 'مقفول'),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: user.isSubscriptionActive ? c.ok : c.no,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: user.isSubscriptionActive ? c.okBg : c.noBg,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            user.subStatus == 'trial'
+                                ? 'تجربة 3 ساعات · تجديد'
+                                : (user.isSubscriptionActive
+                                    ? 'مشترك · تجديد'
+                                    : 'مقفول · تفعيل'),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: user.isSubscriptionActive ? c.ok : c.no,
+                            ),
                           ),
                         ),
                       ),

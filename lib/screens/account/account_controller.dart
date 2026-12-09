@@ -170,13 +170,8 @@ class AccountController extends ChangeNotifier {
                               final ok = r['status'] == 'approved';
                               final info = [
                                 'الكود: ${r['code']}',
-                                'الطريقة: ${r['method']}',
-                                if ((r['cardPin'] ?? '').toString().isNotEmpty)
-                                  'الكارت: ${r['cardPin']}',
-                                if ((r['cardLast4'] ?? '')
-                                    .toString()
-                                    .isNotEmpty)
-                                  'البطاقة: ${r['cardLast4']}'
+                                if ((r['monthlyCode'] ?? '').toString().isNotEmpty)
+                                  'الرمز الشهري: ${r['monthlyCode']}',
                               ].join(' · ');
                               return ListTile(
                                   title: Text(
@@ -191,15 +186,20 @@ class AccountController extends ChangeNotifier {
                                           tone: TagTone.green)
                                       : ElevatedButton(
                                           onPressed: () async {
-                                            await AuthRepository.instance
+                                            final actRes = await AuthRepository
+                                                .instance
                                                 .activateSubscription({
                                               'code': r['code'],
                                               'requestId': r['id']
                                             });
+                                            final mc = (actRes['monthlyCode'] ?? '').toString();
                                             if (ctx.mounted) Navigator.pop(ctx);
                                             if (context.mounted) {
-                                              showAppToast(context,
-                                                  'تم تفعيل الطالب لمدة شهر ✅');
+                                              showAppToast(
+                                                  context,
+                                                  mc.isNotEmpty
+                                                      ? 'تم تفعيل الطالب لمدة شهر ✅ · الرمز: $mc'
+                                                      : 'تم تفعيل الطالب لمدة شهر ✅');
                                             }
                                           },
                                           child: const Text('تفعيل شهر')));

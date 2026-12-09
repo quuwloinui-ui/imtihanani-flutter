@@ -265,10 +265,9 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('اختر طريقة التفعيل والدفع'), findsOneWidget);
-    await tester.tap(find.text('آسيا سيل'));
-    await tester.pump();
-    expect(find.text('رقم كارت آسيا سيل (PIN)'), findsOneWidget);
+    expect(find.text('لتفعيل اشتراكك راسل المعرف @Mostfai0'), findsOneWidget);
+    expect(find.text('مراسلة @Mostfai0 على تيليجرام'), findsOneWidget);
+    expect(find.text('آسيا سيل'), findsNothing);
   });
 
   test('StudentsController يحمّل الطلاب ويفلتر بالبحث والمجموعة', () async {

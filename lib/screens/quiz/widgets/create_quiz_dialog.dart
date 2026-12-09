@@ -83,10 +83,15 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                         if (!ctx.mounted) return;
                         final file = picked.files.first;
                         if (file.size > 12 * 1024 * 1024) {
-                          showAppToast(ctx, 'الحد الأقصى لحجم الملزمة 12 ميجابايت', isError: true);
+                          showAppToast(
+                              ctx, 'الحد الأقصى لحجم الملزمة 12 ميجابايت',
+                              isError: true);
                           return;
                         }
-                        final Uint8List? bytes = file.bytes ?? (file.path != null ? await File(file.path!).readAsBytes() : null);
+                        final Uint8List? bytes = file.bytes ??
+                            (file.path != null
+                                ? await File(file.path!).readAsBytes()
+                                : null);
                         if (bytes == null) {
                           showAppToast(ctx, 'تعذّر قراءة الملف', isError: true);
                           return;

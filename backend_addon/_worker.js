@@ -397,7 +397,7 @@ const pub = (u) => {
     prov: u.prov || "", pph: u.pph || "", sph: u.sph || "",
     tg: !!u.tgid, locked: isLocked(u), exp: Number(u.exp) || 0,
     trialEnd: tEnd, subEnd: sEnd, subActive: active, subStatus: st,
-    subRemainingMs: active ? Math.max(0, endMs - now) : 0,
+    subRemainingMs: active ? Math.max(0, endMs - now) : 0, monthlyCode: u.monthlyCode || "",
   };
 };
 const STAFF = ["owner", "admin", "deputy", "group_admin", "teacher", "assistant", "grader"];
@@ -1482,17 +1482,10 @@ async function api(env, req, url) {
   }
   if (p === "/api/subscription/request" && req.method === "POST") {
     if (!ipRate("subreq|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
-    const method = ["telegram", "asiacell", "mastercard"].includes(body.method) ? body.method : "";
-    if (!method) return bad("اختر طريقة الدفع");
     const fullName = String(body.fullName || A.n || "").trim().slice(0, 80);
     if (!fullName) return bad("أدخل الاسم الثلاثي");
-    const cardPin = String(body.cardPin || "").trim().slice(0, 40);
-    const cardLast4 = String(body.cardLast4 || "").trim().slice(0, 20);
-    const receiptNote = String(body.receiptNote || "").trim().slice(0, 200);
-    if (method === "asiacell" && cardPin.length < 8) return bad("أدخل رقم كارت آسيا سيل بشكل صحيح");
-    if (method === "mastercard" && cardLast4.length < 4 && !receiptNote) return bad("أدخل رقم التحويل أو آخر 4 أرقام من البطاقة");
     const id = "sr_" + Date.now().toString(36) + "_" + genCode(4).toLowerCase();
-    const doc = { id, code: A.c, name: A.n || fullName, fullName, method, cardPin, cardLast4, receiptNote, status: "pending", at: Date.now() };
+    const doc = { id, code: A.c, name: A.n || fullName, fullName, method: "telegram", status: "pending", at: Date.now() };
     await fset(env, "subreq", id, doc);
     return J({ ok: true, request: doc });
   }
@@ -1506,12 +1499,13 @@ async function api(env, req, url) {
     const u = await fget(env, "usr", code);
     if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
     const nx = addMonth(Date.now());
-    await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx });
+    const monthlyCode = genCode(8);
+    await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx, monthlyCode, lastActivatedAt: Date.now() });
     if (body.requestId) {
-      await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now() }).catch(() => {});
+      await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now(), monthlyCode }).catch(() => {});
     }
     bust("stu"); bust("usr:"); bust("acc:");
-    return J({ ok: true, subEnd: nx });
+    return J({ ok: true, subEnd: nx, monthlyCode });
   }
 
   if (p === "/api/account/delete" && req.method === "POST") {

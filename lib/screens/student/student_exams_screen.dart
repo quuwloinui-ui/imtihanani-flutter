@@ -1,9 +1,9 @@
+import '../../core/utils/telegram_launcher.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/navigation/app_nav.dart';
 import '../../providers/student_exams_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/exam_model.dart';
@@ -209,9 +209,10 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
                         runSpacing: 8,
                         children: [
                           ElevatedButton(
-                            onPressed: () => launchUrl(
-                              Uri.parse('https://t.me/$bot?start=${user.code}'),
-                              mode: LaunchMode.externalApplication,
+                            onPressed: () => openTelegramDirect(
+                              context,
+                              username: bot,
+                              startParam: user.code,
                             ),
                             child: const Text('فتح في تطبيق تليكرام'),
                           ),

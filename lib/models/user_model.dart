@@ -19,6 +19,7 @@ class UserModel {
   final int subRemainingMs;
   final bool own;
   final List<String> groups;
+  final String monthlyCode;
 
   const UserModel({
     required this.code,
@@ -41,6 +42,7 @@ class UserModel {
     this.subRemainingMs = 0,
     this.own = false,
     this.groups = const [],
+    this.monthlyCode = '',
   });
 
   bool get isSubscriptionActive => role != 'student' || subActive;
@@ -71,6 +73,7 @@ class UserModel {
       groups: (j['groups'] is List)
           ? (j['groups'] as List).map((e) => e.toString()).toList()
           : const [],
+      monthlyCode: (j['monthlyCode'] ?? '').toString(),
     );
   }
 
@@ -85,6 +88,7 @@ class UserModel {
     bool? subActive,
     String? subStatus,
     int? subRemainingMs,
+    String? monthlyCode,
   }) {
     return UserModel(
       code: code,
@@ -107,6 +111,7 @@ class UserModel {
       subRemainingMs: subRemainingMs ?? this.subRemainingMs,
       own: own,
       groups: groups,
+      monthlyCode: monthlyCode ?? this.monthlyCode,
     );
   }
 }

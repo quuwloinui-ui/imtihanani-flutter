@@ -1,6 +1,6 @@
+import '../core/utils/telegram_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../core/config/app_config.dart';
 import '../core/constants/app_constants.dart';
 import '../core/l10n/app_strings.dart';
@@ -340,11 +340,7 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                   const SizedBox(height: 4),
                   InkWell(
-                    onTap: () => launchUrl(
-                      Uri.parse(
-                          'https://t.me/${AppConstants.adminTelegramHandle}'),
-                      mode: LaunchMode.externalApplication,
-                    ),
+                    onTap: () => openTelegramDirect(context),
                     child: Text(
                       'الإدارة والتفعيل: @${AppConstants.adminTelegramHandle}',
                       style: TextStyle(

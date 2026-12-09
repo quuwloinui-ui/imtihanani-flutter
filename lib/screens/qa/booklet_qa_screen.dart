@@ -52,7 +52,9 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
     if (res == null || res.files.isEmpty) return;
     final f = res.files.first;
     if (f.size > 20 * 1024 * 1024) {
-      if (mounted) showAppToast(context, 'الحد الأقصى لحجم الملزمة 20 ميجابايت', isError: true);
+      if (mounted) {
+        showAppToast(context, 'الحد الأقصى لحجم الملزمة 20 ميجابايت', isError: true);
+      }
       return;
     }
     final bytes = f.bytes ?? (f.path != null ? await File(f.path!).readAsBytes() : null);

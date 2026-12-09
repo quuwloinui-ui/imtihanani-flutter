@@ -1,6 +1,8 @@
 import '../../core/l10n/app_strings.dart';
+import '../../repositories/auth_repository.dart';
 import '../../repositories/user_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
@@ -86,6 +88,68 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
       if (!mounted) return;
       showAppToast(context, 'تم حفظ المجموعات');
       Navigator.pop(context);
+    } catch (e) {
+      if (mounted) showAppToast(context, e.toString(), isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _activateMonth() async {
+    setState(() => _saving = true);
+    try {
+      final res = await AuthRepository.instance.activateSubscription({'code': _u.code});
+      final mc = (res['monthlyCode'] ?? '').toString();
+      if (!mounted) return;
+      setState(() => _u = _u.copyWith(locked: false, subActive: true, monthlyCode: mc));
+      if (mc.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('تم تفعيل الاشتراك الشهري ✅'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('الطالب: ${_u.name}'),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx).colorScheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: SelectableText(
+                    mc,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: mc));
+                  showAppToast(context, 'تم نسخ الرمز الشهري');
+                },
+                icon: const Icon(Icons.copy_rounded),
+                label: const Text('نسخ الرمز'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('تم'),
+              ),
+            ],
+          ),
+        );
+      } else {
+        showAppToast(context, 'تم التفعيل لمدة شهر ✅');
+      }
     } catch (e) {
       if (mounted) showAppToast(context, e.toString(), isError: true);
     } finally {
@@ -186,6 +250,11 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        if (_u.monthlyCode.isNotEmpty) ...[
+                          StatusTag('الرمز الشهري: ${_u.monthlyCode}',
+                              tone: TagTone.green),
+                          const SizedBox(width: 8),
+                        ],
                         if (_u.locked)
                           const StatusTag('الكود موقوف مؤقتاً',
                               tone: TagTone.red),
@@ -294,11 +363,16 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                                 ? '🔓 فتح الكود'
                                 : '🔒 قفل الكود مؤقتاً'),
                           ),
-                          if (isStudent)
+                          if (isStudent) ...[
+                            ElevatedButton(
+                              onPressed: _saving ? null : _activateMonth,
+                              child: const Text('تفعيل شهر وتوليد رمز'),
+                            ),
                             OutlinedButton(
                               onPressed: _unlink,
                               child: const Text('فك الربط (تليكرام والجهاز)'),
                             ),
+                          ],
                           OutlinedButton(
                             onPressed: _delete,
                             style: OutlinedButton.styleFrom(
