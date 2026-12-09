@@ -1,3 +1,4 @@
+import 'dart:io' show File;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -46,12 +47,17 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
     final res = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['pdf'],
-      withData: true,
+      withData: false,
     );
     if (res == null || res.files.isEmpty) return;
     final f = res.files.first;
-    if (f.bytes == null) return;
-    _ctrl.setPickedPdf(f.name, f.bytes!);
+    if (f.size > 20 * 1024 * 1024) {
+      if (mounted) showAppToast(context, 'الحد الأقصى لحجم الملزمة 20 ميجابايت', isError: true);
+      return;
+    }
+    final bytes = f.bytes ?? (f.path != null ? await File(f.path!).readAsBytes() : null);
+    if (bytes == null) return;
+    _ctrl.setPickedPdf(f.name, bytes);
   }
 
   Future<void> _extractBooklet() async {

@@ -1,3 +1,4 @@
+import 'dart:io' show File;
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -76,12 +77,16 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                         final picked = await FilePicker.platform.pickFiles(
                           type: FileType.custom,
                           allowedExtensions: ['pdf', 'txt'],
-                          withData: true,
+                          withData: false,
                         );
                         if (picked == null || picked.files.isEmpty) return;
                         if (!ctx.mounted) return;
                         final file = picked.files.first;
-                        final Uint8List? bytes = file.bytes;
+                        if (file.size > 12 * 1024 * 1024) {
+                          showAppToast(ctx, 'الحد الأقصى لحجم الملزمة 12 ميجابايت', isError: true);
+                          return;
+                        }
+                        final Uint8List? bytes = file.bytes ?? (file.path != null ? await File(file.path!).readAsBytes() : null);
                         if (bytes == null) {
                           showAppToast(ctx, 'تعذّر قراءة الملف', isError: true);
                           return;

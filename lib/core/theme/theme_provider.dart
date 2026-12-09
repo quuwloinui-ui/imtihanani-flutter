@@ -52,7 +52,7 @@ class ThemeProvider extends ChangeNotifier {
   }
 
   Future<void> toggleDarkLight(BuildContext context) async {
-    final isDark = colors(context).bg == const Color(0xFF0B1020);
+    final isDark = _mode == 'dark' || (_mode.isEmpty && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
     await setMode(isDark ? 'light' : 'dark');
   }
 
