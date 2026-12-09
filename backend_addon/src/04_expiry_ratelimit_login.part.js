@@ -111,7 +111,7 @@ const pub = (u) => {
     prov: u.prov || "", pph: u.pph || "", sph: u.sph || "",
     tg: !!u.tgid, locked: isLocked(u), exp: Number(u.exp) || 0,
     trialEnd: tEnd, subEnd: sEnd, subActive: active, subStatus: st,
-    subRemainingMs: active ? Math.max(0, endMs - now) : 0,
+    subRemainingMs: active ? Math.max(0, endMs - now) : 0, monthlyCode: u.monthlyCode || "",
   };
 };
 const STAFF = ["owner", "admin", "deputy", "group_admin", "teacher", "assistant", "grader"];
