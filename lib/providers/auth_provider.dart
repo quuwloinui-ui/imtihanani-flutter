@@ -136,6 +136,18 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateProfile({
+    required String name,
+    required String prov,
+    String avatar = '',
+  }) async {
+    final res = await _repo.updateProfile(name: name, prov: prov, avatar: avatar);
+    if (res['user'] is Map) {
+      _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+      notifyListeners();
+    }
+  }
+
   Future<void> refreshUser() async {
     try {
       final res = await _repo.boot();

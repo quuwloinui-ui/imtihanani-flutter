@@ -19,6 +19,8 @@ class AppThemeColors {
   final Color warnBg;
   final Color no;
   final Color noBg;
+  final Color gold;
+  final Color goldSoft;
 
   const AppThemeColors({
     required this.bg,
@@ -37,11 +39,23 @@ class AppThemeColors {
     required this.warnBg,
     required this.no,
     required this.noBg,
+    this.gold = const Color(0xFFC58F36),
+    this.goldSoft = const Color(0xFFFBF2E1),
   });
+
+  LinearGradient get heroGradient => LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [
+          primary,
+          const Color(0xFF0F766E),
+          const Color(0xFF137A63),
+        ],
+      );
 }
 
 class AppTheme {
-  static const Color defaultPrimary = Color(0xFF0D9488);
+  static const Color defaultPrimary = Color(0xFF094D3E);
 
   static bool isValidHex(String? s) =>
       s != null && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(s);
@@ -81,9 +95,9 @@ class AppTheme {
 
   static AppThemeColors colorsFor(Brightness brightness, String? customHex) {
     final dark = brightness == Brightness.dark;
-    Color pr = dark ? const Color(0xFF00D4AA) : defaultPrimary;
-    Color pt = dark ? const Color(0xFF041E19) : Colors.white;
-    Color ps = dark ? const Color(0xFF0C2D27) : const Color(0xFFE6F7F5);
+    Color pr = dark ? const Color(0xFFE5B869) : defaultPrimary;
+    Color pt = dark ? const Color(0xFF071D17) : Colors.white;
+    Color ps = dark ? const Color.fromRGBO(229, 184, 105, 0.14) : const Color(0xFFE4F2EE);
 
     if (isValidHex(customHex)) {
       pr = hexToColor(customHex!);
@@ -93,52 +107,56 @@ class AppTheme {
       if (dark && relativeLuminance(pr) < 0.12) {
         pr = mixColor(pr, Colors.white, 0.4);
       }
-      pt = relativeLuminance(pr) > 0.4 ? const Color(0xFF0F1B33) : Colors.white;
+      pt = relativeLuminance(pr) > 0.4 ? const Color(0xFF071D17) : Colors.white;
       ps = mixColor(
         pr,
-        dark ? const Color(0xFF0A111F) : Colors.white,
+        dark ? const Color(0xFF051410) : Colors.white,
         dark ? 0.78 : 0.88,
       );
     }
 
     if (dark) {
       return AppThemeColors(
-        bg: const Color(0xFF080C10),
-        surface: const Color(0xFF10161D),
-        text: const Color(0xFFF1F5F9),
-        muted: const Color(0xFF8B9BB4),
+        bg: const Color(0xFF051410),
+        surface: const Color(0xFF0B211B),
+        text: const Color(0xFFF6F2EA),
+        muted: const Color(0xFF92ADA4),
         primary: pr,
         onPrimary: pt,
         primarySoft: ps,
-        border: const Color(0xFF1C2530),
-        line: const Color(0xFF253140),
+        border: const Color.fromRGBO(229, 184, 105, 0.18),
+        line: const Color(0xFF1A3A30),
         error: const Color(0xFFFF8087),
-        ok: const Color(0xFF4FD6A0),
-        okBg: const Color.fromRGBO(79, 214, 160, 0.14),
-        warn: const Color(0xFFF5C15A),
-        warnBg: const Color.fromRGBO(245, 193, 90, 0.14),
+        ok: const Color(0xFF34D399),
+        okBg: const Color.fromRGBO(52, 211, 153, 0.14),
+        warn: const Color(0xFFE5B869),
+        warnBg: const Color.fromRGBO(229, 184, 105, 0.14),
         no: const Color(0xFFFF8087),
         noBg: const Color.fromRGBO(255, 128, 135, 0.14),
+        gold: const Color(0xFFE5B869),
+        goldSoft: const Color.fromRGBO(229, 184, 105, 0.14),
       );
     }
 
     return AppThemeColors(
-      bg: const Color(0xFFF6F7F4),
+      bg: const Color(0xFFFAF7F2),
       surface: Colors.white,
-      text: const Color(0xFF0D1512),
-      muted: const Color(0xFF5A6B65),
+      text: const Color(0xFF0B241E),
+      muted: const Color(0xFF5B6E68),
       primary: pr,
       onPrimary: pt,
       primarySoft: ps,
-      border: const Color(0xFFE2E7E4),
-      line: const Color(0xFFCED6D2),
+      border: const Color(0xFFE8E0D2),
+      line: const Color(0xFFD5CCBC),
       error: const Color(0xFFC0262D),
-      ok: const Color(0xFF12805C),
-      okBg: const Color(0xFFDCF5EA),
-      warn: const Color(0xFFA15C07),
-      warnBg: const Color(0xFFFDF0D5),
+      ok: const Color(0xFF094D3E),
+      okBg: const Color(0xFFE4F2EE),
+      warn: const Color(0xFFC58F36),
+      warnBg: const Color(0xFFFBF2E1),
       no: const Color(0xFFC0262D),
       noBg: const Color(0xFFFDE4E4),
+      gold: const Color(0xFFC58F36),
+      goldSoft: const Color(0xFFFBF2E1),
     );
   }
 
@@ -152,7 +170,7 @@ class AppTheme {
         brightness: brightness,
         primary: c.primary,
         onPrimary: c.onPrimary,
-        secondary: c.primary,
+        secondary: c.gold,
         onSecondary: c.onPrimary,
         error: c.error,
         onError: Colors.white,
@@ -173,7 +191,7 @@ class AppTheme {
         elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(24),
           side: BorderSide(color: c.border),
         ),
       ),
@@ -181,17 +199,17 @@ class AppTheme {
         filled: true,
         fillColor: c.surface,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: c.line),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: c.line),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: c.primary, width: 1.8),
         ),
         hintStyle: TextStyle(color: c.muted.withValues(alpha: 0.8)),
@@ -200,13 +218,13 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: c.primary,
           foregroundColor: c.onPrimary,
-          minimumSize: const Size(0, 44),
+          minimumSize: const Size(0, 46),
           elevation: 0,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           textStyle: GoogleFonts.cairo(
             fontSize: 15,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
@@ -214,13 +232,13 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           backgroundColor: c.surface,
           foregroundColor: c.text,
-          minimumSize: const Size(0, 44),
+          minimumSize: const Size(0, 46),
           side: BorderSide(color: c.line),
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           textStyle: GoogleFonts.cairo(
             fontSize: 15,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),

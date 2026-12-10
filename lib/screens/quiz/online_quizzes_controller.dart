@@ -16,6 +16,8 @@ class OnlineQuizzesController extends ChangeNotifier {
   List<OnlineQuizModel> _quizzes = [];
   List<ChallengeModel> _challenges = [];
   List<Map<String, dynamic>> _friends = [];
+  List<Map<String, dynamic>> _incomingFriendRequests = [];
+  int friendsSubTab = 0; // 0: طلبات اللعب والأصدقاء, 1: طلبات الصداقة
   Map<String, dynamic>? _monthlyLeaderboard;
   bool loading = false;
   bool loadingMonthlyLeaderboard = false;
@@ -26,6 +28,7 @@ class OnlineQuizzesController extends ChangeNotifier {
   List<OnlineQuizModel> get quizzes => _quizzes;
   List<ChallengeModel> get challenges => _challenges;
   List<Map<String, dynamic>> get friends => _friends;
+  List<Map<String, dynamic>> get incomingFriendRequests => _incomingFriendRequests;
   Map<String, dynamic>? get monthlyLeaderboard => _monthlyLeaderboard;
 
   void _notify() {
@@ -46,6 +49,9 @@ class OnlineQuizzesController extends ChangeNotifier {
         QuizRepository.instance
             .friends()
             .catchError((_) => <String, dynamic>{}),
+        QuizRepository.instance
+            .friendRequests()
+            .catchError((_) => <String, dynamic>{}),
       ]);
       if (_disposed) return;
       final quizzes = ((results[0]['quizzes'] as List?) ?? [])
@@ -61,11 +67,16 @@ class OnlineQuizzesController extends ChangeNotifier {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+      final incomingFr = ((results[3]['incoming'] as List?) ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       _cachedQuizzes = quizzes;
       _cachedChallenges = challenges;
       _quizzes = quizzes;
       _challenges = challenges;
       _friends = friends;
+      _incomingFriendRequests = incomingFr;
       loading = false;
       _notify();
     } catch (error, stack) {
@@ -99,6 +110,21 @@ class OnlineQuizzesController extends ChangeNotifier {
   Future<Map<String, dynamic>> randomChallenge(String quizId, String prov) {
     return QuizRepository.instance
         .randomChallenge({'quizId': quizId, 'prov': prov});
+  }
+
+  void selectFriendsSubTab(int index) {
+    friendsSubTab = index;
+    _notify();
+  }
+
+  Future<void> sendFriendRequest(String code) async {
+    await QuizRepository.instance.requestFriend(code);
+    await load();
+  }
+
+  Future<void> respondFriendRequest(String fromCode, bool accept) async {
+    await QuizRepository.instance.respondFriendRequest(fromCode, accept);
+    await load();
   }
 
   Future<void> addFriend(String code) async {

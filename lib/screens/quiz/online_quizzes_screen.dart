@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'dart:async';
 import '../../core/constants/app_constants.dart';
+import '../../repositories/quiz_repository.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/navigation/app_nav.dart';
 import '../../core/theme/theme_provider.dart';
@@ -121,10 +123,10 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       return;
     }
     try {
-      await controller.addFriend(code);
+      await controller.sendFriendRequest(code);
       if (!mounted) return;
       _friendCodeController.clear();
-      showAppToast(context, 'تمت إضافة الصديق إلى قائمتك الدائمة ✅');
+      showAppToast(context, 'تم إرسال طلب الصداقة! بانتظار موافقة صديقك 🤝');
     } catch (error) {
       _error(error);
     }
@@ -138,16 +140,66 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       if (!mounted) return;
       final challenge = ChallengeModel.fromJson(
           Map<String, dynamic>.from(response['challenge']));
-      showAppToast(context, 'تم إرسال التحدي إلى $name! ابدأ دورك الآن ⚔️');
       final quiz = controller.quizzes.firstWhere(
           (q) => q.id == challenge.quizId,
           orElse: () => controller.quizzes.first);
-      await AppNav.push(
-          context, QuizPlayScreen(quiz: quiz, challengeId: challenge.id));
+      final accepted = await _waitForFriendAcceptance(challenge.id, name);
+      if (!mounted) return;
+      if (accepted == true) {
+        showAppToast(context, 'وافق $name على التحدي! دخلتما الجولة معاً ⚔️');
+        await AppNav.push(
+            context, QuizPlayScreen(quiz: quiz, challengeId: challenge.id));
+      } else if (accepted == false) {
+        showAppToast(context, 'رفض $name طلب اللعب', isError: true);
+      }
       await controller.load();
     } catch (error) {
       _error(error);
     }
+  }
+
+
+  Future<bool?> _waitForFriendAcceptance(String challengeId, String name) async {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        Timer? timer;
+        bool closed = false;
+        timer = Timer.periodic(const Duration(seconds: 2), (_) async {
+          try {
+            final res = await QuizRepository.instance.challengeStatus(challengeId);
+            final ch = res['challenge'];
+            if (ch is Map) {
+              final st = (ch['status'] ?? '').toString();
+              if (st == 'accepted' && !closed && dialogContext.mounted) {
+                closed = true;
+                timer?.cancel();
+                Navigator.pop(dialogContext, true);
+              } else if (st == 'declined' && !closed && dialogContext.mounted) {
+                closed = true;
+                timer?.cancel();
+                Navigator.pop(dialogContext, false);
+              }
+            }
+          } catch (_) {}
+        });
+        return AlertDialog(
+          title: const Text('بانتظار قبول طلب اللعب ⚔️'),
+          content: Text('تم إرسال طلب الجولة إلى $name.\nستدخلان المسابقة في نفس الوقت فور موافقته.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                closed = true;
+                timer?.cancel();
+                Navigator.pop(dialogContext, null);
+              },
+              child: const Text('إلغاء الانتظار'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _respond(ChallengeModel challenge, bool accept) async {

@@ -11,7 +11,7 @@
     if (!ipRate("u|" + A.c, A.r === "student" ? 300 : 600, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
     let acc; try { acc = await memo("acc:" + A.c, A.r === "student" ? 30000 : 60000, () => fget(env, "usr", A.c, ["role", "locked", "exp", "trialEnd", "subEnd"])); } catch (x) { acc = undefined; } // عند عطل قاعدة البيانات لا نمنع أحداً أثناء الامتحان
     if (acc === null || (acc && (isLocked(acc) || acc.role !== A.r))) return bad("الحساب غير متاح", 401);
-    const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/account/delete"]);
+    const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/profile/update", "/api/account/delete"]);
     if (A.r === "student" && acc && !hasActiveAccess(acc) && !subAllowed.has(p)) {
       return J({ error: "انتهت فترة التجربة (3 ساعات). يرجى تفعيل الاشتراك الشهري للاستمرار.", code: "SUBSCRIPTION_REQUIRED" }, 403);
     }

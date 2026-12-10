@@ -10,6 +10,7 @@ import '../widgets/app_header.dart';
 import '../widgets/skeleton_loader.dart';
 import '../widgets/status_tag.dart';
 import 'account/account_screen.dart';
+import 'account/profile_setup_sheet.dart';
 import 'admin/admin_exams_screen.dart';
 import 'admin/groups_screen.dart';
 import 'admin/monthly_ranking_screen.dart';
@@ -46,10 +47,14 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final role = context.read<AuthProvider>().user?.role ?? 'student';
+      final user = context.read<AuthProvider>().user;
+      final role = user?.role ?? 'student';
       final tabs = _tabsFor(role);
       setState(() => _tab = tabs.first.key);
       context.read<ChatProvider>().refreshBadges(role);
+      if (user != null && role == 'student' && !user.profileCompleted) {
+        ProfileSetupSheet.show(context, mandatory: true);
+      }
     });
   }
 
@@ -63,10 +68,10 @@ class _MainShellState extends State<MainShell> {
     }
     if (role == 'student') {
       return const [
-        _TabDef('ex', 'الامتحانات', Icons.assignment_rounded),
-        _TabDef('qa', 'الملازم س&ج', Icons.menu_book_rounded),
-        _TabDef('qz', 'المسابقات', Icons.emoji_events_rounded),
+        _TabDef('ex', 'الامتحانات', Icons.fact_check_rounded),
+        _TabDef('qa', 'الملازم', Icons.menu_book_rounded),
         _TabDef('ai', 'المساعد', Icons.auto_awesome_rounded),
+        _TabDef('qz', 'المسابقات', Icons.emoji_events_rounded),
         _TabDef('ac', AppStrings.myAccount, Icons.person_rounded),
       ];
     }

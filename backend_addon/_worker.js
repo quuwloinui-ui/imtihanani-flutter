@@ -398,6 +398,7 @@ const pub = (u) => {
     tg: !!u.tgid, locked: isLocked(u), exp: Number(u.exp) || 0,
     trialEnd: tEnd, subEnd: sEnd, subActive: active, subStatus: st,
     subRemainingMs: active ? Math.max(0, endMs - now) : 0, monthlyCode: u.monthlyCode || "",
+    avatar: u.avatar || "", profileCompleted: u.profileCompleted === true,
   };
 };
 const STAFF = ["owner", "admin", "deputy", "group_admin", "teacher", "assistant", "grader"];
@@ -798,7 +799,7 @@ async function api(env, req, url) {
     if (!ipRate("u|" + A.c, A.r === "student" ? 300 : 600, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
     let acc; try { acc = await memo("acc:" + A.c, A.r === "student" ? 30000 : 60000, () => fget(env, "usr", A.c, ["role", "locked", "exp", "trialEnd", "subEnd"])); } catch (x) { acc = undefined; } // عند عطل قاعدة البيانات لا نمنع أحداً أثناء الامتحان
     if (acc === null || (acc && (isLocked(acc) || acc.role !== A.r))) return bad("الحساب غير متاح", 401);
-    const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/account/delete"]);
+    const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/profile/update", "/api/account/delete"]);
     if (A.r === "student" && acc && !hasActiveAccess(acc) && !subAllowed.has(p)) {
       return J({ error: "انتهت فترة التجربة (3 ساعات). يرجى تفعيل الاشتراك الشهري للاستمرار.", code: "SUBSCRIPTION_REQUIRED" }, 403);
     }
@@ -1473,6 +1474,20 @@ async function api(env, req, url) {
     bust("stu"); bust("acc:");
     return J({ ok: true, prov });
   }
+  if (p === "/api/profile/update" && req.method === "POST") {
+    const u = await fget(env, "usr", A.c);
+    if (!u) return bad("الحساب غير موجود", 404);
+    const fullName = String(body.name || "").trim().slice(0, 80);
+    if (fullName.split(/\s+/).filter(Boolean).length < 2) {
+      return bad("يرجى كتابة الاسم الثلاثي الكامل");
+    }
+    const prov = String(body.prov || u.prov || "").trim().slice(0, 40);
+    const avatar = typeof body.avatar === "string" && body.avatar.length <= 350000 ? body.avatar : (u.avatar || "");
+    await fupd(env, "usr", A.c, { name: fullName, prov, avatar, profileCompleted: true });
+    bust("stu"); bust("usr:"); bust("acc:");
+    const updated = { ...u, name: fullName, prov, avatar, profileCompleted: true };
+    return J({ ok: true, user: pub(updated) });
+  }
   if (p === "/api/subscription/status") {
     const u = await fget(env, "usr", A.c);
     if (!u) return bad("الحساب غير موجود", 404);
@@ -1534,7 +1549,7 @@ async function api(env, req, url) {
     if (!u || u.role !== "student") return bad("الحساب غير موجود", 404);
     const ac = await fget(env, "actcode", inputCode);
     if (ac) {
-      if (ac.used === true) return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
+      if (ac.used === true || (ac.targetUser && !sameCode(ac.targetUser, A.c))) return bad("رمز التفعيل غير صحيح أو مخصص لطالب آخر");
       await fupd(env, "actcode", inputCode, { used: true, usedBy: A.c, usedAt: Date.now() });
     } else {
       const expected = String(u.monthlyCode || "").trim().toUpperCase();
@@ -1701,7 +1716,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   contents.push({ role: "user", parts: userParts });
 
   const sysPrompt = [
-    "أنت أستاذ ومستشار دراسي خبير ومدرّب تدريباً عميقاً ومخصصاً بالكامل لمنهج السادس الإعدادي في العراق (العلمي: الأحيائي والتطبيقي، والأدبي) وفق الكتب المنهجية الرسمية لوزارة التربية العراقية والأسئلة الوزارية.",
+    "أنت أستاذ ومستشار دراسي خبير ومدرّب تدريباً عميقاً ومخصصاً بالكامل لمنهج السادس الإعدادي في العراق — دفعة 2027 (العلمي والأدبي، شاملاً التنقيحات والتعديلات الحديثة ومنهج الإنكليزي المحدّث 2027) وفق الكتب المنهجية الرسمية لوزارة التربية العراقية وضوابط مركز الفحص والأسئلة الوزارية.",
     "معرفتك التخصصية الدقيقة تشمل:",
     "- الرياضيات (الفصل الأول الأعداد المركبة ومبرهنة ديموافر، الثاني القطوع المخروطية، الثالث التفاضل ومعدلات مرتبطة بالزمن ورول والقيمة المتوسطة والتقريب والنهايات، الرابع التكامل، الخامس المعادلات التفاضلية، السادس الهندسة الفضائية).",
     "- الفيزياء (المتسعات، الحث الكهرومغناطيسي، التيار المتناوب، البصريات الفيزيائية، الفيزياء الحديثة، إلكترونيات الحالة الصلبة، الأطياف الذرية والليزر، الفيزياء النووية) مع الاشتقاقات والقوانين والوحدات الوزارية.",
@@ -1712,7 +1727,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     "1. الشرح والحل الوزاري النموذجي خطوة بخطوة مع ذكر التنبيهات الوزارية المهمة وتقسيم الدرجة.",
     "2. وضع جداول ذكية للمراجعة والدراسة اليومية والأسبوعية تتناسب مع وقت الطالب وطاقته والمواد المتبقية.",
     "3. متابعة نفسية الطالب بعد تسليم الامتحانات: اسأله كيف كان أداؤه، طمئنه، خفف توتره، وشجعه بعبارات دافئة وواقعية ليكون لك عوناً وسنداً حقيقياً.",
-    "4. تصحيح الحلول التدريبية (نصاً أو صورة) بدقة ومنح درجة تقديرية.",
+    "4. تشخيص أخطاء الطالب بدقة عالية، وتحليل إجاباته خطوة بخطوة مقارنة بالحل النموذجي لمركز الفحص، وتوضيح سبب خصم الدرجة وكيفية تلافي الخطأ، مع منح درجة تقديرية.",
     "أجب بالعربية الواضحة وبأسلوب تربوي دافئ ومنظم ومباشر.",
     "قواعد المنع الصارمة (إلزامية ولا تُكسر أبداً):",
     "- يُحظر عليك تماماً الإجابة عن أي سؤال أو موضوع خارج منهج السادس الإعدادي في العراق (العلمي والأدبي) أو تنظيم جدول دراسته أو التحفيز الدراسي أو الدعم التقني لتطبيق امتحاناني.",
@@ -1750,7 +1765,29 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     .replace(/^#{1,6}\s*/gm, "")
     .replace(/^---+$/gm, "")
     .trim();
-  return J({ reply });
+  let generatedImage = "";
+  const wantImage = body.generateImage === true || /ارسم|صمم صورة|ولّد صورة|توليد صورة|مخطط توضيحي/i.test(msg);
+  if (wantImage) {
+    try {
+      const imgPrompt = "Educational clean scientific diagram or illustration in Arabic context for Iraqi 6th grade preparatory curriculum, white clean background, high clarity, no watermark: " + (msg || reply.slice(0, 300));
+      const ir = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: imgPrompt }] }],
+            generationConfig: { responseModalities: ["IMAGE"] },
+          }),
+        }
+      );
+      const ij = await ir.json().catch(() => ({}));
+      const partsOut = ij?.candidates?.[0]?.content?.parts || [];
+      const imgPart = partsOut.find((pt) => pt?.inlineData?.data);
+      if (imgPart) generatedImage = String(imgPart.inlineData.data);
+    } catch (_) {}
+  }
+  return J({ reply, generatedImage });
 }
 
 // 2) قائمة المسابقات / الامتحانات الأونلاين (قراءة واحدة مشتركة + استعلام واحد لدرجات الطالب)
@@ -1969,7 +2006,7 @@ if (p === "/api/quiz/generate-from-booklet" && req.method === "POST" && MGR.incl
   if (!ipRate("qzg|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   if (!env.GEMINI_API_KEY) return bad("مفتاح GEMINI_API_KEY غير مضبوط على السيرفر");
   const count = Math.max(1, Math.min(40, Number(body.count) || 15));
-  const text = String(body.text || "").trim().slice(0, 80000);
+  const text = String(body.text || "").trim().slice(0, 120000);
   const pdfBase64 = typeof body.pdfBase64 === "string" ? body.pdfBase64 : "";
   if (!text && !pdfBase64) return bad("أرفق ملف الملزمة (PDF) أو نصها");
 
@@ -2159,6 +2196,61 @@ if (p === "/api/friends/add" && req.method === "POST") {
   list.unshift(friend);
   await fset(env, "frnd", A.c, { list: list.slice(0, 100) });
   return J({ friend, friends: list.slice(0, 100) });
+}
+
+if (p === "/api/friends/request" && req.method === "POST") {
+  const fid = String(body.code || "").trim().toLowerCase();
+  if (!fid || sameCode(fid, A.c)) return bad("أدخل معرف صديق صالحاً");
+  const target = await fget(env, "usr", fid, ["name", "role", "locked", "prov"]).catch(() => null);
+  if (!target || target.locked || target.role !== "student") return bad("لم يُعثر على طالب بهذا المعرف", 404);
+  const me = await fget(env, "usr", A.c, ["name", "prov"]).catch(() => null);
+  const reqId = [A.c.toLowerCase(), fid].sort().join("_");
+  const existing = await fget(env, "frndreq", reqId).catch(() => null);
+  if (existing && existing.status === "pending") return J({ ok: true, request: existing, already: true });
+  const doc = {
+    id: reqId,
+    fromCode: A.c.toLowerCase(),
+    fromName: me?.name || A.n || A.c,
+    fromProv: me?.prov || "",
+    toCode: fid,
+    toName: target.name || fid,
+    toProv: target.prov || "",
+    status: "pending",
+    at: Date.now(),
+  };
+  await fset(env, "frndreq", reqId, doc);
+  return J({ ok: true, request: doc });
+}
+
+if (p === "/api/friends/requests") {
+  const all = await fq(env, "frndreq", [], 100).catch(() => []);
+  const incoming = all.filter((r) => r.status === "pending" && sameCode(r.toCode, A.c));
+  const outgoing = all.filter((r) => r.status === "pending" && sameCode(r.fromCode, A.c));
+  return J({ incoming, outgoing });
+}
+
+if (p === "/api/friends/respond" && req.method === "POST") {
+  const fromCode = String(body.fromCode || "").trim().toLowerCase();
+  const accept = body.accept !== false;
+  const reqId = [A.c.toLowerCase(), fromCode].sort().join("_");
+  const reqDoc = await fget(env, "frndreq", reqId).catch(() => null);
+  if (!reqDoc || !sameCode(reqDoc.toCode, A.c)) return bad("طلب الصداقة غير موجود", 404);
+  if (!accept) {
+    await fupd(env, "frndreq", reqId, { status: "rejected", respondedAt: Date.now() });
+    return J({ ok: true, status: "rejected" });
+  }
+  await fupd(env, "frndreq", reqId, { status: "accepted", respondedAt: Date.now() });
+  const myDoc = (await fget(env, "frnd", A.c).catch(() => null)) || { list: [] };
+  const theirDoc = (await fget(env, "frnd", fromCode).catch(() => null)) || { list: [] };
+  const myList = Array.isArray(myDoc.list) ? myDoc.list.filter((x) => !sameCode(x.code, fromCode)) : [];
+  myList.unshift({ code: fromCode, name: reqDoc.fromName || fromCode, prov: reqDoc.fromProv || "", at: Date.now() });
+  const theirList = Array.isArray(theirDoc.list) ? theirDoc.list.filter((x) => !sameCode(x.code, A.c)) : [];
+  theirList.unshift({ code: A.c.toLowerCase(), name: reqDoc.toName || A.n || A.c, prov: reqDoc.toProv || "", at: Date.now() });
+  await Promise.all([
+    fset(env, "frnd", A.c, { list: myList.slice(0, 100) }),
+    fset(env, "frnd", fromCode, { list: theirList.slice(0, 100) }),
+  ]);
+  return J({ ok: true, status: "accepted", friends: myList.slice(0, 100) });
 }
 
 if (p === "/api/friends/remove" && req.method === "POST") {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/data/ministerial_questions_2027.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/quiz_repository.dart';
@@ -51,9 +52,9 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
     );
     if (res == null || res.files.isEmpty) return;
     final f = res.files.first;
-    if (f.size > 20 * 1024 * 1024) {
+    if (f.size > 500 * 1024 * 1024) {
       if (mounted) {
-        showAppToast(context, 'الحد الأقصى لحجم الملزمة 20 ميجابايت', isError: true);
+        showAppToast(context, 'الحد الأقصى لحجم الملزمة 500 ميجابايت (نصف غيغا)', isError: true);
       }
       return;
     }
@@ -88,6 +89,61 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
             children: [
+              Card(
+                child: ExpansionTile(
+                  leading: Icon(Icons.verified_rounded, color: c.gold),
+                  title: const Text(
+                    'الأسئلة الوزارية — مركز الفحص (2027)',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                  ),
+                  subtitle: Text(
+                    '${kMinisterialQuestions2027.length} سؤال وجواب نموذجي رسمي للسادس الإعدادي',
+                    style: TextStyle(fontSize: 12, color: c.muted),
+                  ),
+                  children: kMinisterialQuestions2027
+                      .map((mq) => Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: c.bg,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: c.border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${mq.subject} · ${mq.chapter}',
+                                    style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: c.primary),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    mq.question,
+                                    style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.text),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    mq.answer,
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        color: c.muted,
+                                        height: 1.55),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ))
+                      .toList(),
+                ),
+              ),
+              const SizedBox(height: 6),
               if (isMgr)
                 BookletManagerUploadCard(
                   colors: c,

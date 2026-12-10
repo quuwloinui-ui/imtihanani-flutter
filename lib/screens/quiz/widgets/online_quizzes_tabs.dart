@@ -105,13 +105,78 @@ class OnlineQuizzesTabs extends StatelessWidget {
         .where((c) =>
             c.toCode.toLowerCase() == myCode.toLowerCase() &&
             c.toScore == null &&
-            c.winnerCode.isEmpty)
+            c.winnerCode.isEmpty &&
+            c.status != 'declined')
         .toList();
+    final friendReqs = controller.incomingFriendRequests;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       children: [
+        Row(
+          children: [
+            Expanded(
+              child: ChoiceChip(
+                selected: controller.friendsSubTab == 0,
+                label: Text('⚔️ طلبات اللعب (${incoming.length})'),
+                onSelected: (_) => controller.selectFriendsSubTab(0),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ChoiceChip(
+                selected: controller.friendsSubTab == 1,
+                label: Text('🤝 طلبات الصداقة (${friendReqs.length})'),
+                onSelected: (_) => controller.selectFriendsSubTab(1),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (controller.friendsSubTab == 1) ...[
+          if (friendReqs.isEmpty)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Text(
+                  'لا توجد طلبات صداقة واردة حالياً',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.muted),
+                ),
+              ),
+            )
+          else
+            ...friendReqs.map((r) => Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: colors.primarySoft,
+                      child: Icon(Icons.person_add_alt_1_rounded, color: colors.primary),
+                    ),
+                    title: Text((r['fromName'] ?? r['fromCode'] ?? '').toString(),
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text('معرّف: ${(r['fromCode'] ?? '').toString().toUpperCase()}'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'موافقة',
+                          icon: Icon(Icons.check_circle_rounded, color: colors.ok),
+                          onPressed: () => controller.respondFriendRequest(
+                              (r['fromCode'] ?? '').toString(), true),
+                        ),
+                        IconButton(
+                          tooltip: 'رفض',
+                          icon: Icon(Icons.cancel_rounded, color: colors.error),
+                          onPressed: () => controller.respondFriendRequest(
+                              (r['fromCode'] ?? '').toString(), false),
+                        ),
+                      ],
+                    ),
+                  ),
+                )),
+          const SizedBox(height: 10),
+        ],
         if (incoming.isNotEmpty) ...[
-          Text('دعوات التحدي الواردة 🔔',
+          Text('طلبات اللعب والتحدي الواردة ⚔️',
               style: TextStyle(
                   fontWeight: FontWeight.w800, color: colors.primary)),
           const SizedBox(height: 8),
@@ -129,7 +194,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
                             child: ElevatedButton.icon(
                                 onPressed: () => onRespondChallenge(c, true),
                                 icon: const Icon(Icons.play_arrow_rounded),
-                                label: const Text('موافقة واللعب'))),
+                                label: const Text('موافقة والدخول معاً'))),
                         const SizedBox(width: 8),
                         OutlinedButton(
                             onPressed: () => onRespondChallenge(c, false),
@@ -147,7 +212,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('إضافة صديق لقائمتك الدائمة',
+                const Text('إرسال طلب صداقة بكود الطالب',
                     style: TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
                 Text(

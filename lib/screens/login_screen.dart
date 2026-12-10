@@ -256,13 +256,7 @@ class _LoginScreenState extends State<LoginScreen>
                               minimumSize: const Size(double.infinity, 52),
                             ),
                           ),
-                          const SizedBox(height: 10),
-                          TextButton.icon(
-                            onPressed: _loading ? null : _submitGuest,
-                            icon: const Icon(Icons.science_outlined, size: 18),
-                            label: const Text(
-                                '🧪 جرّب «اختبر نفسك بالمادة» مجاناً'),
-                          ),
+
                         ],
                       ),
                     ),

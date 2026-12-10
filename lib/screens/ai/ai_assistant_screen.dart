@@ -31,38 +31,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Uint8List? _pendingImageBytes;
   String _activeMode = 'study';
 
-  static const _quickModes = [
-    (
-      'study',
-      '📚 شرح وحل سؤال',
-      'اشرح لي هذه الفكرة في منهج السادس إعدادي بالعراق: '
-    ),
-    (
-      'schedule',
-      '📅 نظّم جدولي',
-      'رتّب لي جدول دراسة يومي وأسبوعي لطلبة السادس إعدادي في العراق حسب أوقاتي: '
-    ),
-    (
-      'grade',
-      '✅ صحّح لي اختباري',
-      'صحّح لي هذه الإجابة حسب المنهج الوزاري للسادس إعدادي وأعطني درجتي والملاحظات: '
-    ),
-    (
-      'checkin',
-      '💬 طمّنّي بعد الامتحان',
-      'توّي خلصت امتحاني وسلّمته، اسألني شلون جان أدائي وطمّنّي ورتّب لي خطتي الجاية'
-    ),
-    (
-      'motivate',
-      '💪 حفّزني',
-      'أعطني رسالة تحفيزية قوية ومشجعة لطالب سادس إعدادي يستعد للامتحان الوزاري'
-    ),
-    (
-      'problem',
-      '🛠️ مشكلة تقنية',
-      'أواجه مشكلة في استخدام المنصة أو رفع الإجابة، ساعدني في حلها'
-    ),
-  ];
+  bool _generateImageMode = false;
 
   @override
   void initState() {
@@ -77,7 +46,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _messages.add(
       AiChatMessage(
         text:
-            'أهلاً بك${name.isNotEmpty ? " يا بطل $name" : ""}! 🇮🇶🎓\nأنا مساعدك الذكي المخصص لمنهج **السادس إعدادي في العراق**.\n\nأستطيع مساعدتك في:\n• شرح المواد وحل المسائل (بالنص أو بتصوير الورقة 📷)\n• ترتيب جدول دراسة ومراجعة وزارية\n• تصحيح اختباراتك التدريبية وإعطائك الدرجة\n• التحفيز وحل مشكلاتك الدراسية والتقنية',
+            'أهلاً بك${name.isNotEmpty ? " يا $name" : ""}! 🎓\nأنا المساعد الذكي المحدّث بالكامل وفق منهج السادس الإعدادي في العراق — دفعة 2027 وضوابط مركز الفحص.\n\nأساعدك في:\n• شرح وحل المسائل الوزارية بخط واضح ومرتب\n• تشخيص أخطائك وتحليل إجاباتك خطوة بخطوة\n• توليد صور ومخططات توضيحية للمنهج',
         isUser: false,
         at: DateTime.now(),
       ),
@@ -126,6 +95,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _scrollToBottom();
 
     String reply;
+    Uint8List? genImgBytes;
     try {
       final history = _messages
           .take(_messages.length > 10 ? 10 : _messages.length)
@@ -138,8 +108,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         'mode': mode,
         'history': history,
         if (imgBytes != null) 'img': base64Encode(imgBytes),
+        if (_generateImageMode) 'generateImage': true,
       });
       reply = (res['reply'] ?? '').toString().trim();
+      final genB64 = (res['generatedImage'] ?? '').toString().trim();
+      if (genB64.isNotEmpty) {
+        try { genImgBytes = base64Decode(genB64); } catch (_) {}
+      }
       if (reply.isEmpty) reply = _localFallback(text, mode);
     } catch (e, st) {
       AppLog.error('ai_assistant_screen', e, st);
@@ -148,8 +123,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
     if (!mounted) return;
     setState(() {
-      _messages
-          .add(AiChatMessage(text: reply, isUser: false, at: DateTime.now()));
+      _messages.add(AiChatMessage(text: reply, isUser: false, at: DateTime.now(), generatedImageBytes: genImgBytes));
+      _generateImageMode = false;
       _thinking = false;
     });
     _scrollToBottom();
@@ -247,7 +222,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('🎓 مساعد السادس إعدادي (العراق)',
+              Text('✦ المساعد الذكي — منهج 2027',
                   style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w700,
@@ -262,34 +237,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 label: const Text('جديد'),
               ),
             ],
-          ),
-        ),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _quickModes.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
-            itemBuilder: (_, i) {
-              final m = _quickModes[i];
-              final selected = _activeMode == m.$1;
-              return ChoiceChip(
-                label: Text(m.$2, style: const TextStyle(fontSize: 12)),
-                selected: selected,
-                onSelected: (_) {
-                  setState(() => _activeMode = m.$1);
-                  if (m.$1 == 'motivate' || m.$1 == 'problem') {
-                    _send(m.$3, m.$1);
-                  } else {
-                    _ctrl.text = m.$3;
-                    _ctrl.selection = TextSelection.fromPosition(
-                      TextPosition(offset: _ctrl.text.length),
-                    );
-                  }
-                },
-              );
-            },
           ),
         ),
         const SizedBox(height: 6),
@@ -343,17 +290,26 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       children: [
                         if (m.imageBytes != null) ...[
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                             child: Image.memory(m.imageBytes!,
-                                height: 150, fit: BoxFit.cover),
+                                height: 160, fit: BoxFit.cover),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                         ],
-                        Text(
+                        if (m.generatedImageBytes != null) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(m.generatedImageBytes!,
+                                width: double.infinity, fit: BoxFit.cover),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        SelectableText(
                           m.text,
                           style: TextStyle(
+                            fontSize: 14.5,
                             color: m.isUser ? c.onPrimary : c.text,
-                            height: 1.5,
+                            height: 1.7,
                           ),
                         ),
                       ],
@@ -404,7 +360,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   IconButton(
                     onPressed: _pickImage,
                     icon: const Icon(Icons.add_photo_alternate_outlined),
-                    tooltip: 'إرفاق صورة سؤال أو اختبار للتصحيح',
+                    tooltip: 'إرفاق صورة سؤال أو إجابة لتحليلها وتشخيص الأخطاء',
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() => _generateImageMode = !_generateImageMode),
+                    icon: Icon(
+                      Icons.brush_rounded,
+                      color: _generateImageMode ? c.gold : c.muted,
+                    ),
+                    tooltip: 'توليد صورة أو مخطط توضيحي',
                   ),
                   Expanded(
                     child: TextField(
@@ -412,7 +376,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       maxLines: 3,
                       minLines: 1,
                       decoration: const InputDecoration(
-                        hintText: 'اسأل في منهج السادس أو أرفق صورة للتصحيح…',
+                        hintText: _generateImageMode ? 'صف الصورة أو المخطط المطلوب توليده…' : 'اسأل في منهج 2027 أو أرفق إجابتك لتحليلها…',
                         contentPadding:
                             EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       ),

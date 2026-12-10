@@ -12,6 +12,7 @@ import '../../../widgets/theme_mixer_sheet.dart';
 import '../../student/student_exam_detail_screen.dart';
 import '../../subscription/subscription_lock_screen.dart';
 import '../account_controller.dart';
+import '../profile_setup_sheet.dart';
 import 'account_sections.dart';
 
 class AccountView extends StatelessWidget {
@@ -74,9 +75,39 @@ class AccountView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(user.name,
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w700)),
+                  Row(
+                    children: [
+                      UserAvatarBadge(
+                        name: user.name,
+                        avatar: user.avatar,
+                        size: 56,
+                        radius: 18,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(user.name,
+                                style: const TextStyle(
+                                    fontSize: 17, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 2),
+                            Text('الاسم الثلاثي والبروفايل الشخصي',
+                                style: TextStyle(fontSize: 12, color: c.muted)),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => ProfileSetupSheet.show(context),
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('تعديل'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 10),
                   _infoRow(AppStrings.code, user.code.toUpperCase(), c),
                   _infoRow(AppStrings.governorate, user.prov, c),

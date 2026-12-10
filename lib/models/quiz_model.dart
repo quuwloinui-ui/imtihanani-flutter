@@ -6,12 +6,14 @@ class AiChatMessage {
   final bool isUser;
   final DateTime at;
   final Uint8List? imageBytes;
+  final Uint8List? generatedImageBytes;
 
   const AiChatMessage({
     required this.text,
     required this.isUser,
     required this.at,
     this.imageBytes,
+    this.generatedImageBytes,
   });
 }
 

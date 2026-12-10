@@ -127,6 +127,20 @@
     bust("stu"); bust("acc:");
     return J({ ok: true, prov });
   }
+  if (p === "/api/profile/update" && req.method === "POST") {
+    const u = await fget(env, "usr", A.c);
+    if (!u) return bad("الحساب غير موجود", 404);
+    const fullName = String(body.name || "").trim().slice(0, 80);
+    if (fullName.split(/\s+/).filter(Boolean).length < 2) {
+      return bad("يرجى كتابة الاسم الثلاثي الكامل");
+    }
+    const prov = String(body.prov || u.prov || "").trim().slice(0, 40);
+    const avatar = typeof body.avatar === "string" && body.avatar.length <= 350000 ? body.avatar : (u.avatar || "");
+    await fupd(env, "usr", A.c, { name: fullName, prov, avatar, profileCompleted: true });
+    bust("stu"); bust("usr:"); bust("acc:");
+    const updated = { ...u, name: fullName, prov, avatar, profileCompleted: true };
+    return J({ ok: true, user: pub(updated) });
+  }
   if (p === "/api/subscription/status") {
     const u = await fget(env, "usr", A.c);
     if (!u) return bad("الحساب غير موجود", 404);
@@ -188,7 +202,7 @@
     if (!u || u.role !== "student") return bad("الحساب غير موجود", 404);
     const ac = await fget(env, "actcode", inputCode);
     if (ac) {
-      if (ac.used === true) return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
+      if (ac.used === true || (ac.targetUser && !sameCode(ac.targetUser, A.c))) return bad("رمز التفعيل غير صحيح أو مخصص لطالب آخر");
       await fupd(env, "actcode", inputCode, { used: true, usedBy: A.c, usedAt: Date.now() });
     } else {
       const expected = String(u.monthlyCode || "").trim().toUpperCase();

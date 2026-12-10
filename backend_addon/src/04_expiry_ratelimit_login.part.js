@@ -112,6 +112,7 @@ const pub = (u) => {
     tg: !!u.tgid, locked: isLocked(u), exp: Number(u.exp) || 0,
     trialEnd: tEnd, subEnd: sEnd, subActive: active, subStatus: st,
     subRemainingMs: active ? Math.max(0, endMs - now) : 0, monthlyCode: u.monthlyCode || "",
+    avatar: u.avatar || "", profileCompleted: u.profileCompleted === true,
   };
 };
 const STAFF = ["owner", "admin", "deputy", "group_admin", "teacher", "assistant", "grader"];

@@ -40,6 +40,12 @@ class QuizRepository extends BaseRepository {
       api.post('friends/add', {'code': code});
   Future<Map<String, dynamic>> removeFriend(String code) =>
       api.post('friends/remove', {'code': code});
+  Future<Map<String, dynamic>> requestFriend(String code) =>
+      api.post('friends/request', {'code': code});
+  Future<Map<String, dynamic>> friendRequests() =>
+      api.get('friends/requests');
+  Future<Map<String, dynamic>> respondFriendRequest(String fromCode, bool accept) =>
+      api.post('friends/respond', {'fromCode': fromCode, 'accept': accept});
 
   Future<Map<String, dynamic>> findFriend(String id) =>
       api.get('challenge/find?id=${BaseRepository.q(id)}');

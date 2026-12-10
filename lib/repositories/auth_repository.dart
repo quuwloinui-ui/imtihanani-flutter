@@ -26,6 +26,8 @@ class AuthRepository extends BaseRepository {
 
   Future<Map<String, dynamic>> updateProvince(String prov) =>
       api.post('profile/prov', {'prov': prov});
+  Future<Map<String, dynamic>> updateProfile({required String name, required String prov, String avatar = ''}) =>
+      api.post('profile/update', {'name': name, 'prov': prov, 'avatar': avatar});
   Future<Map<String, dynamic>> subscriptionStatus() =>
       api.get('subscription/status');
   Future<Map<String, dynamic>> requestSubscription(Map<String, dynamic> body) =>

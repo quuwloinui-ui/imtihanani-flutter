@@ -121,68 +121,70 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
           ),
           const SizedBox(height: 12),
 
-          // بطاقة أحدث نتيجة مصححة
+          // بطاقة أحدث نتيجة مصححة — تصميم الزمرد الملكي الفاخر
           if (latestGraded != null)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('صدرت درجتك',
-                        style: TextStyle(
-                            color: c.ok,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13)),
-                    const SizedBox(height: 4),
-                    Text(latestGraded.title,
-                        style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: c.text)),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Container(
-                          width: 56,
-                          height: 56,
-                          decoration: BoxDecoration(
-                            color: c.okBg,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text('✓',
-                              style: TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w700,
-                                  color: c.ok)),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('درجتك جاهزة',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: c.text)),
-                              Text('اضغط لترى ورقتك مصحّحة وأين خسرت الدرجات',
-                                  style:
-                                      TextStyle(color: c.muted, fontSize: 13)),
-                            ],
-                          ),
-                        ),
-                      ],
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: c.heroGradient,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: c.gold.withValues(alpha: 0.45)),
+                boxShadow: [
+                  BoxShadow(
+                    color: c.primary.withValues(alpha: 0.22),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(99),
                     ),
-                    const SizedBox(height: 14),
-                    ElevatedButton(
-                      onPressed: () => _openExam(latestGraded),
-                      style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 48)),
-                      child: const Text('شاهد ورقتك مصحّحة'),
+                    child: const Text(
+                      '✦ صدرت درجتك بامتياز',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    latestGraded.title,
+                    style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'اضغط لترى ورقتك مصحّحة وتعرف مواضع الدرجات',
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.88),
+                        fontSize: 12.5),
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton(
+                    onPressed: () => _openExam(latestGraded),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.18),
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(double.infinity, 46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
+                      ),
+                    ),
+                    child: const Text('شاهد ورقتك مصحّحة ←'),
+                  ),
+                ],
               ),
             ),
 
