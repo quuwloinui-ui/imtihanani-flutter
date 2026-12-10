@@ -268,6 +268,48 @@ class AccountController extends ChangeNotifier {
     }
   }
 
+  Future<void> logout(BuildContext context) async {
+    final theme = context.read<ThemeProvider>();
+    final chat = context.read<ChatProvider>();
+    final uploads = context.read<UploadQueueProvider>();
+    chat.clear();
+    uploads.clear();
+    await auth.logout(theme);
+  }
+
+  Future<void> deleteAccount(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف الحساب نهائياً'),
+        content: const Text(
+          'سيتم حذف حسابك وبياناتك نهائياً ولا يمكن التراجع. هل أنت متأكد؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(AppStrings.cancel),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final theme = context.read<ThemeProvider>();
+    final chat = context.read<ChatProvider>();
+    final uploads = context.read<UploadQueueProvider>();
+    try {
+      await auth.deleteAccount(theme);
+      chat.clear();
+      uploads.clear();
+    } catch (e) {
+      if (context.mounted) showAppToast(context, e.toString(), isError: true);
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
