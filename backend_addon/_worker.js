@@ -2255,8 +2255,9 @@ if (p === "/api/bank/delete" && req.method === "POST") {
   }
   bust("qbank");
   try {
-    if (typeof caches !== "undefined" && caches.default && typeof SH === "function") {
-      await caches.default.delete(SH("qbank"));
+    const cfCache = typeof caches !== "undefined" ? /** @type {any} */ (caches).default : null;
+    if (cfCache && typeof SH === "function") {
+      await cfCache.delete(SH("qbank"));
     }
   } catch (_) {}
   return J({ ok: true, id: ids[0], deletedCount: ids.length });

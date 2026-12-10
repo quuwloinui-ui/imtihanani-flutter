@@ -1,4 +1,5 @@
 import '../../core/l10n/app_strings.dart';
+import '../../core/network/api_client.dart';
 import '../../core/network/api_gateway.dart';
 import '../../repositories/ai_repository.dart';
 import 'dart:convert';
