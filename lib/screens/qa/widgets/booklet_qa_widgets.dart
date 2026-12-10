@@ -820,13 +820,6 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
           }
         });
       },
-      onError: (err) {
-        if (!mounted) return;
-        setState(() {
-          _listening = false;
-          _voiceStatus = err;
-        });
-      },
     );
     if (!ok && mounted) {
       setState(() => _listening = false);
