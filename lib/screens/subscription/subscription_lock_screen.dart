@@ -53,7 +53,7 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
     final c = context.watch<ThemeProvider>().colors(context);
     final user = context.watch<AuthProvider>().user;
     final code = user?.code ?? '';
-    final isActive = user?.isSubscriptionActive ?? false;
+    final isActive = (user?.subStatus ?? '') == 'active';
 
     final body = ListenableBuilder(
       listenable: _ctrl,

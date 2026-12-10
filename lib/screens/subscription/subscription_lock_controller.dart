@@ -46,13 +46,14 @@ class SubscriptionLockController extends ChangeNotifier {
     if (_disposed) return;
     refreshing = false;
     _notify();
-    final active = authProvider.user?.isSubscriptionActive ?? false;
-    onMessage(
-      active
-          ? 'تم تفعيل اشتراكك الشهري بنجاح! 🎉'
-          : 'لا يزال الاشتراك بانتظار موافقة المدير أو إدخال الرمز',
-      isError: !active,
-    );
+    final st = authProvider.user?.subStatus ?? '';
+    if (st == 'active') {
+      onMessage('تم تفعيل اشتراكك الشهري بنجاح! 🎉');
+    } else if (st == 'trial') {
+      onMessage('حسابك في فترة التجربة المجانية (3 ساعات) — أدخل رمز التفعيل للاشتراك الشهري');
+    } else {
+      onMessage('لا يزال الاشتراك بانتظار موافقة المدير أو إدخال الرمز', isError: true);
+    }
   }
 
   Future<bool> redeemCode(String code) async {
@@ -69,7 +70,7 @@ class SubscriptionLockController extends ChangeNotifier {
       await authProvider.refreshUser();
       await loadStatus();
       if (_disposed) return false;
-      final active = authProvider.user?.isSubscriptionActive ?? false;
+      final active = (authProvider.user?.subStatus ?? '') == 'active';
       if (active) {
         onMessage('تم تفعيل اشتراكك الشهري بنجاح! 🎉');
         return true;

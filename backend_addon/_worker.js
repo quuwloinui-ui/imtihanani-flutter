@@ -1499,19 +1499,17 @@ async function api(env, req, url) {
     const u = await fget(env, "usr", code);
     if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
     const nx = addMonth(Date.now());
-    const monthlyCode = genCode(8);
-    await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx, monthlyCode, monthlyCodeUsed: true, lastActivatedAt: Date.now() });
-    if (body.requestId) {
-      await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now(), monthlyCode }).catch(() => {});
-    }
+    await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx, lastActivatedAt: Date.now() });
+    if (body.requestId) await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now() }).catch(() => {});
     bust("stu"); bust("usr:"); bust("acc:");
-    return J({ ok: true, subEnd: nx, monthlyCode });
+    return J({ ok: true, subEnd: nx });
   }
   if (p === "/api/subscription/generate-code" && req.method === "POST" && ADM.includes(A.r)) {
     const code = lc(body.code);
     const u = await fget(env, "usr", code);
     if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
     const monthlyCode = genCode(8);
+    await fset(env, "actcode", monthlyCode, { code: monthlyCode, targetUser: code, used: false, by: A.c, at: Date.now() });
     await fupd(env, "usr", code, { monthlyCode, monthlyCodeUsed: false, codeGeneratedAt: Date.now() });
     bust("stu"); bust("usr:"); bust("acc:");
     return J({ ok: true, monthlyCode });
@@ -1522,12 +1520,16 @@ async function api(env, req, url) {
     if (!inputCode) return bad("أدخل رمز التفعيل الذي أرسله لك المدير");
     const u = await fget(env, "usr", A.c);
     if (!u || u.role !== "student") return bad("الحساب غير موجود", 404);
-    const expected = String(u.monthlyCode || "").trim().toUpperCase();
-    if (!expected || u.monthlyCodeUsed === true || expected !== inputCode) {
-      return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
+    const ac = await fget(env, "actcode", inputCode);
+    if (ac) {
+      if (ac.used === true) return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
+      await fupd(env, "actcode", inputCode, { used: true, usedBy: A.c, usedAt: Date.now() });
+    } else {
+      const expected = String(u.monthlyCode || "").trim().toUpperCase();
+      if (!expected || u.monthlyCodeUsed === true || expected !== inputCode) return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
     }
     const nx = addMonth(Date.now());
-    await fupd(env, "usr", A.c, { locked: false, subEnd: nx, exp: nx, monthlyCodeUsed: true, lastActivatedAt: Date.now() });
+    await fupd(env, "usr", A.c, { locked: false, subEnd: nx, exp: nx, monthlyCode: inputCode, monthlyCodeUsed: true, lastActivatedAt: Date.now() });
     bust("stu"); bust("usr:"); bust("acc:");
     return J({ ok: true, subEnd: nx });
   }
