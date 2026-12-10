@@ -113,7 +113,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       reply = (res['reply'] ?? '').toString().trim();
       final genB64 = (res['generatedImage'] ?? '').toString().trim();
       if (genB64.isNotEmpty) {
-        try { genImgBytes = base64Decode(genB64); } catch (_) {}
+        try {
+          genImgBytes = base64Decode(genB64);
+        } catch (e, st) {
+          AppLog.error('ai_assistant.decode_image', e, st);
+        }
       }
       if (reply.isEmpty) reply = _localFallback(text, mode);
     } catch (e, st) {

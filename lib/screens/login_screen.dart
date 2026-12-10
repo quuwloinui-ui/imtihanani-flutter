@@ -91,26 +91,6 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  Future<void> _submitGuest() async {
-    if (_loading) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      await context
-          .read<AuthProvider>()
-          .loginAsGuest(context.read<ThemeProvider>());
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (e, st) {
-      AppLog.error('login_screen', e, st);
-      if (mounted) setState(() => _error = 'تعذّر فتح الوضع التجريبي');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
+import '../../core/utils/app_log.dart';
 import '../../core/utils/image_helper.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/status_tag.dart';
@@ -59,7 +60,9 @@ class UserAvatarBadge extends StatelessWidget {
             fit: BoxFit.cover,
           ),
         );
-      } catch (_) {}
+      } catch (e, st) {
+        AppLog.error('profile_setup.avatar_decode', e, st);
+      }
     }
 
     final preset = kBuiltInAvatars.where((a) => a.id == avatar).firstOrNull;

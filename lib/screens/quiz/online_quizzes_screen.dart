@@ -182,7 +182,9 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
                 Navigator.pop(dialogContext, false);
               }
             }
-          } catch (_) {}
+          } catch (e) {
+            debugPrint('challenge_poll: $e');
+          }
         });
         return AlertDialog(
           title: const Text('بانتظار قبول طلب اللعب ⚔️'),
