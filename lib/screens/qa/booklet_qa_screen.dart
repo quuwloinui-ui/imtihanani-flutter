@@ -117,7 +117,7 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'بنك الملازم (${_ctrl.totalCount} سؤال)',
+                            'بنك الملازم (سؤال وجواب نموذجي)',
                             style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15.5,
@@ -198,23 +198,6 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                       onReveal: () => _ctrl.reveal(entry.value.id),
                       onPickOption: (i) => _ctrl.pickOption(entry.value.id, i),
                     )),
-              if (_ctrl.hasMore)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: OutlinedButton.icon(
-                    onPressed: _ctrl.loadingMore ? null : _ctrl.loadMore,
-                    icon: _ctrl.loadingMore
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.expand_more_rounded),
-                    label: Text(_ctrl.loadingMore
-                        ? 'جارٍ التحميل…'
-                        : 'تحميل المزيد من الأسئلة (${_ctrl.questions.length} / ${_ctrl.totalCount})'),
-                  ),
-                ),
             ],
           ),
         );

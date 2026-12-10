@@ -231,14 +231,30 @@ class _MainShellState extends State<MainShell> {
                 onDestinationSelected: (idx) => _selectTab(tabs[idx].key),
                 destinations: tabs.map((t) {
                   final badge = t.key == 'ch' && totalUnread > 0;
+                  final isLockedTab = role == 'student' &&
+                      !user.isSubscriptionActive &&
+                      t.key != 'ac';
                   return NavigationDestination(
-                    icon: badge
-                        ? Badge(
-                            label:
-                                Text(totalUnread > 9 ? '9+' : '$totalUnread'),
-                            child: Icon(t.icon),
+                    icon: isLockedTab
+                        ? Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(t.icon),
+                              Positioned(
+                                top: -4,
+                                left: -6,
+                                child: Icon(Icons.lock_rounded,
+                                    size: 13, color: c.error),
+                              ),
+                            ],
                           )
-                        : Icon(t.icon),
+                        : (badge
+                            ? Badge(
+                                label: Text(
+                                    totalUnread > 9 ? '9+' : '$totalUnread'),
+                                child: Icon(t.icon),
+                              )
+                            : Icon(t.icon)),
                     label: t.label,
                   );
                 }).toList(),
@@ -273,7 +289,7 @@ class _MainShellState extends State<MainShell> {
   Widget _buildBody(String cur) {
     final user = context.read<AuthProvider>().user;
     if (user != null && user.role == 'student' && !user.isSubscriptionActive) {
-      if (cur == 'ex' || cur == 'qa' || cur == 'qz' || cur == 'ai') {
+      if (cur == 'ex' || cur == 'qa' || cur == 'qz' || cur == 'ai' || cur == 'st_try' || cur == 'ch') {
         return const SubscriptionLockScreen();
       }
     }

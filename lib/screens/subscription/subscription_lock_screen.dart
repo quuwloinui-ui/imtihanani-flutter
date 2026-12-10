@@ -26,6 +26,7 @@ class SubscriptionLockScreen extends StatefulWidget {
 
 class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
   late final SubscriptionLockController _ctrl;
+  final _codeCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -42,6 +43,7 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
 
   @override
   void dispose() {
+    _codeCtrl.dispose();
     _ctrl.dispose();
     super.dispose();
   }
@@ -61,6 +63,67 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
           children: [
             SubscriptionStatusBanner(colors: c, isActive: isActive, code: code),
             const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.vpn_key_rounded, color: c.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'تفعيل الحساب برمز المدير',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: c.text,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'أدخل رمز التفعيل الذي أرسله لك المدير، أو انتظر موافقة المدير مباشرة ثم اضغط تحديث.',
+                      style: TextStyle(fontSize: 13, color: c.muted, height: 1.4),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _codeCtrl,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        labelText: 'رمز التفعيل الشهري',
+                        hintText: 'أدخل الرمز المرسل من المدير',
+                        prefixIcon: Icon(Icons.password_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    ElevatedButton.icon(
+                      onPressed: _ctrl.redeeming
+                          ? null
+                          : () async {
+                              final ok = await _ctrl.redeemCode(_codeCtrl.text);
+                              if (ok && context.mounted && !widget.embedded) {
+                                Navigator.pop(context);
+                              }
+                            },
+                      icon: _ctrl.redeeming
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check_circle_outline_rounded),
+                      label: const Text('تفعيل بالرمز'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(18),

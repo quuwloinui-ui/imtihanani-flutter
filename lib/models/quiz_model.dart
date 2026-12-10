@@ -6,63 +6,47 @@ class AiChatMessage {
   final bool isUser;
   final DateTime at;
   final Uint8List? imageBytes;
-  final Map<String, dynamic>? schedule;
 
   const AiChatMessage({
     required this.text,
     required this.isUser,
     required this.at,
     this.imageBytes,
-    this.schedule,
   });
 }
 
 class QuizQuestionModel {
   final String text;
-  final String type; // 'mcq', 'tf', 'written'
   final List<String> options;
 
   /// -1 عندما لا يرسل الخادم الإجابة (الطلاب)؛ المشرفون فقط يستلمونها.
   final int correctIndex;
-  final String modelAnswer;
   final int points;
   final String explanation;
 
   const QuizQuestionModel({
     required this.text,
-    this.type = 'mcq',
     required this.options,
     this.correctIndex = -1,
-    this.modelAnswer = '',
     this.points = 10,
     this.explanation = '',
   });
 
-  factory QuizQuestionModel.fromJson(Map<String, dynamic> j) {
-    final opts = (j['opts'] is List)
-        ? (j['opts'] as List).map((e) => e.toString()).toList()
-        : const <String>[];
-    final rawType = (j['type'] ?? '').toString();
-    final resolvedType = rawType.isNotEmpty
-        ? rawType
-        : (opts.isEmpty ? 'written' : 'mcq');
-    return QuizQuestionModel(
-      text: (j['t'] ?? j['text'] ?? '').toString(),
-      type: resolvedType,
-      options: opts,
-      correctIndex: (j['ans'] as num?)?.toInt() ?? -1,
-      modelAnswer: (j['modelAnswer'] ?? j['exp'] ?? '').toString(),
-      points: (j['pts'] as num?)?.toInt() ?? 10,
-      explanation: (j['exp'] ?? '').toString(),
-    );
-  }
+  factory QuizQuestionModel.fromJson(Map<String, dynamic> j) =>
+      QuizQuestionModel(
+        text: (j['t'] ?? j['text'] ?? '').toString(),
+        options: (j['opts'] is List)
+            ? (j['opts'] as List).map((e) => e.toString()).toList()
+            : const [],
+        correctIndex: (j['ans'] as num?)?.toInt() ?? -1,
+        points: (j['pts'] as num?)?.toInt() ?? 10,
+        explanation: (j['exp'] ?? '').toString(),
+      );
 
   Map<String, dynamic> toJson() => {
         't': text,
-        'type': type,
         'opts': options,
         'ans': correctIndex < 0 ? 0 : correctIndex,
-        if (modelAnswer.isNotEmpty) 'modelAnswer': modelAnswer,
         'pts': points,
         if (explanation.isNotEmpty) 'exp': explanation,
       };
@@ -70,24 +54,15 @@ class QuizQuestionModel {
 
 /// نتيجة سؤال واحد بعد التسليم (يحسبها الخادم فقط).
 class QuizReviewItem {
-  final String type;
   final int correctIndex;
-  final String modelAnswer;
   final String explanation;
   final bool ok;
 
-  const QuizReviewItem({
-    this.type = 'mcq',
-    required this.correctIndex,
-    this.modelAnswer = '',
-    this.explanation = '',
-    this.ok = false,
-  });
+  const QuizReviewItem(
+      {required this.correctIndex, this.explanation = '', this.ok = false});
 
   factory QuizReviewItem.fromJson(Map<String, dynamic> j) => QuizReviewItem(
-        type: (j['type'] ?? 'mcq').toString(),
         correctIndex: (j['ans'] as num?)?.toInt() ?? -1,
-        modelAnswer: (j['modelAnswer'] ?? '').toString(),
         explanation: (j['exp'] ?? '').toString(),
         ok: j['ok'] == true,
       );
@@ -107,7 +82,6 @@ class OnlineQuizModel {
   final int start;
   final int mins;
   final bool ended;
-  final bool open24h;
   final List<QuizQuestionModel> questions;
   final int? myScore;
   final int? myRank;
@@ -120,7 +94,6 @@ class OnlineQuizModel {
     required this.start,
     required this.mins,
     this.ended = false,
-    this.open24h = false,
     this.questions = const [],
     this.myScore,
     this.myRank,
@@ -131,7 +104,6 @@ class OnlineQuizModel {
       _declaredMaxPoints ?? questions.fold(0, (a, q) => a + q.points);
 
   String statusAt(int nowMs) {
-    if (open24h) return 'open';
     if (ended || nowMs > start + mins * 60000) return 'end';
     if (nowMs < start) return 'up';
     return 'open';
@@ -144,7 +116,6 @@ class OnlineQuizModel {
         start: (j['start'] as num?)?.toInt() ?? 0,
         mins: (j['mins'] as num?)?.toInt() ?? 15,
         ended: j['ended'] == true,
-        open24h: j['open24h'] == true,
         questions: (j['qs'] is List)
             ? (j['qs'] as List)
                 .whereType<Map>()
@@ -203,10 +174,6 @@ class ChallengeModel {
   final String fromName;
   final String toCode;
   final String toName;
-  final String status;
-  final bool fromInRoom;
-  final bool toInRoom;
-  final bool bank24h;
   final int? fromScore;
   final int? fromTime;
   final int? toScore;
@@ -221,18 +188,12 @@ class ChallengeModel {
     required this.fromName,
     required this.toCode,
     required this.toName,
-    this.status = 'pending',
-    this.fromInRoom = false,
-    this.toInRoom = false,
-    this.bank24h = false,
     this.fromScore,
     this.fromTime,
     this.toScore,
     this.toTime,
     this.winnerCode = '',
   });
-
-  bool get bothReady => fromInRoom && toInRoom;
 
   factory ChallengeModel.fromJson(Map<String, dynamic> j) => ChallengeModel(
         id: (j['id'] ?? '').toString(),
@@ -242,10 +203,6 @@ class ChallengeModel {
         fromName: (j['fromName'] ?? '').toString(),
         toCode: (j['toCode'] ?? '').toString(),
         toName: (j['toName'] ?? '').toString(),
-        status: (j['status'] ?? 'pending').toString(),
-        fromInRoom: j['fromInRoom'] == true,
-        toInRoom: j['toInRoom'] == true,
-        bank24h: j['bank24h'] == true,
         fromScore: (j['fromScore'] as num?)?.toInt(),
         fromTime: (j['fromTime'] as num?)?.toInt(),
         toScore: (j['toScore'] as num?)?.toInt(),
@@ -258,7 +215,7 @@ class BankQuestionModel {
   final String id;
   final String subject;
   final String chapter;
-  final String type; // 'mcq', 'tf', 'written', 'voice'
+  final String type; // 'mcq', 'written', 'voice'
   final String text;
   final List<String> options;
   final int correctIndex;
@@ -292,20 +249,14 @@ class BankQuestionModel {
         points: (j['pts'] as num?)?.toInt() ?? 10,
       );
 
-  QuizQuestionModel toQuizQuestion() {
-    final resolvedType =
-        (type == 'voice' || (type == 'written' && options.isEmpty))
-            ? 'written'
-            : type;
-    return QuizQuestionModel(
-      text: text,
-      type: resolvedType,
-      options: resolvedType == 'written' ? const [] : options,
-      correctIndex:
-          options.isNotEmpty && correctIndex >= 0 ? correctIndex : 0,
-      modelAnswer: modelAnswer,
-      points: points,
-      explanation: modelAnswer,
-    );
-  }
+  QuizQuestionModel toQuizQuestion() => QuizQuestionModel(
+        text: text,
+        options: options.isNotEmpty
+            ? options
+            : [modelAnswer, 'غير ذلك', 'لا أعلم', 'إجابة ناقصة'],
+        correctIndex:
+            options.isNotEmpty && correctIndex >= 0 ? correctIndex : 0,
+        points: points,
+        explanation: modelAnswer,
+      );
 }

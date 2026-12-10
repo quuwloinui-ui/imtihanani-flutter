@@ -95,9 +95,8 @@ class SelfTestPracticeView extends StatelessWidget {
     final safeIdx = controller.qIndex.clamp(0, qs.length - 1);
     final q = qs[safeIdx];
     final typeLabel = switch (q.type) {
-      'written' => '✍️ كتابة بالكيبورد / صوت',
+      'written' => '✍️ إجابة كتابية / صوتية',
       'voice' => '🎤 إجابة صوتية / كتابية',
-      'tf' => '✅❌ صح أو خطأ',
       _ => '☑️ اختيارات',
     };
     final result = controller.result;
@@ -155,7 +154,7 @@ class SelfTestPracticeView extends StatelessWidget {
                       color: colors.text),
                 ),
                 const SizedBox(height: 14),
-                if (q.type == 'mcq' || q.type == 'tf')
+                if (q.type == 'mcq')
                   for (int i = 0; i < q.options.length; i++)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),

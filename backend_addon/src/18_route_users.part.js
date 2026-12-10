@@ -154,12 +154,36 @@
     if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
     const nx = addMonth(Date.now());
     const monthlyCode = genCode(8);
-    await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx, monthlyCode, lastActivatedAt: Date.now() });
+    await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx, monthlyCode, monthlyCodeUsed: true, lastActivatedAt: Date.now() });
     if (body.requestId) {
       await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now(), monthlyCode }).catch(() => {});
     }
     bust("stu"); bust("usr:"); bust("acc:");
     return J({ ok: true, subEnd: nx, monthlyCode });
+  }
+  if (p === "/api/subscription/generate-code" && req.method === "POST" && ADM.includes(A.r)) {
+    const code = lc(body.code);
+    const u = await fget(env, "usr", code);
+    if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
+    const monthlyCode = genCode(8);
+    await fupd(env, "usr", code, { monthlyCode, monthlyCodeUsed: false, codeGeneratedAt: Date.now() });
+    bust("stu"); bust("usr:"); bust("acc:");
+    return J({ ok: true, monthlyCode });
+  }
+  if (p === "/api/subscription/redeem" && req.method === "POST") {
+    if (!ipRate("redeem|" + A.c, 10, 60000)) return bad("محاولات كثيرة، انتظر قليلاً", 429);
+    const inputCode = String(body.code || "").trim().toUpperCase();
+    if (!inputCode) return bad("أدخل رمز التفعيل الذي أرسله لك المدير");
+    const u = await fget(env, "usr", A.c);
+    if (!u || u.role !== "student") return bad("الحساب غير موجود", 404);
+    const expected = String(u.monthlyCode || "").trim().toUpperCase();
+    if (!expected || u.monthlyCodeUsed === true || expected !== inputCode) {
+      return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
+    }
+    const nx = addMonth(Date.now());
+    await fupd(env, "usr", A.c, { locked: false, subEnd: nx, exp: nx, monthlyCodeUsed: true, lastActivatedAt: Date.now() });
+    bust("stu"); bust("usr:"); bust("acc:");
+    return J({ ok: true, subEnd: nx });
   }
 
   if (p === "/api/account/delete" && req.method === "POST") {

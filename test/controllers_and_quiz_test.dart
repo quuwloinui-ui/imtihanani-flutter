@@ -266,6 +266,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('لتفعيل اشتراكك راسل المعرف @Mostfai0'), findsOneWidget);
+    expect(find.text('تفعيل بالرمز'), findsOneWidget);
+    await tester.tap(find.text('تفعيل بالرمز'));
+    await tester.pump();
+    expect(gw.calls.where((c) => c.contains('redeem')), isEmpty);
     expect(find.text('مراسلة @Mostfai0 على تيليجرام'), findsOneWidget);
     expect(find.text('آسيا سيل'), findsNothing);
   });

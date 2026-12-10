@@ -16,6 +16,7 @@ class SubscriptionLockController extends ChangeNotifier {
   final AuthRepository _repository;
 
   bool refreshing = false;
+  bool redeeming = false;
   List<Map<String, dynamic>> requests = [];
   bool _disposed = false;
 
@@ -49,9 +50,41 @@ class SubscriptionLockController extends ChangeNotifier {
     onMessage(
       active
           ? 'تم تفعيل اشتراكك الشهري بنجاح! 🎉'
-          : 'لا يزال الاشتراك بانتظار التفعيل',
+          : 'لا يزال الاشتراك بانتظار موافقة المدير أو إدخال الرمز',
       isError: !active,
     );
+  }
+
+  Future<bool> redeemCode(String code) async {
+    final trimmed = code.trim().toUpperCase();
+    if (trimmed.isEmpty) {
+      onMessage('يرجى إدخال رمز التفعيل الذي أرسله لك المدير', isError: true);
+      return false;
+    }
+    redeeming = true;
+    _notify();
+    try {
+      await _repository.redeemSubscriptionCode(trimmed);
+      if (_disposed) return false;
+      await authProvider.refreshUser();
+      await loadStatus();
+      if (_disposed) return false;
+      final active = authProvider.user?.isSubscriptionActive ?? false;
+      if (active) {
+        onMessage('تم تفعيل اشتراكك الشهري بنجاح! 🎉');
+        return true;
+      }
+      onMessage('تعذّر التحقق من تفعيل الحساب، حاول التحديث', isError: true);
+      return false;
+    } catch (e) {
+      if (!_disposed) onMessage(e.toString(), isError: true);
+      return false;
+    } finally {
+      if (!_disposed) {
+        redeeming = false;
+        _notify();
+      }
+    }
   }
 
   @override

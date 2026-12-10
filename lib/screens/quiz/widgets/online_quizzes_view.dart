@@ -18,10 +18,8 @@ class OnlineQuizzesView extends StatelessWidget {
     required this.onSelectTab,
     required this.onStartRandom,
     required this.onAddFriend,
-    required this.onRespondFriend,
     required this.onChallengeFriend,
     required this.onRespondChallenge,
-    required this.onEnterChallengeRoom,
     required this.onCreateQuiz,
     required this.onPlayQuiz,
     required this.onShowLeaderboard,
@@ -39,10 +37,8 @@ class OnlineQuizzesView extends StatelessWidget {
   final ValueChanged<int> onSelectTab;
   final VoidCallback onStartRandom;
   final VoidCallback onAddFriend;
-  final void Function(String fromCode, bool accept) onRespondFriend;
   final void Function(String code, String name) onChallengeFriend;
   final void Function(ChallengeModel challenge, bool accept) onRespondChallenge;
-  final void Function(ChallengeModel challenge) onEnterChallengeRoom;
   final VoidCallback onCreateQuiz;
   final Future<void> Function(OnlineQuizModel quiz) onPlayQuiz;
   final void Function(OnlineQuizModel quiz) onShowLeaderboard;
@@ -51,12 +47,9 @@ class OnlineQuizzesView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reqCount = controller.friendRequests.length;
     final labels = [
-      '🇮🇶 تحدي 24 ساعة',
-      reqCount > 0
-          ? '⚔️ الأصدقاء (${controller.friends.length}) · $reqCount'
-          : '⚔️ الأصدقاء (${controller.friends.length})',
+      '🇮🇶 بحث عشوائي',
+      '⚔️ الأصدقاء (${controller.friends.length})',
       '🏆 المسابقات',
       '📊 الترتيب الشهري (50)'
     ];
@@ -91,10 +84,8 @@ class OnlineQuizzesView extends StatelessWidget {
                       friendCodeController: friendCodeController,
                       onStartRandom: onStartRandom,
                       onAddFriend: onAddFriend,
-                      onRespondFriend: onRespondFriend,
                       onChallengeFriend: onChallengeFriend,
                       onRespondChallenge: onRespondChallenge,
-                      onEnterChallengeRoom: onEnterChallengeRoom,
                       onCreateQuiz: onCreateQuiz,
                       onPlayQuiz: onPlayQuiz,
                       onShowLeaderboard: onShowLeaderboard,

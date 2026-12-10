@@ -14,7 +14,6 @@ import '../../providers/auth_provider.dart';
 import '../../providers/student_exams_provider.dart';
 import '../../widgets/status_tag.dart';
 import '../../core/utils/app_log.dart';
-import 'widgets/schedule_image_card.dart';
 
 class AiAssistantScreen extends StatefulWidget {
   const AiAssistantScreen({super.key});
@@ -127,7 +126,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _scrollToBottom();
 
     String reply;
-    Map<String, dynamic>? schedule;
     try {
       final history = _messages
           .take(_messages.length > 10 ? 10 : _messages.length)
@@ -142,10 +140,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         if (imgBytes != null) 'img': base64Encode(imgBytes),
       });
       reply = (res['reply'] ?? '').toString().trim();
-      final rawSched = res['schedule'];
-      if (rawSched is Map) {
-        schedule = Map<String, dynamic>.from(rawSched);
-      }
       if (reply.isEmpty) reply = _localFallback(text, mode);
     } catch (e, st) {
       AppLog.error('ai_assistant_screen', e, st);
@@ -154,12 +148,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
     if (!mounted) return;
     setState(() {
-      _messages.add(AiChatMessage(
-        text: reply,
-        isUser: false,
-        at: DateTime.now(),
-        schedule: schedule,
-      ));
+      _messages
+          .add(AiChatMessage(text: reply, isUser: false, at: DateTime.now()));
       _thinking = false;
     });
     _scrollToBottom();
@@ -338,8 +328,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   },
                   child: Container(
                     constraints: BoxConstraints(
-                      maxWidth: MediaQuery.of(context).size.width *
-                          (m.schedule != null ? 0.92 : 0.82),
+                      maxWidth: MediaQuery.of(context).size.width * 0.82,
                     ),
                     margin: const EdgeInsets.symmetric(vertical: 4),
                     padding: const EdgeInsets.symmetric(
@@ -367,10 +356,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             height: 1.5,
                           ),
                         ),
-                        if (m.schedule != null) ...[
-                          const SizedBox(height: 10),
-                          ScheduleImageCard(schedule: m.schedule!),
-                        ],
                       ],
                     ),
                   ),

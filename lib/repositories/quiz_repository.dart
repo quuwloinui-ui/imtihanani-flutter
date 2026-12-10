@@ -5,24 +5,12 @@ class QuizRepository extends BaseRepository {
   static final QuizRepository instance = QuizRepository();
 
   Future<Map<String, dynamic>> quizzes() => api.get('quizzes');
-  Future<Map<String, dynamic>> getQuiz(String id) => api.get('quiz/get?id=${BaseRepository.q(id)}');
   Future<Map<String, dynamic>> challenges() => api.get('challenges');
   Future<Map<String, dynamic>> bank() => api.get('bank');
-  Future<Map<String, dynamic>> qaBank({
-    String? subject,
-    int page = 1,
-    int limit = 40,
-    String? search,
-  }) {
-    final params = <String>['page=$page', 'limit=$limit'];
-    if (subject != null && subject.isNotEmpty) {
-      params.add('subject=${BaseRepository.q(subject)}');
-    }
-    if (search != null && search.trim().isNotEmpty) {
-      params.add('q=${BaseRepository.q(search.trim())}');
-    }
-    return api.get('bank/qa?${params.join('&')}');
-  }
+  Future<Map<String, dynamic>> qaBank({String? subject}) =>
+      api.get(subject != null && subject.isNotEmpty
+          ? 'bank/qa?subject=${BaseRepository.q(subject)}'
+          : 'bank/qa');
 
   Future<Map<String, dynamic>> createQuiz(Map<String, dynamic> body) =>
       api.post('quiz', body);
@@ -40,8 +28,6 @@ class QuizRepository extends BaseRepository {
           String challengeId, bool accept) =>
       api.post(
           'challenge/respond', {'challengeId': challengeId, 'accept': accept});
-  Future<Map<String, dynamic>> enterChallenge(String challengeId) =>
-      api.post('challenge/enter', {'challengeId': challengeId});
   Future<Map<String, dynamic>> createChallenge(Map<String, dynamic> body) =>
       api.post('challenge/create', body);
   Future<Map<String, dynamic>> submitChallenge(Map<String, dynamic> body) =>
@@ -52,8 +38,6 @@ class QuizRepository extends BaseRepository {
   Future<Map<String, dynamic>> friends() => api.get('friends');
   Future<Map<String, dynamic>> addFriend(String code) =>
       api.post('friends/add', {'code': code});
-  Future<Map<String, dynamic>> respondFriend(String fromCode, bool accept) =>
-      api.post('friends/respond', {'fromCode': fromCode, 'accept': accept});
   Future<Map<String, dynamic>> removeFriend(String code) =>
       api.post('friends/remove', {'code': code});
 

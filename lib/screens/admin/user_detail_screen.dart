@@ -95,6 +95,68 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
     }
   }
 
+  Future<void> _generateCodeOnly() async {
+    setState(() => _saving = true);
+    try {
+      final res = await AuthRepository.instance.generateSubscriptionCode({'code': _u.code});
+      final mc = (res['monthlyCode'] ?? '').toString();
+      if (!mounted) return;
+      setState(() => _u = _u.copyWith(monthlyCode: mc));
+      if (mc.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('تم توليد رمز التفعيل 🔑'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('الطالب: ${_u.name}'),
+                const SizedBox(height: 6),
+                const Text('أرسل هذا الرمز للطالب ليدخله في خانة التفعيل:', style: TextStyle(fontSize: 12.5)),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx).colorScheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: SelectableText(
+                    mc,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: mc));
+                  showAppToast(context, 'تم نسخ رمز التفعيل');
+                },
+                icon: const Icon(Icons.copy_rounded),
+                label: const Text('نسخ الرمز'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('تم'),
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) showAppToast(context, e.toString(), isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _activateMonth() async {
     setState(() => _saving = true);
     try {
@@ -366,7 +428,11 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                           if (isStudent) ...[
                             ElevatedButton(
                               onPressed: _saving ? null : _activateMonth,
-                              child: const Text('تفعيل شهر وتوليد رمز'),
+                              child: const Text('موافقة وتفعيل شهر'),
+                            ),
+                            OutlinedButton(
+                              onPressed: _saving ? null : _generateCodeOnly,
+                              child: const Text('توليد رمز تفعيل للطالب'),
                             ),
                             OutlinedButton(
                               onPressed: _unlink,

@@ -35,4 +35,9 @@ class AuthRepository extends BaseRepository {
   Future<Map<String, dynamic>> activateSubscription(
           Map<String, dynamic> body) =>
       api.post('subscription/activate', body);
+  Future<Map<String, dynamic>> generateSubscriptionCode(
+          Map<String, dynamic> body) =>
+      api.post('subscription/generate-code', body);
+  Future<Map<String, dynamic>> redeemSubscriptionCode(String code) =>
+      api.post('subscription/redeem', {'code': code});
 }
