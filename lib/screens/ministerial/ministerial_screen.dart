@@ -6,6 +6,7 @@ import '../../core/data/ministerial_questions_2027.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../repositories/ai_repository.dart';
+import '../../repositories/quiz_repository.dart';
 import '../../services/ai_voice_service.dart';
 import '../../widgets/status_tag.dart';
 
@@ -19,7 +20,7 @@ class MinisterialScreen extends StatefulWidget {
 class _MinisterialScreenState extends State<MinisterialScreen> {
   int _tabIndex = 0; // 0: الأسئلة الوزارية، 1: مولد ورقة الامتحان
 
-  // ===== Tab 1: الأسئلة الوزارية (سؤال واحد في كل مرة من أرشيف مركز الفحص المدمج) =====
+  // ===== Tab 1: الأسئلة الوزارية (الأرشيف المدمج + بنك الأسئلة السحابي) =====
   String _subject = AppConstants.iraqi6thSubjects.first;
   String _chapter = 'الكل';
   String _topic = 'الكل';
@@ -27,6 +28,10 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   String _round = 'الكل';
   int _currentIndex = 0;
   bool _showSolution = false;
+
+  // كاش الأسئلة المرفوعة من لوحة الإدارة (/api/bank/qa) لكل مادة
+  final Map<String, List<MinisterialQaItem>> _cloudCache = {};
+  bool _loadingCloud = false;
 
   // التسميع الصوتي
   final AiVoiceService _voice = AiVoiceService();
@@ -49,26 +54,115 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   bool _showPaperAnswers = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadCloudForSubject(_subject);
+    });
+  }
+
+  @override
   void dispose() {
     _voice.dispose();
     super.dispose();
   }
 
-  List<MinisterialQaItem> get _allPool => kMinisterialQuestions2027;
+  Future<void> _loadCloudForSubject(String subject, {bool force = false}) async {
+    if (!force && _cloudCache.containsKey(subject)) return;
+    if (mounted) setState(() => _loadingCloud = true);
+    try {
+      final res = await QuizRepository.instance.qaBank(
+        subject: subject,
+        paged: false,
+        limit: 0,
+      );
+      final rawList = res['questions'];
+      final parsed = <MinisterialQaItem>[];
+      if (rawList is List) {
+        for (final item in rawList) {
+          if (item is! Map) continue;
+          final qText = (item['t'] ?? '').toString().trim();
+          if (qText.isEmpty) continue;
+          String ansText = (item['modelAnswer'] ?? '').toString().trim();
+          if (ansText.isEmpty && item['opts'] is List && item['ans'] is num) {
+            final opts = item['opts'] as List;
+            final idx = (item['ans'] as num).toInt();
+            if (idx >= 0 && idx < opts.length) {
+              ansText = opts[idx].toString().trim();
+            }
+          }
+          if (ansText.isEmpty) {
+            ansText = 'راجع الحل النموذجي في بنك الأسئلة.';
+          }
+          final ch = (item['chapter'] ?? '').toString().trim();
+          final tp = (item['topic'] ?? '').toString().trim();
+          final yrRaw = (item['year'] ?? '').toString().trim();
+          final rdRaw = (item['round'] ?? '').toString().trim();
 
-  List<String> get _chaptersForSubject => [
-        'الكل',
-        ...MinisterialQaItem.chaptersFor(_subject),
-      ];
+          final yrMatch = RegExp(r'20(?:1[5-9]|2[0-6])').firstMatch('$yrRaw $ch $qText');
+          final year = yrRaw.isNotEmpty ? yrRaw : (yrMatch?.group(0) ?? 'وزاري');
 
-  List<String> get _topicsForChapter => [
-        'الكل',
-        ...MinisterialQaItem.topicsFor(_subject, _chapter),
-      ];
+          String round = rdRaw;
+          if (round.isEmpty) {
+            final hay = '$ch $qText';
+            if (hay.contains('تمهيدي')) {
+              round = 'التمهيدي';
+            } else if (hay.contains('الدور الثالث')) {
+              round = 'الدور الثالث';
+            } else if (hay.contains('الدور الثاني')) {
+              round = 'الدور الثاني';
+            } else {
+              round = 'الدور الأول';
+            }
+          }
+
+          parsed.add(MinisterialQaItem(
+            subject: (item['subject'] ?? subject).toString().trim(),
+            chapter: ch.isNotEmpty ? ch : 'بنك الأسئلة الوزاري',
+            topic: tp.isNotEmpty ? tp : (ch.isNotEmpty ? ch : 'عام'),
+            year: year,
+            round: round,
+            question: qText,
+            answer: ansText,
+          ));
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _cloudCache[subject] = parsed;
+        _loadingCloud = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingCloud = false);
+    }
+  }
+
+  List<MinisterialQaItem> _poolFor(String subject) {
+    final cloud = _cloudCache[subject] ?? const <MinisterialQaItem>[];
+    final local = kMinisterialQuestions2027.where((q) => q.subject == subject);
+    return [...cloud, ...local];
+  }
+
+  List<String> get _chaptersForSubject {
+    final set = <String>{};
+    for (final q in _poolFor(_subject)) {
+      set.add(q.chapter);
+    }
+    return ['الكل', ...set];
+  }
+
+  List<String> get _topicsForChapter {
+    final set = <String>{};
+    for (final q in _poolFor(_subject)) {
+      if (_chapter == 'الكل' || q.chapter == _chapter) {
+        set.add(q.topic);
+      }
+    }
+    return ['الكل', ...set];
+  }
 
   List<MinisterialQaItem> get _filteredQuestions {
-    return _allPool.where((q) {
-      if (_subject != 'الكل' && q.subject != _subject) return false;
+    return _poolFor(_subject).where((q) {
       if (_chapter != 'الكل' && q.chapter != _chapter) return false;
       if (_topic != 'الكل' && q.topic != _topic) return false;
       if (_year != 'الكل' && q.year != _year) return false;
@@ -144,8 +238,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   }
 
   void _generateExamPaper() {
-    final primaryPool = _allPool.where((q) {
-      if (q.subject != _genSubject) return false;
+    final subjectPool = _poolFor(_genSubject);
+    final primaryPool = subjectPool.where((q) {
       if (_selectedChapters.isNotEmpty && !_selectedChapters.contains(q.chapter)) return false;
       if (_selectedTopics.isNotEmpty && !_selectedTopics.contains(q.topic)) return false;
       return true;
@@ -153,8 +247,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
 
     final pool = [...primaryPool];
     if (pool.length < _questionCount) {
-      for (final q in _allPool) {
-        if (q.subject == _genSubject && !pool.contains(q)) {
+      for (final q in subjectPool) {
+        if (!pool.contains(q)) {
           pool.add(q);
           if (pool.length >= _questionCount) break;
         }
@@ -200,7 +294,10 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                   label: 'مولد ورقة الامتحان',
                   icon: Icons.description_rounded,
                   active: _tabIndex == 1,
-                  onTap: () => setState(() => _tabIndex = 1),
+                  onTap: () {
+                    setState(() => _tabIndex = 1);
+                    _loadCloudForSubject(_genSubject);
+                  },
                 ),
               ),
             ],
@@ -274,7 +371,7 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'نسخ مركز الفحص المدمجة (2015–2026)',
+                        'أرشيف مركز الفحص وبنك الأسئلة (2015–2026)',
                         style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: c.text),
                       ),
                     ),
@@ -289,23 +386,35 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c.primary),
                       ),
                     ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'تحديث الأسئلة المرفوعة',
+                      onPressed: _loadingCloud ? null : () => _loadCloudForSubject(_subject, force: true),
+                      icon: _loadingCloud
+                          ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Icon(Icons.sync_rounded, size: 18, color: c.primary),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: _subject,
                   decoration: const InputDecoration(labelText: 'المادة', isDense: true),
                   items: AppConstants.iraqi6thSubjects
                       .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                       .toList(),
-                  onChanged: (v) => setState(() {
-                    _subject = v ?? AppConstants.iraqi6thSubjects.first;
-                    _chapter = 'الكل';
-                    _topic = 'الكل';
-                    _currentIndex = 0;
-                    _showSolution = false;
-                    _reciteResult = null;
-                  }),
+                  onChanged: (v) {
+                    final next = v ?? AppConstants.iraqi6thSubjects.first;
+                    setState(() {
+                      _subject = next;
+                      _chapter = 'الكل';
+                      _topic = 'الكل';
+                      _currentIndex = 0;
+                      _showSolution = false;
+                      _reciteResult = null;
+                    });
+                    _loadCloudForSubject(next);
+                  },
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -618,10 +727,12 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   }
 
   Widget _buildExamPaperGenerator(AppThemeColors c) {
-    final chapters = MinisterialQaItem.chaptersFor(_genSubject);
+    final subjectPool = _poolFor(_genSubject);
+    final chapters = <String>{};
     final topics = <String>{};
-    for (final q in _allPool) {
-      if (q.subject == _genSubject && (_selectedChapters.isEmpty || _selectedChapters.contains(q.chapter))) {
+    for (final q in subjectPool) {
+      chapters.add(q.chapter);
+      if (_selectedChapters.isEmpty || _selectedChapters.contains(q.chapter)) {
         topics.add(q.topic);
       }
     }
@@ -637,7 +748,7 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'ورقة امتحان بنمط الوزاري الحقيقي (من الأرشيف المدمج)',
+                  'ورقة امتحان بنمط الوزاري الحقيقي',
                   style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: c.text),
                 ),
                 const SizedBox(height: 10),
@@ -650,11 +761,15 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                         items: AppConstants.iraqi6thSubjects
                             .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                             .toList(),
-                        onChanged: (v) => setState(() {
-                          _genSubject = v ?? AppConstants.iraqi6thSubjects.first;
-                          _selectedChapters.clear();
-                          _selectedTopics.clear();
-                        }),
+                        onChanged: (v) {
+                          final next = v ?? AppConstants.iraqi6thSubjects.first;
+                          setState(() {
+                            _genSubject = next;
+                            _selectedChapters.clear();
+                            _selectedTopics.clear();
+                          });
+                          _loadCloudForSubject(next);
+                        },
                       ),
                     ),
                     const SizedBox(width: 8),
