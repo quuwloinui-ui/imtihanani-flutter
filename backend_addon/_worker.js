@@ -1671,6 +1671,12 @@ async function api(env, req, url) {
 // أضف هذه المسارات داخل دالة api(env, req, url) في ملف _worker.js
 // محسّنة بالكامل لتقليل قراءات/كتابات Firestore بنسبة +85% مع سرعة استجابة فورية من ذاكرة Cloudflare
 
+if (p === "/api/ai/profile" && req.method === "GET") {
+  if (A.r === "guest") return bad("سجّل بحساب الطالب لعرض ملف التقدم", 403);
+  const prof = await getAiProfile(env, A.c, { memo, fget });
+  return J({ profile: summarizeAiProfile(prof) });
+}
+
 // 1) المساعد الذكي المخصص لمنهج السادس إعدادي في العراق (نص + صور للتصحيح): POST /api/ai/ask
 if (p === "/api/ai/ask" && req.method === "POST") {
   if (!ipRate("ai|" + A.c, 30, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
@@ -1715,7 +1721,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   if (img) userParts.push({ inlineData: { mimeType: "image/jpeg", data: img } });
   contents.push({ role: "user", parts: userParts });
 
-  const sysPrompt = [
+  const sysPromptLines = [
     "أنت أستاذ ومستشار دراسي خبير ومدرّب تدريباً عميقاً ومخصصاً بالكامل لمنهج السادس الإعدادي في العراق — دفعة 2027 (العلمي والأدبي، شاملاً التنقيحات والتعديلات الحديثة ومنهج الإنكليزي المحدّث 2027) وفق الكتب المنهجية الرسمية لوزارة التربية العراقية وضوابط مركز الفحص والأسئلة الوزارية.",
     "معرفتك التخصصية الدقيقة تشمل:",
     "- الرياضيات (الفصل الأول الأعداد المركبة ومبرهنة ديموافر، الثاني القطوع المخروطية، الثالث التفاضل ومعدلات مرتبطة بالزمن ورول والقيمة المتوسطة والتقريب والنهايات، الرابع التكامل، الخامس المعادلات التفاضلية، السادس الهندسة الفضائية).",
@@ -1738,7 +1744,15 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     "- يُمنع نهائياً استخدام رموز LaTeX أو Markdown البرمجية مثل: $ أو $$ أو \Delta أو \rightarrow أو \frac أو ### أو --- أو **.",
     "- اكتب كل معادلة في سطر مستقل واضح باستخدام رموز Unicode المقروءة مباشرة مثل: ΔG = ΔH − T·ΔS ، و T(K) = T(°C) + 273 ، و ÷ و × و = و ← و ² و ³.",
     "- استخدم ترقيماً واضحاً (أولاً، ثانياً، 1، 2) وفقرات قصيرة منظمة وراجع الإملاء بدقة (مثل: تعاليل كبس، العشوائية)."
-  ].join("\n");
+  ];
+  if (A.r === "student") {
+    const prof = await getAiProfile(env, A.c, { memo, fget }).catch(() => null);
+    const uDoc = await memo("usr_ai|" + A.c, 300000, () => fget(env, "usr", A.c, ["n", "dreamTitle"]).catch(() => null));
+    if (prof) sysPromptLines.push(buildStudentAiContext(prof, uDoc || { n: A.n }));
+    const dreamCtx = String(body.dreamContext || "").trim().slice(0, 800);
+    if (dreamCtx) sysPromptLines.push("لوحة تقدم الطالب وحلمه ومهامه الحالية:\n" + dreamCtx);
+  }
+  const sysPrompt = sysPromptLines.join("\n");
 
   const r = await fetch(
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
@@ -1894,12 +1908,19 @@ if (p === "/api/challenge/create" && req.method === "POST") {
   if (!friend || friend.locked || !quiz) return bad("تعذّر إنشاء التحدي", 404);
   if (Date.now() < Number(quiz.start || 0)) return bad("لم تبدأ المسابقة بعد", 403);
   const id = genCode(12);
+  const now = Date.now();
   const ch = {
     id, quizId, quizTitle: quiz.title,
     fromCode: A.c, fromName: me?.name || A.n || A.c,
     toCode, toName: friend.name,
-    fromScore: null, fromTime: null, toScore: null, toTime: null,
-    winnerCode: "", at: Date.now(),
+    fromScore: null, fromTime: null, fromAnswered: null,
+    toScore: null, toTime: null, toAnswered: null,
+    winnerCode: "",
+    status: "pending",
+    expiresAt: now + 5 * 60000,
+    roundEndsAt: null,
+    forfeitedBy: "",
+    at: now,
   };
   await fset(env, "chl", id, ch);
   bust("chl:" + A.c);
@@ -1916,7 +1937,23 @@ if (p === "/api/challenges") {
     ]);
     const map = new Map();
     [...sent, ...recv].forEach((c) => map.set(c.id, c));
-    return [...map.values()].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
+    const now = Date.now();
+    const list = [...map.values()].map((c) => {
+      const expAt = c.expiresAt ? Number(c.expiresAt) : (c.at ? Number(c.at) + 5 * 60000 : Infinity);
+      if ((c.status === "pending" || !c.status) && c.toScore == null && !c.winnerCode && now > expAt) {
+        return { ...c, status: "expired" };
+      }
+      if (c.roundEndsAt && now > Number(c.roundEndsAt) && !c.winnerCode) {
+        if (c.fromScore != null && c.toScore == null) {
+          return { ...c, status: "ended", winnerCode: c.fromCode };
+        }
+        if (c.toScore != null && c.fromScore == null) {
+          return { ...c, status: "ended", winnerCode: c.toCode };
+        }
+      }
+      return c;
+    });
+    return list.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 30);
   });
   return J({ challenges });
 }
@@ -1933,21 +1970,35 @@ if (p === "/api/challenge/submit" && req.method === "POST") {
   const quizzes = await memo("quizzes", 60000, () => fq(env, "qz", []), true);
   const q = quizzes.find((x) => x.id === ch.quizId) || (await fget(env, "qz", ch.quizId));
   if (!q) return bad("المسابقة غير موجودة", 404);
+  if (ch.status === "forfeited" || ch.status === "expired" || ch.status === "declined") {
+    return J({ score: isFrom ? (ch.fromScore || 0) : (ch.toScore || 0), challenge: ch, already: true, review: [] });
+  }
   const answers = cleanAnswers(body.answers, q.qs);
+  const answeredCount = answers.filter((a) => typeof a === "number" && a >= 0).length;
   const { score, review } = scoreQuiz(q, answers);
   const alreadyDone = isFrom ? ch.fromScore != null : ch.toScore != null;
   if (alreadyDone) return J({ score: isFrom ? ch.fromScore : ch.toScore, challenge: ch, already: true, review });
-  const timeSec = Math.max(0, Math.min(Math.max(1, Number(q.mins) || 15) * 60, Math.floor(Number(body.timeSec) || 0)));
+  const timeSec = Math.max(0, Math.min(10 * 60, Math.floor(Number(body.timeSec) || 0)));
+  const patch = isFrom
+    ? { fromScore: score, fromTime: timeSec, fromAnswered: answeredCount }
+    : { toScore: score, toTime: timeSec, toAnswered: answeredCount };
   // نكتب حقول طرفي فقط (updateMask) كي لا يمحو تسليمان متزامنان نتيجة بعضهما
-  await fupd(env, "chl", cid, isFrom ? { fromScore: score, fromTime: timeSec } : { toScore: score, toTime: timeSec });
-  const merged = (await fget(env, "chl", cid).catch(() => null)) || { ...ch, ...(isFrom ? { fromScore: score, fromTime: timeSec } : { toScore: score, toTime: timeSec }) };
+  await fupd(env, "chl", cid, patch);
+  const merged = (await fget(env, "chl", cid).catch(() => null)) || { ...ch, ...patch };
   if (merged.fromScore != null && merged.toScore != null && !merged.winnerCode) {
+    const fAns = Number(merged.fromAnswered || 0);
+    const tAns = Number(merged.toAnswered || 0);
     if (merged.fromScore > merged.toScore) merged.winnerCode = merged.fromCode;
     else if (merged.toScore > merged.fromScore) merged.winnerCode = merged.toCode;
+    else if (fAns > tAns) merged.winnerCode = merged.fromCode;
+    else if (tAns > fAns) merged.winnerCode = merged.toCode;
     else if (merged.fromTime < merged.toTime) merged.winnerCode = merged.fromCode;
     else if (merged.toTime < merged.fromTime) merged.winnerCode = merged.toCode;
     else merged.winnerCode = "DRAW";
-    await fupd(env, "chl", cid, { winnerCode: merged.winnerCode });
+    await fupd(env, "chl", cid, { winnerCode: merged.winnerCode, status: "completed" });
+  } else if (!merged.winnerCode && merged.roundEndsAt && Date.now() >= Number(merged.roundEndsAt)) {
+    merged.winnerCode = isFrom ? merged.fromCode : merged.toCode;
+    await fupd(env, "chl", cid, { winnerCode: merged.winnerCode, status: "ended" });
   }
   bust("chl:" + ch.fromCode);
   bust("chl:" + ch.toCode);
@@ -1976,8 +2027,9 @@ if (p === "/api/challenge/random" && req.method === "POST") {
       if (now > expAt) continue;
       const fresh = await fget(env, "chl", cand.id).catch(() => null);
       if (!fresh || fresh.toCode !== "RANDOM") continue;
-      const updated = { ...fresh, toCode: A.c, toName: myName, toProv: myProv, status: "matched" };
-      await fupd(env, "chl", fresh.id, { toCode: A.c, toName: myName, toProv: myProv, status: "matched" });
+      const roundEndsAt = now + 10 * 60000;
+      const updated = { ...fresh, toCode: A.c, toName: myName, toProv: myProv, status: "matched", startedAt: now, roundEndsAt };
+      await fupd(env, "chl", fresh.id, { toCode: A.c, toName: myName, toProv: myProv, status: "matched", startedAt: now, roundEndsAt });
       bust("chl:" + fresh.fromCode);
       bust("chl:" + A.c);
       return J({ matched: true, challenge: updated });
@@ -2005,7 +2057,8 @@ if (p === "/api/challenge/random" && req.method === "POST") {
 if (p === "/api/quiz/generate-from-booklet" && req.method === "POST" && MGR.includes(A.r)) {
   if (!ipRate("qzg|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   if (!env.GEMINI_API_KEY) return bad("مفتاح GEMINI_API_KEY غير مضبوط على السيرفر");
-  const count = Math.max(1, Math.min(40, Number(body.count) || 15));
+  const BANK_MAX_PER_SUBJECT = 5000;
+  const count = Math.max(1, Math.min(60, Number(body.count) || 15));
   const text = String(body.text || "").trim().slice(0, 120000);
   const pdfBase64 = typeof body.pdfBase64 === "string" ? body.pdfBase64 : "";
   if (!text && !pdfBase64) return bad("أرفق ملف الملزمة (PDF) أو نصها");
@@ -2035,56 +2088,111 @@ if (p === "/api/quiz/generate-from-booklet" && req.method === "POST" && MGR.incl
   let parsed = {};
   try { parsed = JSON.parse(rawJson); } catch (_) { parsed = {}; }
   const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
+  let savedCount = 0;
+  let subjectCount = 0;
   if (body.saveToBank && questions.length) {
     const subj = String(body.subject || "السادس إعدادي").trim();
-    await Promise.all(questions.map((item) => {
+    const all = await memo("qbank", 300000, () => fq(env, "qbk", [], 50000), true);
+    const currentSubjCount = all.filter((q) => q.subject === subj).length;
+    const remaining = Math.max(0, BANK_MAX_PER_SUBJECT - currentSubjCount);
+    if (remaining <= 0) {
+      return bad(`وصلت مادة ${subj} للحد الأقصى (${BANK_MAX_PER_SUBJECT} سؤال)`);
+    }
+    const toSave = questions.slice(0, remaining);
+    await Promise.all(toSave.map((item) => {
       const qid = genCode(10);
       return fset(env, "qbk", qid, {
         id: qid, subject: subj, type: "mcq", t: item.t, opts: item.opts || [],
         ans: Number(item.ans) || 0, chapter: String(item.ch || body.chapter || "عام").trim(), modelAnswer: item.exp || "", gids: Array.isArray(body.gids) ? body.gids : [], by: A.c, pts: Number(item.pts) || 10, at: Date.now()
       });
     }));
+    savedCount = toSave.length;
+    subjectCount = currentSubjCount + savedCount;
     bust("qbank");
   }
-  return J({ questions });
+  return J({ questions, savedCount, subjectCount, maxPerSubject: BANK_MAX_PER_SUBJECT });
 }
 
 
-// 13) بنك الأسئلة الدائمي للمواد (قراءة بكاش مشترك 60 ثانية): GET /api/bank
+// 13) بنك الأسئلة الدائمي للمواد (قراءة بكاش مشترك 60 ثانية، يدعم حتى 5000 سؤال لكل مادة): GET /api/bank
 if (p === "/api/bank") {
   const subj = String(url.searchParams.get("subject") || "").trim();
-  const all = await memo("qbank", 60000, () => fq(env, "qbk", []), true);
+  const all = await memo("qbank", 300000, () => fq(env, "qbk", [], 50000), true);
   let questions = subj ? all.filter((q) => q.subject === subj) : all;
   // الطلاب لا يتلقون الإجابات الصحيحة ولا الحل النموذجي؛ التصحيح يتم عبر /api/bank/check
   if (!MGR.includes(A.r)) questions = questions.map(({ ans, modelAnswer, ...rest }) => rest);
-  return J({ questions });
+  return J({ questions, maxPerSubject: 5000 });
 }
 
-// 14) إضافة سؤال لبنك المادة (اختيارات / كتابة / صوتيات): POST /api/bank/add
-if (p === "/api/bank/add" && req.method === "POST" && MGR.includes(A.r)) {
+// 14) إضافة سؤال لبنك المادة (اختيارات / كتابة / صوتيات) بحد 5000 سؤال لكل مادة: POST /api/bank/add
+if (p === "/api/bank/add" && req.method === "POST" && (A.r === "owner" || MGR.includes(A.r))) {
+  const BANK_MAX_PER_SUBJECT = 5000;
+  const subj = String(body.subject || "عام").trim();
+  const all = await memo("qbank", 300000, () => fq(env, "qbk", [], 50000), true);
+  const subjCount = all.filter((x) => x.subject === subj).length;
+  if (subjCount >= BANK_MAX_PER_SUBJECT) {
+    return bad(`وصلت مادة ${subj} للحد الأقصى (${BANK_MAX_PER_SUBJECT} سؤال)`);
+  }
   const id = genCode(10);
   const q = {
     id,
-    subject: String(body.subject || "عام").trim(),
+    subject: subj,
+    chapter: String(body.chapter || "عام").trim(),
     type: ["mcq", "written", "voice"].includes(body.type) ? body.type : "mcq",
     t: String(body.t || body.text || "").trim(),
     opts: Array.isArray(body.opts) ? body.opts : [],
     ans: Number(body.ans) || 0,
     modelAnswer: String(body.modelAnswer || body.exp || "").trim(),
     pts: Math.max(1, Number(body.pts) || 10),
+    by: A.c,
     at: Date.now(),
   };
   if (!q.t) return bad("اكتب نص السؤال");
   await fset(env, "qbk", id, q);
   bust("qbank");
-  return J({ question: q });
+  return J({ question: q, subjectCount: subjCount + 1, maxPerSubject: BANK_MAX_PER_SUBJECT });
+}
+
+// 14b) تعديل سؤال في البنك (للمالك): POST /api/bank/update
+if (p === "/api/bank/update" && req.method === "POST") {
+  if (A.r !== "owner") return bad("هذا الإجراء متاح للمالك فقط", 403);
+  const id = String(body.id || "").trim();
+  if (!id) return bad("معرف السؤال مطلوب");
+  const existing = await fget(env, "qbk", id).catch(() => null);
+  if (!existing) return bad("السؤال غير موجود", 404);
+  const updated = {
+    ...existing,
+    subject: body.subject !== undefined ? String(body.subject).trim() : existing.subject,
+    chapter: body.chapter !== undefined ? String(body.chapter).trim() : (existing.chapter || "عام"),
+    type: body.type !== undefined && ["mcq", "written", "voice"].includes(body.type) ? body.type : existing.type,
+    t: body.t !== undefined ? String(body.t).trim() : (body.text !== undefined ? String(body.text).trim() : existing.t),
+    opts: Array.isArray(body.opts) ? body.opts : (existing.opts || []),
+    ans: body.ans !== undefined ? Number(body.ans) || 0 : (existing.ans || 0),
+    modelAnswer: body.modelAnswer !== undefined ? String(body.modelAnswer).trim() : (existing.modelAnswer || ""),
+    pts: body.pts !== undefined ? Math.max(1, Number(body.pts) || 10) : (existing.pts || 10),
+    updatedAt: Date.now(),
+  };
+  if (!updated.t) return bad("اكتب نص السؤال");
+  await fset(env, "qbk", id, updated);
+  bust("qbank");
+  return J({ ok: true, question: updated });
+}
+
+// 14c) حذف سؤال من البنك (للمالك): POST /api/bank/delete
+if (p === "/api/bank/delete" && req.method === "POST") {
+  if (A.r !== "owner") return bad("هذا الإجراء متاح للمالك فقط", 403);
+  const id = String(body.id || "").trim();
+  if (!id) return bad("معرف السؤال مطلوب");
+  await fdel(env, "qbk", id);
+  bust("qbank");
+  return J({ ok: true, id });
 }
 
 // 15) تصحيح إجابة الطالب الكتابية أو الصوتية في «اختبر نفسك» مقارنةً بالحل النموذجي من الملزمة: POST /api/bank/check
 if (p === "/api/bank/check" && req.method === "POST") {
   if (!ipRate("bchk|" + A.c, 60, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   const id = String(body.id || "");
-  const all = await memo("qbank", 60000, () => fq(env, "qbk", []), true);
+  const all = await memo("qbank", 300000, () => fq(env, "qbk", []), true);
   const q = all.find((x) => x.id === id) || (await fget(env, "qbk", id));
   if (!q) return bad("السؤال غير موجود", 404);
   const maxPts = Number(q.pts) || 10;
@@ -2094,18 +2202,31 @@ if (p === "/api/bank/check" && req.method === "POST") {
   // الاستسلام أو انتهاء الوقت: يُعرض الحل بلا درجة
   if (body.giveUp === true) {
     const shown = model || ((q.opts || [])[correctIndex] ? "الإجابة الصحيحة: " + q.opts[correctIndex] : "غير متوفرة");
-    return J({ correct: false, score: 0, feedback: shown, correctIndex });
+    let profileSummary = null;
+    if (A.r === "student") {
+      const prof = await recordAiAnswer(env, A.c, q, false, "تخطّي / إظهار الحل", { memo, bust, fget, fset }).catch(() => null);
+      if (prof) profileSummary = summarizeAiProfile(prof);
+    }
+    return J({ correct: false, score: 0, feedback: shown, correctIndex, modelAnswer: shown, profileSummary });
   }
   // أسئلة الاختيار من متعدد تُصحَّح هنا في الخادم
   if (q.type === "mcq" && Array.isArray(q.opts) && q.opts.length) {
     const choice = Number(body.choice);
     if (!Number.isInteger(choice) || choice < 0 || choice >= q.opts.length) return bad("اختر إجابة صالحة");
     const ok = choice === correctIndex;
+    const shown = model || (ok ? "إجابة صحيحة!" : "الإجابة الصحيحة: " + q.opts[correctIndex]);
+    let profileSummary = null;
+    if (A.r === "student") {
+      const prof = await recordAiAnswer(env, A.c, q, ok, String(q.opts[choice] || ""), { memo, bust, fget, fset }).catch(() => null);
+      if (prof) profileSummary = summarizeAiProfile(prof);
+    }
     return J({
       correct: ok,
       score: ok ? maxPts : 0,
-      feedback: model || (ok ? "إجابة صحيحة!" : "الإجابة الصحيحة: " + q.opts[correctIndex]),
+      feedback: shown,
+      modelAnswer: model || (q.opts[correctIndex] || ""),
       correctIndex,
+      profileSummary,
     });
   }
   const studentAns = String(body.answer || "").trim().slice(0, 1500);
@@ -2116,7 +2237,13 @@ if (p === "/api/bank/check" && req.method === "POST") {
     const hit = words.filter((w) => studentAns.includes(w)).length;
     const ratio = words.length ? hit / words.length : 0;
     const score = Math.round(maxPts * Math.min(1, ratio * 1.3));
-    return J({ correct: score >= maxPts / 2, score, feedback: model || "قارن إجابتك بالحل النموذجي." });
+    const ok = score >= maxPts / 2;
+    let profileSummary = null;
+    if (A.r === "student") {
+      const prof = await recordAiAnswer(env, A.c, q, ok, studentAns, { memo, bust, fget, fset }).catch(() => null);
+      if (prof) profileSummary = summarizeAiProfile(prof);
+    }
+    return J({ correct: ok, score, feedback: model || "قارن إجابتك بالحل النموذجي.", modelAnswer: model, profileSummary });
   }
 
   const r = await fetch(
@@ -2138,10 +2265,18 @@ if (p === "/api/bank/check" && req.method === "POST") {
   const j = await r.json().catch(() => ({}));
   let out = {};
   try { out = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+  const ok = !!out.correct;
+  let profileSummary = null;
+  if (A.r === "student") {
+    const prof = await recordAiAnswer(env, A.c, q, ok, studentAns, { memo, bust, fget, fset }).catch(() => null);
+    if (prof) profileSummary = summarizeAiProfile(prof);
+  }
   return J({
-    correct: !!out.correct,
+    correct: ok,
     score: Math.max(0, Math.min(maxPts, Number(out.score) || 0)),
     feedback: String(out.feedback || model),
+    modelAnswer: model,
+    profileSummary,
   });
 }
 
@@ -2165,17 +2300,49 @@ if (p === "/api/challenge/cancel" && req.method === "POST") {
   return J({ ok: true });
 }
 
-// 17) قبول أو رفض تحدي الصديق
+// 17) قبول أو رفض تحدي الصديق (ينلغي تلقائياً بعد 5 دقائق إذا لم يوافق الطرف المقابل)
 if (p === "/api/challenge/respond" && req.method === "POST") {
   const id = String(body.challengeId || "").trim();
   const accept = body.accept !== false;
   const ch = await fget(env, "chl", id).catch(() => null);
   if (!ch || !sameCode(ch.toCode, A.c)) return bad("التحدي غير موجود", 404);
+  const now = Date.now();
+  const expAt = ch.expiresAt ? Number(ch.expiresAt) : (ch.at ? Number(ch.at) + 5 * 60000 : Infinity);
+  if (ch.status === "expired" || now > expAt) {
+    await fupd(env, "chl", id, { status: "expired" });
+    bust("chl:" + ch.fromCode);
+    bust("chl:" + ch.toCode);
+    return bad("انتهت مهلة التحدي (5 دقائق) ولم يعد متاحاً", 410);
+  }
   const status = accept ? "accepted" : "declined";
-  await fupd(env, "chl", id, { status });
+  const patch = accept
+    ? { status, startedAt: now, roundEndsAt: now + 10 * 60000 }
+    : { status };
+  await fupd(env, "chl", id, patch);
   bust("chl:" + ch.fromCode);
   bust("chl:" + ch.toCode);
-  return J({ ok: true, status, challenge: { ...ch, status } });
+  return J({ ok: true, status, challenge: { ...ch, ...patch } });
+}
+
+// 17b) الخروج من الجولة: تُلغى الجولة ويُعتبر الطرف الآخر فائزاً فوراً: POST /api/challenge/forfeit
+if (p === "/api/challenge/forfeit" && req.method === "POST") {
+  const id = String(body.challengeId || "").trim();
+  const ch = await fget(env, "chl", id).catch(() => null);
+  if (!ch) return bad("التحدي غير موجود", 404);
+  const isFrom = sameCode(ch.fromCode, A.c);
+  const isTo = sameCode(ch.toCode, A.c);
+  if (!isFrom && !isTo) return bad("هذا التحدي ليس لك", 403);
+  if (ch.winnerCode) return J({ ok: true, challenge: ch });
+  const winnerCode = isFrom ? ch.toCode : ch.fromCode;
+  const patch = {
+    status: "forfeited",
+    forfeitedBy: A.c,
+    winnerCode,
+  };
+  await fupd(env, "chl", id, patch);
+  bust("chl:" + ch.fromCode);
+  bust("chl:" + ch.toCode);
+  return J({ ok: true, challenge: { ...ch, ...patch } });
 }
 
 // 18) قائمة الأصدقاء (حفظ الأصدقاء للتحدي المباشر دون إعادة البحث)
@@ -2302,16 +2469,58 @@ if (p === "/api/quiz/monthly-leaderboard") {
   });
 }
 
-// 20) الأسئلة والأجوبة المستخرجة من الملازم للدراسة والمراجعة
+// 20) الأسئلة والأجوبة المستخرجة من الملازم (بنظام الدفعات المقتصد لقراءات Firestore)
 if (p === "/api/bank/qa") {
   const subj = String(url.searchParams.get("subject") || "").trim();
-  const all = await memo("qbank", 60000, () => fq(env, "qbk", []), true);
-  let questions = subj ? all.filter((q) => q.subject === subj) : all;
+  const chapter = String(url.searchParams.get("chapter") || "").trim();
+  const searchQ = String(url.searchParams.get("q") || "").trim().toLowerCase();
+  const paged = url.searchParams.get("paged") === "1";
+  const offset = Math.max(0, parseInt(url.searchParams.get("offset") || "0", 10) || 0);
+  const reqLimit = parseInt(url.searchParams.get("limit") || "0", 10) || 0;
+  const limit = paged ? Math.min(50, Math.max(1, reqLimit || 15)) : (reqLimit > 0 ? Math.min(100, reqLimit) : 0);
+
+  const all = await memo("qbank", 300000, () => fq(env, "qbk", [], 50000), true);
+  let visible = all;
   if (A.r === "student" && typeof stuG === "function") {
     const gs = await stuG(env, A);
-    questions = questions.filter((q) => !Array.isArray(q.gids) || !q.gids.length || q.gids.some((g) => gs.includes(g)));
+    visible = all.filter((q) => !Array.isArray(q.gids) || !q.gids.length || q.gids.some((g) => gs.includes(g)));
   }
-  return J({ questions });
+  /** @type {Record<string, number>} */
+  const countsBySubject = {};
+  for (const q of visible) {
+    const sName = String(q.subject || "عام").trim();
+    countsBySubject[sName] = (countsBySubject[sName] || 0) + 1;
+  }
+  let filtered = subj ? visible.filter((q) => q.subject === subj) : visible;
+  const chaptersSet = new Set();
+  for (const q of filtered) {
+    const ch = String(q.chapter || "عام").trim();
+    if (ch) chaptersSet.add(ch);
+  }
+  if (chapter && chapter !== "الكل") {
+    filtered = filtered.filter((q) => String(q.chapter || "عام").trim() === chapter);
+  }
+  if (searchQ) {
+    filtered = filtered.filter((q) =>
+      String(q.t || "").toLowerCase().includes(searchQ) ||
+      String(q.chapter || "").toLowerCase().includes(searchQ)
+    );
+  }
+  const totalFiltered = filtered.length;
+  let slice = limit > 0 ? filtered.slice(offset, offset + limit) : filtered;
+  if (paged && A.r === "student") {
+    slice = slice.map(({ ans, modelAnswer, ...rest }) => rest);
+  }
+  return J({
+    questions: slice,
+    countsBySubject,
+    chapters: Array.from(chaptersSet),
+    totalFiltered,
+    offset,
+    limit,
+    hasMore: limit > 0 ? (offset + slice.length < totalFiltered) : false,
+    maxPerSubject: 5000,
+  });
 }
 
 // @ts-check
@@ -2473,4 +2682,122 @@ function publicQuiz(q, nowMs, isMgr, myScore) {
   const started = nowMs >= Number(q.start || 0);
   const qs = isMgr ? (q.qs || []) : started ? (q.qs || []).map((it) => ({ t: it.t, opts: it.opts || [], pts: Number(it.pts || 10), ch: it.ch })) : [];
   return { id: q.id, title: q.title, start: q.start, mins: q.mins, ended: !!q.ended, qs, myScore: myScore == null ? null : myScore };
+}
+
+async function getAiProfile(env, code, deps) {
+  const _memo = (deps && deps.memo) || memo;
+  const _fget = (deps && deps.fget) || fget;
+  const cached = await _memo("aiprof|" + code, 300000, () => _fget(env, "ai_prof", code).catch(() => null));
+  if (cached && typeof cached === "object") return cached;
+  return {
+    code,
+    totalAnswered: 0,
+    totalCorrect: 0,
+    streak: 0,
+    bestStreak: 0,
+    bySubject: {},
+    weakChapters: {},
+    recentMistakes: [],
+    updatedAt: 0,
+  };
+}
+
+async function recordAiAnswer(env, code, q, correct, studentAns, deps) {
+  const _fset = (deps && deps.fset) || fset;
+  const _bust = (deps && deps.bust) || bust;
+  const prof = await getAiProfile(env, code, deps);
+  const subj = String(q.subject || "عام").trim() || "عام";
+  const ch = String(q.chapter || "عام").trim() || "عام";
+  const now = Date.now();
+
+  prof.totalAnswered = Number(prof.totalAnswered || 0) + 1;
+  if (correct) {
+    prof.totalCorrect = Number(prof.totalCorrect || 0) + 1;
+    prof.streak = Number(prof.streak || 0) + 1;
+    prof.bestStreak = Math.max(Number(prof.bestStreak || 0), prof.streak);
+  } else {
+    prof.streak = 0;
+  }
+
+  prof.bySubject = prof.bySubject && typeof prof.bySubject === "object" ? prof.bySubject : {};
+  const sb = prof.bySubject[subj] || { answered: 0, correct: 0, lastAt: 0 };
+  sb.answered = Number(sb.answered || 0) + 1;
+  if (correct) sb.correct = Number(sb.correct || 0) + 1;
+  sb.lastAt = now;
+  prof.bySubject[subj] = sb;
+
+  prof.weakChapters = prof.weakChapters && typeof prof.weakChapters === "object" ? prof.weakChapters : {};
+  const wkKey = subj + "::" + ch;
+  const wk = prof.weakChapters[wkKey] || { subject: subj, chapter: ch, wrong: 0, total: 0, lastWrongAt: 0 };
+  wk.total = Number(wk.total || 0) + 1;
+  if (!correct) {
+    wk.wrong = Number(wk.wrong || 0) + 1;
+    wk.lastWrongAt = now;
+  }
+  prof.weakChapters[wkKey] = wk;
+
+  prof.recentMistakes = Array.isArray(prof.recentMistakes) ? prof.recentMistakes : [];
+  if (!correct) {
+    const modelAns = String(q.modelAnswer || (Array.isArray(q.opts) && q.opts[Number(q.ans) || 0]) || "").trim();
+    prof.recentMistakes.unshift({
+      id: String(q.id || ""),
+      subject: subj,
+      chapter: ch,
+      q: String(q.t || "").slice(0, 140),
+      studentAns: String(studentAns || "").slice(0, 120),
+      modelAns: modelAns.slice(0, 160),
+      at: now,
+    });
+    if (prof.recentMistakes.length > 15) prof.recentMistakes = prof.recentMistakes.slice(0, 15);
+  }
+  prof.updatedAt = now;
+  await _fset(env, "ai_prof", code, prof);
+  _bust("aiprof|" + code);
+  return prof;
+}
+
+function summarizeAiProfile(prof) {
+  const total = Number(prof.totalAnswered || 0);
+  const correct = Number(prof.totalCorrect || 0);
+  const accuracy = total > 0 ? Math.round((correct / total) * 100) : 0;
+  const weakList = Object.values(prof.weakChapters || {})
+    .filter((w) => Number(w.wrong || 0) > 0)
+    .sort((a, b) => Number(b.wrong || 0) - Number(a.wrong || 0))
+    .slice(0, 8);
+  return {
+    totalAnswered: total,
+    totalCorrect: correct,
+    accuracy,
+    streak: Number(prof.streak || 0),
+    bestStreak: Number(prof.bestStreak || 0),
+    bySubject: prof.bySubject || {},
+    weakChapters: weakList,
+    recentMistakes: Array.isArray(prof.recentMistakes) ? prof.recentMistakes.slice(0, 10) : [],
+    updatedAt: Number(prof.updatedAt || 0),
+  };
+}
+
+function buildStudentAiContext(prof, user) {
+  const s = summarizeAiProfile(prof);
+  const lines = [
+    "بيانات حساب الطالب المربوطة مباشرة معك لتخصيص الشرح والمراجعة:",
+    `- الاسم: ${String(user.n || user.name || "طالب سادس")}${user.dreamTitle ? " (اللقب/الهدف: " + user.dreamTitle + ")" : ""}`,
+    `- التقدم في تحدي س&ج: أجاب عن ${s.totalAnswered} سؤال (صحيح: ${s.totalCorrect}، الدقة: ${s.accuracy}%، أفضل سلسلة: ${s.bestStreak}).`,
+  ];
+  if (s.weakChapters.length) {
+    const wkStr = s.weakChapters
+      .slice(0, 4)
+      .map((w) => `${w.subject} (${w.chapter}: ${w.wrong} خطأ من ${w.total})`)
+      .join(" | ");
+    lines.push(`- أبرز نقاط الضعف التي تحتاج مراجعة: ${wkStr}`);
+  }
+  if (s.recentMistakes.length) {
+    const mkStr = s.recentMistakes
+      .slice(0, 4)
+      .map((m) => `[${m.subject}/${m.chapter}] س: ${m.q} | إجابة الطالب: ${m.studentAns || "تخطّي"} | الصحيح: ${m.modelAns}`)
+      .join("\n  ");
+    lines.push(`- أحدث الأخطاء المسجلة:\n  ${mkStr}`);
+  }
+  lines.push("استخدم هذه البيانات عند طلب الطالب تحليل أخطائه أو عمل خطة مراجعة مركزة أو اختباره في نقاط ضعفه.");
+  return lines.join("\n");
 }

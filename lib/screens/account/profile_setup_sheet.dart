@@ -8,7 +8,10 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../core/utils/app_log.dart';
 import '../../core/utils/image_helper.dart';
+import '../../models/dream_radar_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/dream_radar_provider.dart';
+import '../../widgets/dream_profession_picker.dart';
 import '../../widgets/status_tag.dart';
 
 class BuiltInAvatar {
@@ -317,6 +320,48 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
                     .toList(),
                 onChanged: (v) {
                   if (v != null) setState(() => _prov = v);
+                },
+              ),
+              Builder(
+                builder: (ctx) {
+                  DreamRadarProvider? radar;
+                  try {
+                    radar = ctx.watch<DreamRadarProvider>();
+                  } catch (_) {
+                    radar = null;
+                  }
+                  if (radar == null) return const SizedBox.shrink();
+                  final prof = radar.selectedProfession;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () async {
+                        final picked = await DreamProfessionPickerSheet.show(
+                          ctx,
+                          selectedId: prof.id,
+                        );
+                        if (picked != null) {
+                          await radar!.selectProfession(picked.id);
+                        }
+                      },
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'حلمك ولقبك المستقبلي',
+                          prefixIcon: Icon(Icons.auto_awesome_rounded),
+                          suffixIcon: Icon(Icons.keyboard_arrow_down_rounded),
+                        ),
+                        child: Text(
+                          '${prof.titlePrefix} — ${prof.professionName}',
+                          style: TextStyle(
+                            color: c.text,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
                 },
               ),
               if (_error != null) ...[

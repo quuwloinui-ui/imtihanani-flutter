@@ -7,7 +7,11 @@ import '../core/l10n/app_strings.dart';
 import '../core/network/api_client.dart';
 import '../core/theme/theme_provider.dart';
 import '../core/utils/app_log.dart';
+import '../core/storage/prefs_storage.dart';
+import '../models/dream_radar_model.dart';
 import '../providers/auth_provider.dart';
+import '../providers/dream_radar_provider.dart';
+import '../widgets/dream_profession_picker.dart';
 
 class LoginScreen extends StatefulWidget {
   final String? initialError;
@@ -22,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen>
   final _codeCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   String _selectedProv = AppConstants.iraqiGovernorates.first;
+  DreamProfession _selectedProf = kIraqiDreamProfessions.first;
   bool _loading = false;
   bool _showStaffLogin = false;
   String? _error;
@@ -78,6 +83,10 @@ class _LoginScreenState extends State<LoginScreen>
       _error = null;
     });
     try {
+      await PrefsStorage.setString(
+        DreamRadarProvider.pendingProfessionKey,
+        _selectedProf.id,
+      );
       await context.read<AuthProvider>().loginWithGoogle(
             context.read<ThemeProvider>(),
             prov: _selectedProv,
@@ -201,6 +210,64 @@ class _LoginScreenState extends State<LoginScreen>
                             onChanged: (v) {
                               if (v != null) setState(() => _selectedProv = v);
                             },
+                          ),
+                          const SizedBox(height: 12),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () async {
+                              final picked =
+                                  await DreamProfessionPickerSheet.show(
+                                context,
+                                selectedId: _selectedProf.id,
+                              );
+                              if (picked != null && mounted) {
+                                setState(() => _selectedProf = picked);
+                              }
+                            },
+                            child: InputDecorator(
+                              decoration: const InputDecoration(
+                                labelText: 'اختر حلمك وتخصصك المستقبلي',
+                                prefixIcon: Icon(Icons.auto_awesome_rounded),
+                                suffixIcon:
+                                    Icon(Icons.keyboard_arrow_down_rounded),
+                              ),
+                              child: Text(
+                                '${_selectedProf.titlePrefix} — ${_selectedProf.professionName}',
+                                style: TextStyle(
+                                  color: c.text,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: c.goldSoft,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                  color: c.gold.withValues(alpha: 0.4)),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(_selectedProf.icon,
+                                    size: 18, color: c.gold),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'سيتم مناداتك داخل المنصة بـ: ${_selectedProf.titlePrefix} (اسمك)',
+                                    style: TextStyle(
+                                      color: c.gold,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           if (_error != null) ...[
                             const SizedBox(height: 12),

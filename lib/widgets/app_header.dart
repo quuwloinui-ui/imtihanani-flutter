@@ -4,6 +4,7 @@ import '../core/navigation/app_nav.dart';
 import '../core/theme/theme_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
+import '../providers/dream_radar_provider.dart';
 import '../screens/account/profile_setup_sheet.dart';
 import '../screens/subscription/subscription_lock_screen.dart';
 
@@ -24,7 +25,19 @@ class AppHeader extends StatelessWidget {
     final user = context.watch<AuthProvider>().user;
     final newsUnread = context.watch<ChatProvider>().newsUnread;
 
-    final name = user?.name ?? '';
+    DreamRadarProvider? radar;
+    try {
+      radar = context.watch<DreamRadarProvider>();
+    } catch (_) {
+      radar = null;
+    }
+    final rawName = user?.name ?? '';
+    final name = (user != null &&
+            user.role == 'student' &&
+            radar != null &&
+            rawName.isNotEmpty)
+        ? radar.formatDisplayName(rawName)
+        : rawName;
     final sub =
         [title, if ((user?.gname ?? '').isNotEmpty) user!.gname].join(' · ');
 
