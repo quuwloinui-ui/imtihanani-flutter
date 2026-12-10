@@ -6,6 +6,7 @@ import '../core/constants/app_constants.dart';
 import '../core/theme/theme_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
+import '../providers/dream_radar_provider.dart';
 import '../widgets/app_header.dart';
 import '../widgets/skeleton_loader.dart';
 import '../widgets/status_tag.dart';
@@ -52,6 +53,7 @@ class _MainShellState extends State<MainShell> {
       final tabs = _tabsFor(role);
       setState(() => _tab = tabs.first.key);
       context.read<ChatProvider>().refreshBadges(role);
+      context.read<DreamRadarProvider>().ensureLoaded(user?.code ?? 'guest');
       if (user != null && role == 'student' && !user.profileCompleted) {
         ProfileSetupSheet.show(context, mandatory: true);
       }

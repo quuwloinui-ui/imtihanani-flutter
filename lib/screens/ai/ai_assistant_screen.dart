@@ -11,7 +11,9 @@ import '../../core/utils/image_helper.dart';
 import '../../models/quiz_model.dart';
 import '../../models/exam_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/dream_radar_provider.dart';
 import '../../providers/student_exams_provider.dart';
+import '../../services/ai_voice_service.dart';
 import '../../widgets/status_tag.dart';
 import '../../core/utils/app_log.dart';
 
@@ -32,6 +34,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   String _activeMode = 'study';
 
   bool _generateImageMode = false;
+  Map<String, dynamic>? _aiProfile;
+  final AiVoiceService _voice = AiVoiceService();
+  bool _autoSpeak = true;
 
   @override
   void initState() {
@@ -40,7 +45,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final name = auth.user?.name ?? '';
     if (auth.user?.role == 'student') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) context.read<StudentExamsProvider>().load(auth);
+        if (mounted) {
+          context.read<StudentExamsProvider>().load(auth);
+          context.read<DreamRadarProvider>().loadForUser(auth.user?.code ?? 'guest');
+          _loadAiProfile();
+        }
       });
     }
     _messages.add(
@@ -55,9 +64,81 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   @override
   void dispose() {
+    _voice.dispose();
     _ctrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  String _buildDreamContext(DreamRadarProvider dream) {
+    final pending = dream.weeklyTasks.where((t) => !t.done).toList();
+    final doneCount = dream.weeklyTasks.length - pending.length;
+    final tasksStr = pending
+        .take(3)
+        .map((t) => '${t.subject}: ${t.title}')
+        .join(' | ');
+    return 'اللقب/الهدف: ${dream.selectedProfession.title} | '
+        'الكلية المستهدفة: ${dream.selectedCollege.name} | '
+        'المعدل المتوقع: ${dream.predictedAverage.toStringAsFixed(1)}% من ${dream.targetAverage.toStringAsFixed(1)}% | '
+        'الاقتراب من الحلم: ${dream.readinessPercent.toStringAsFixed(0)}% | '
+        'المهام المنجزة: $doneCount من ${dream.weeklyTasks.length}'
+        '${tasksStr.isNotEmpty ? " | مهام متبقية: $tasksStr" : ""}';
+  }
+
+  void _speakDreamBriefing(DreamRadarProvider dream, String userName) {
+    final pending = dream.weeklyTasks.where((t) => !t.done).toList();
+    final profTitle = dream.selectedProfession.title;
+    final ready = dream.readinessPercent.toStringAsFixed(0);
+    final gap = dream.gapToTarget;
+    final gapText = gap <= 0
+        ? 'أنت حالياً محقق لمعدل ${dream.selectedCollege.name}، حافظ على مستواك!'
+        : 'تحتاج فقط ${gap.toStringAsFixed(1)} درجة للوصول إلى ${dream.selectedCollege.name}.';
+    final taskText = pending.isEmpty
+        ? 'أنجزت كل مهامك الأسبوعية بنجاح!'
+        : 'لديك ${pending.length} مهام متبقية، أهمها: ${pending.first.title} في ${pending.first.subject}.';
+    final answered = _aiProfile?['totalAnswered'] ?? 0;
+    final acc = _aiProfile?['accuracy'] ?? 0;
+    final brief =
+        'أهلاً يا $profTitle $userName. نسبة اقترابك من حلمك هي $ready بالمئة. $gapText '
+        'حللت حتى الآن $answered سؤال بدقة $acc بالمئة. $taskText';
+    _voice.speak(brief);
+  }
+
+  Future<void> _toggleMic() async {
+    if (_voice.isListening.value) {
+      await _voice.stopListening();
+      if (_ctrl.text.trim().isNotEmpty) {
+        _send();
+      }
+      return;
+    }
+    final ok = await _voice.startListening(
+      onResult: (words, isFinal) {
+        if (!mounted) return;
+        _ctrl.text = words;
+        _ctrl.selection = TextSelection.fromPosition(
+          TextPosition(offset: _ctrl.text.length),
+        );
+        if (isFinal && words.trim().isNotEmpty && !_thinking) {
+          _send();
+        }
+      },
+    );
+    if (!ok && mounted) {
+      showAppToast(context, 'تعذر تفعيل الميكروفون أو إذن الصوت', isError: true);
+    }
+  }
+
+  Future<void> _loadAiProfile() async {
+    try {
+      final res = await AiRepository.instance.profile();
+      if (!mounted) return;
+      if (res['profile'] is Map) {
+        setState(() {
+          _aiProfile = Map<String, dynamic>.from(res['profile']);
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _pickImage() async {
@@ -109,6 +190,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         'history': history,
         if (imgBytes != null) 'img': base64Encode(imgBytes),
         if (_generateImageMode) 'generateImage': true,
+        if (mounted && context.read<AuthProvider>().user?.role == 'student')
+          'dreamContext': _buildDreamContext(context.read<DreamRadarProvider>()),
       });
       reply = (res['reply'] ?? '').toString().trim();
       final genB64 = (res['generatedImage'] ?? '').toString().trim();
@@ -132,6 +215,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       _thinking = false;
     });
     _scrollToBottom();
+    if (_autoSpeak) {
+      _voice.speak(reply);
+    }
   }
 
   String _localFallback(String q, String mode) {
@@ -170,6 +256,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final c = context.watch<ThemeProvider>().colors(context);
     final auth = context.watch<AuthProvider>();
     final examsProv = context.watch<StudentExamsProvider>();
+    final dream = context.watch<DreamRadarProvider>();
     final nowMs = auth.nowMs();
     final hasOpenExam = auth.user?.role == 'student' &&
         examsProv.exams.any((e) =>
@@ -226,13 +313,28 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('✦ المساعد الذكي — منهج 2027',
-                  style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      color: c.text)),
+              Expanded(
+                child: Text('✦ المساعد الصوتي الذكي',
+                    style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.text)),
+              ),
+              IconButton(
+                tooltip: _autoSpeak ? 'إيقاف النطق التلقائي' : 'تفعيل النطق التلقائي',
+                onPressed: () {
+                  setState(() => _autoSpeak = !_autoSpeak);
+                  if (!_autoSpeak) _voice.stopSpeaking();
+                },
+                icon: Icon(
+                  _autoSpeak ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                  color: _autoSpeak ? c.primary : c.muted,
+                  size: 21,
+                ),
+              ),
               TextButton.icon(
                 onPressed: () {
+                  _voice.stopSpeaking();
                   setState(() {
                     _messages.removeRange(1, _messages.length);
                   });
@@ -243,6 +345,134 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             ],
           ),
         ),
+        if (auth.user?.role == 'student')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: c.primarySoft,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: c.primary.withValues(alpha: 0.25)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.psychology_rounded,
+                          size: 18, color: c.primary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'حلمك: ${dream.selectedCollege.name} (${dream.readinessPercent.toStringAsFixed(0)}%) · المهام المتبقية: ${dream.weeklyTasks.where((t) => !t.done).length}',
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: c.text),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _voice.isSpeaking,
+                        builder: (_, speaking, __) => TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: () => speaking
+                              ? _voice.stopSpeaking()
+                              : _speakDreamBriefing(
+                                  dream, auth.user?.name ?? ''),
+                          icon: Icon(
+                            speaking
+                                ? Icons.stop_circle_rounded
+                                : Icons.record_voice_over_rounded,
+                            size: 17,
+                            color: c.primary,
+                          ),
+                          label: Text(
+                            speaking ? 'إيقاف' : 'اسمع تقريرك',
+                            style: TextStyle(fontSize: 11.5, color: c.primary),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: (dream.readinessPercent / 100.0).clamp(0.0, 1.0),
+                      minHeight: 5,
+                      backgroundColor: c.surface,
+                      color: c.primary,
+                    ),
+                  ),
+                  if (_aiProfile != null &&
+                      ((_aiProfile!['totalAnswered'] as num?) ?? 0) > 0) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      'بنك س&ج: ${_aiProfile!['totalAnswered']} سؤال · دقة ${_aiProfile!['accuracy']}% · سلسلة ${_aiProfile!['bestStreak']} 🔥',
+                      style: TextStyle(fontSize: 11, color: c.muted),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ActionChip(
+                          avatar: Icon(Icons.track_changes_rounded,
+                              size: 16, color: c.primary),
+                          label: const Text('تقدمي وحلمي',
+                              style: TextStyle(fontSize: 12)),
+                          onPressed: () => _send(
+                            'أخبرني بتقدمي الحالي ومهامي المتبقية وكم اقتربت من حلمي وماذا أفعل اليوم',
+                            'study',
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        ActionChip(
+                          avatar: Icon(Icons.analytics_rounded,
+                              size: 16, color: c.primary),
+                          label: const Text('تحليل أخطائي',
+                              style: TextStyle(fontSize: 12)),
+                          onPressed: () => _send(
+                            'حلّل أخطائي المسجلة في بنك الأسئلة واشرح لي سبب كل خطأ وكيف أتجنبه',
+                            'grade',
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        ActionChip(
+                          avatar: Icon(Icons.event_note_rounded,
+                              size: 16, color: c.primary),
+                          label: const Text('خطة مراجعة لنقاط الضعف',
+                              style: TextStyle(fontSize: 12)),
+                          onPressed: () => _send(
+                            'اعتماداً على نقاط ضعفي المسجلة في حسابي، صمّم لي خطة مراجعة مركزة ومختصرة',
+                            'schedule',
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        ActionChip(
+                          avatar: Icon(Icons.bolt_rounded,
+                              size: 16, color: c.primary),
+                          label: const Text('اختبرني بنقاط ضعفي',
+                              style: TextStyle(fontSize: 12)),
+                          onPressed: () => _send(
+                            'اسألني سؤالاً وزارياً تجريبياً من أضعف فصل عندي لتقويتي فيه',
+                            'study',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         const SizedBox(height: 6),
         Expanded(
           child: ListView.builder(
@@ -316,6 +546,33 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             height: 1.7,
                           ),
                         ),
+                        if (!m.isUser) ...[
+                          const SizedBox(height: 4),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: InkWell(
+                              onTap: () => _voice.speak(m.text),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.volume_up_rounded,
+                                        size: 15, color: c.primary),
+                                    const SizedBox(width: 4),
+                                    Text('استمع',
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.primary)),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -389,7 +646,18 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       onSubmitted: (_) => _send(),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _voice.isListening,
+                    builder: (_, listening, __) => IconButton(
+                      onPressed: _thinking ? null : _toggleMic,
+                      tooltip: listening ? 'إيقاف التسجيل وإرسال' : 'تحدث بالصوت',
+                      icon: Icon(
+                        listening ? Icons.mic_rounded : Icons.mic_none_rounded,
+                        color: listening ? c.no : c.primary,
+                      ),
+                    ),
+                  ),
                   ElevatedButton(
                     onPressed: _thinking ? null : () => _send(),
                     child: const Text(AppStrings.send),

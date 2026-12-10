@@ -49,8 +49,11 @@ class DreamRadarProvider extends ChangeNotifier {
     },
   };
 
+  static const String pendingProfessionKey = 'dream_v1_pending_profession';
+
   String _userCode = 'guest';
   String _collegeId = 'med_mosul';
+  String _professionId = 'prof_doctor';
   double? _customTarget;
   final Map<String, double> _manualOverrides = {};
   final Set<String> _completedTasks = {};
@@ -58,13 +61,24 @@ class DreamRadarProvider extends ChangeNotifier {
   bool _loaded = false;
 
   String get collegeId => _collegeId;
+  String get professionId => _professionId;
   double? get customTarget => _customTarget;
   bool get hasManualOverrides => _manualOverrides.isNotEmpty;
+
+  DreamProfession get selectedProfession {
+    return kIraqiDreamProfessions.firstWhere(
+      (p) => p.id == _professionId,
+      orElse: () => kIraqiDreamProfessions.first,
+    );
+  }
+
+  String formatDisplayName(String rawName) =>
+      selectedProfession.formatName(rawName);
 
   DreamCollege get selectedCollege {
     return kIraqiDreamColleges.firstWhere(
       (c) => c.id == _collegeId,
-      orElse: () => kIraqiDreamColleges[1],
+      orElse: () => kIraqiDreamColleges.first,
     );
   }
 
@@ -77,6 +91,21 @@ class DreamRadarProvider extends ChangeNotifier {
     if (_loaded && _userCode == normalized) return;
     _userCode = normalized;
     _loaded = true;
+
+    final savedProf = PrefsStorage.getString(_key('profession'));
+    final pendingProf = PrefsStorage.getString(pendingProfessionKey);
+    if (pendingProf.isNotEmpty) {
+      _professionId = pendingProf;
+      await PrefsStorage.setString(_key('profession'), pendingProf);
+      await PrefsStorage.setString(pendingProfessionKey, '');
+      final linked = selectedProfession.linkedCollegeId;
+      if (PrefsStorage.getString(_key('college')).isEmpty) {
+        _collegeId = linked;
+        await PrefsStorage.setString(_key('college'), linked);
+      }
+    } else if (savedProf.isNotEmpty) {
+      _professionId = savedProf;
+    }
 
     final savedCollege = PrefsStorage.getString(_key('college'));
     if (savedCollege.isNotEmpty) {
@@ -256,6 +285,19 @@ class DreamRadarProvider extends ChangeNotifier {
       ),
     );
     return tasks;
+  }
+
+  Future<void> selectProfession(String id, {bool syncCollege = true}) async {
+    _professionId = id;
+    await PrefsStorage.setString(_key('profession'), id);
+    if (syncCollege) {
+      final linked = selectedProfession.linkedCollegeId;
+      _collegeId = linked;
+      _customTarget = null;
+      await PrefsStorage.setString(_key('college'), linked);
+      await PrefsStorage.setString(_key('custom_target'), '');
+    }
+    notifyListeners();
   }
 
   Future<void> selectCollege(String id) async {

@@ -2,12 +2,15 @@ import 'dart:io' show File;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/data/ministerial_questions_2027.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/quiz_repository.dart';
+import '../../core/theme/app_theme.dart';
+import '../../models/quiz_model.dart';
 import '../../widgets/status_tag.dart';
 import 'booklet_qa_controller.dart';
 import 'widgets/booklet_qa_widgets.dart';
@@ -23,6 +26,8 @@ class BookletQaScreen extends StatefulWidget {
 class _BookletQaScreenState extends State<BookletQaScreen> {
   final _chapterCtrl = TextEditingController();
   final _textCtrl = TextEditingController();
+  String _wizariYear = 'الكل';
+  String _wizariRound = 'الكل';
   late final BookletQaController _ctrl;
 
   @override
@@ -74,11 +79,52 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
     }
   }
 
+  Future<void> _openEditor(AppThemeColors c, {BankQuestionModel? existing}) async {
+    await BankQuestionEditorSheet.show(
+      context,
+      colors: c,
+      initialSubject: _ctrl.selectedSubject,
+      existing: existing,
+      onSave: (payload) => existing == null
+          ? _ctrl.addQuestion(payload)
+          : _ctrl.updateQuestion(payload),
+    );
+  }
+
+  Future<void> _confirmDelete(BankQuestionModel q) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف السؤال؟'),
+        content: Text(
+          'سيتم حذف هذا السؤال نهائياً من بنك ${q.subject}:
+"${q.text}"',
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _ctrl.deleteQuestion(q.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);
     final role = context.watch<AuthProvider>().user?.role ?? 'student';
     final isMgr = AppConstants.isManager(role);
+    final isOwner = role == 'owner';
 
     return ListenableBuilder(
       listenable: _ctrl,
@@ -93,57 +139,118 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                 child: ExpansionTile(
                   leading: Icon(Icons.verified_rounded, color: c.gold),
                   title: const Text(
-                    'الأسئلة الوزارية — مركز الفحص (2027)',
+                    'أرشيف الأسئلة الوزارية (2015 – 2026) · 0 قراءات',
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
                   ),
                   subtitle: Text(
-                    '${kMinisterialQuestions2027.length} سؤال وجواب نموذجي رسمي للسادس الإعدادي',
+                    'مصنّف حسب المادة والسنة والدور (الأول، الثاني، الثالث، التمهيدي)',
                     style: TextStyle(fontSize: 12, color: c.muted),
                   ),
-                  children: kMinisterialQuestions2027
-                      .map((mq) => Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: c.bg,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: c.border),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${mq.subject} · ${mq.chapter}',
-                                    style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: c.primary),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    mq.question,
-                                    style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.text),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    mq.answer,
-                                    style: TextStyle(
-                                        fontSize: 13,
-                                        color: c.muted,
-                                        height: 1.55),
-                                  ),
-                                ],
-                              ),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: _wizariYear,
+                              isDense: true,
+                              decoration: const InputDecoration(
+                                  labelText: 'السنة', isDense: true),
+                              items: kMinisterialYears
+                                  .map((y) => DropdownMenuItem(
+                                      value: y, child: Text(y)))
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => _wizariYear = v ?? 'الكل'),
                             ),
-                          ))
-                      .toList(),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              value: _wizariRound,
+                              isDense: true,
+                              decoration: const InputDecoration(
+                                  labelText: 'الدور', isDense: true),
+                              items: kMinisterialRounds
+                                  .map((r) => DropdownMenuItem(
+                                      value: r, child: Text(r)))
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => _wizariRound = v ?? 'الكل'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ...kMinisterialQuestions2027
+                        .where((mq) =>
+                            (_ctrl.selectedSubject == 'الكل' ||
+                                mq.subject == _ctrl.selectedSubject) &&
+                            (_wizariYear == 'الكل' || mq.year == _wizariYear) &&
+                            (_wizariRound == 'الكل' ||
+                                mq.round == _wizariRound))
+                        .map((mq) => Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: c.bg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: c.border),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${mq.subject} · ${mq.year} (${mq.round}) · ${mq.chapter}',
+                                      style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: c.primary),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      mq.question,
+                                      style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.text),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      mq.answer,
+                                      style: TextStyle(
+                                          fontSize: 13,
+                                          color: c.muted,
+                                          height: 1.55),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                      child: OutlinedButton.icon(
+                        onPressed: () => launchUrl(
+                          Uri.parse('https://darwinedu.net/questions/sixth_sci/'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: const Text(
+                            'تصفح الأوراق الوزارية الكاملة (2015–2026) مجاناً'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 6),
+              BankInteractiveDashboard(
+                colors: c,
+                controller: _ctrl,
+                isOwner: isOwner,
+                onAddQuestion: () => _openEditor(c),
+              ),
               if (isMgr)
                 BookletManagerUploadCard(
                   colors: c,
@@ -180,13 +287,16 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                                 color: c.text),
                           ),
                         ),
-                        FilterChip(
-                          selected: _ctrl.selfQuizMode,
-                          label: Text(_ctrl.selfQuizMode
-                              ? 'اختبار ذاتي'
-                              : 'مراجعة س&ج'),
-                          onSelected: _ctrl.setSelfQuizMode,
-                        ),
+                        if (isOwner || isMgr)
+                          FilterChip(
+                            selected: _ctrl.soloMode,
+                            label: Text(_ctrl.soloMode
+                                ? 'تحدي فردي'
+                                : 'قائمة الإدارة'),
+                            onSelected: _ctrl.setSoloMode,
+                          )
+                        else
+                          StatusTag('سؤال بسؤال ⚡', tone: TagTone.primary),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -243,6 +353,14 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                     ),
                   ),
                 )
+              else if (_ctrl.soloMode)
+                SoloChallengeQuestionCard(
+                  colors: c,
+                  controller: _ctrl,
+                  canManage: isOwner,
+                  onEdit: isOwner ? (q) => _openEditor(c, existing: q) : null,
+                  onDelete: isOwner ? (q) => _confirmDelete(q) : null,
+                )
               else
                 ...filtered.asMap().entries.map((entry) => BookletQaCard(
                       colors: c,
@@ -253,6 +371,13 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                       pickedOption: _ctrl.pickedOpt[entry.value.id],
                       onReveal: () => _ctrl.reveal(entry.value.id),
                       onPickOption: (i) => _ctrl.pickOption(entry.value.id, i),
+                      canManage: isOwner,
+                      onEdit: isOwner
+                          ? () => _openEditor(c, existing: entry.value)
+                          : null,
+                      onDelete: isOwner
+                          ? () => _confirmDelete(entry.value)
+                          : null,
                     )),
             ],
           ),

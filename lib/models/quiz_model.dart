@@ -182,6 +182,11 @@ class ChallengeModel {
   final int? toTime;
   final String winnerCode;
   final String status;
+  final int? expiresAt;
+  final int? roundEndsAt;
+  final String forfeitedBy;
+  final int? fromAnswered;
+  final int? toAnswered;
 
   const ChallengeModel({
     required this.id,
@@ -197,7 +202,16 @@ class ChallengeModel {
     this.toTime,
     this.winnerCode = '',
     this.status = '',
+    this.expiresAt,
+    this.roundEndsAt,
+    this.forfeitedBy = '',
+    this.fromAnswered,
+    this.toAnswered,
   });
+
+  bool isExpiredAt(int nowMs) =>
+      status == 'expired' ||
+      (status == 'pending' && expiresAt != null && nowMs > expiresAt!);
 
   factory ChallengeModel.fromJson(Map<String, dynamic> j) => ChallengeModel(
         id: (j['id'] ?? '').toString(),
@@ -213,6 +227,11 @@ class ChallengeModel {
         toTime: (j['toTime'] as num?)?.toInt(),
         winnerCode: (j['winnerCode'] ?? '').toString(),
         status: (j['status'] ?? '').toString(),
+        expiresAt: (j['expiresAt'] as num?)?.toInt(),
+        roundEndsAt: (j['roundEndsAt'] as num?)?.toInt(),
+        forfeitedBy: (j['forfeitedBy'] ?? '').toString(),
+        fromAnswered: (j['fromAnswered'] as num?)?.toInt(),
+        toAnswered: (j['toAnswered'] as num?)?.toInt(),
       );
 }
 

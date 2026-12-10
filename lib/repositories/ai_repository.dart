@@ -6,4 +6,6 @@ class AiRepository extends BaseRepository {
 
   Future<Map<String, dynamic>> ask(Map<String, dynamic> body) =>
       api.post('ai/ask', body);
+
+  Future<Map<String, dynamic>> profile() => api.get('ai/profile');
 }

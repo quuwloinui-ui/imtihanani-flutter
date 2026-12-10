@@ -12,7 +12,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 const helperSrc = src.slice(src.indexOf("// ===== دوال مساعدة للمسابقات"));
 // تُقيَّم مرة واحدة كما في الخادم الحقيقي (QLOCK مشترك على مستوى الملف)
-const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz };")();
+const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext };")();
 function block(route) {
   const re = new RegExp('^if \\(p === "' + route.replace(/[/]/g, "\\/") + '"[^\\n]*\\{\\n[\\s\\S]*?^\\}\\n', "m");
   const m = src.match(re);
@@ -49,7 +49,7 @@ function makeEnv() {
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
-    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,J,bad,fget,fset,fupd,fcreate,fq,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz} = ctx;\n" +
+    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,J,bad,fget,fset,fupd,fcreate,fq,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext} = ctx;\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });
@@ -254,3 +254,33 @@ test("/api/quiz/monthly-leaderboard: returns top50 and exact rank", async () => 
   assert.equal(res.body.myScore, 50);
 });
 
+
+test("/api/bank/qa paged solo mode strips answers and paginates", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("qbk/q1", { id: "q1", subject: "الرياضيات", chapter: "التفاضل", type: "mcq", t: "س1", opts: ["أ", "ب"], ans: 1, modelAnswer: "ب", pts: 10 });
+  ctx.db.set("qbk/q2", { id: "q2", subject: "الرياضيات", chapter: "التكامل", type: "mcq", t: "س2", opts: ["ج", "د"], ans: 0, modelAnswer: "ج", pts: 10 });
+  const qaRun = runner(ctx, "/api/bank/qa");
+  const res = await qaRun({ A: student("s1"), req: { method: "GET" }, url: new URL("https://x/y?paged=1&limit=1&offset=0&subject=" + encodeURIComponent("الرياضيات")) });
+  assert.equal(res.body.questions.length, 1);
+  assert.equal(res.body.totalFiltered, 2);
+  assert.equal(res.body.hasMore, true);
+  assert.equal(res.body.questions[0].ans, undefined);
+  assert.equal(res.body.questions[0].modelAnswer, undefined);
+});
+
+test("/api/bank/check records student AI profile and /api/ai/profile summarizes mistakes", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("qbk/q1", { id: "q1", subject: "الفيزياء", chapter: "المتسعات", type: "mcq", t: "ما وحدة السعة؟", opts: ["فولت", "فاراد"], ans: 1, modelAnswer: "الفاراد", pts: 10 });
+  const chkRun = runner(ctx, "/api/bank/check");
+  const r1 = await chkRun({ A: student("s_ai"), body: { id: "q1", choice: 0 } });
+  assert.equal(r1.body.correct, false);
+  assert.equal(r1.body.profileSummary.totalAnswered, 1);
+  assert.equal(r1.body.profileSummary.totalCorrect, 0);
+
+  const profRun = runner(ctx, "/api/ai/profile");
+  const pr = await profRun({ A: student("s_ai"), req: { method: "GET" } });
+  assert.equal(pr.body.profile.totalAnswered, 1);
+  assert.equal(pr.body.profile.weakChapters.length, 1);
+  assert.equal(pr.body.profile.weakChapters[0].chapter, "المتسعات");
+  assert.equal(pr.body.profile.recentMistakes.length, 1);
+});

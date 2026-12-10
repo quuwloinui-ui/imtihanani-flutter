@@ -59,6 +59,35 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     super.dispose();
   }
 
+  Future<void> _confirmForfeit() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('الخروج من الجولة؟'),
+          content: const Text(
+            'إذا خرجت من التحدي قبل انتهاء الوقت ستُلغى الجولة ويُعتبر الطرف الآخر فائزاً تلقائياً.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('متابعة اللعب'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('تأكيد الخروج'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && mounted) {
+      await _ctrl.forfeitAndExit();
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);
@@ -66,45 +95,54 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: SubPageHeader(
-          title: widget.challengeId != null
-              ? '⚔️ تحدي: ${widget.quiz.title}'
-              : widget.quiz.title,
-        ),
-        body: ListenableBuilder(
-          listenable: _ctrl,
-          builder: (context, _) {
-            return Stack(
-              children: [
-                if (_ctrl.finished)
-                  QuizResultView(
-                    colors: c,
-                    controller: _ctrl,
-                    myCode: myCode,
-                  )
-                else if (widget.quiz.questions.isEmpty)
-                  Center(
-                    child: Text(
-                      'لا توجد أسئلة في هذا الامتحان',
-                      style: TextStyle(color: c.muted),
+      child: ListenableBuilder(
+        listenable: _ctrl,
+        builder: (context, _) {
+          final blockBack = widget.challengeId != null && !_ctrl.finished;
+          return PopScope(
+            canPop: !blockBack,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop && blockBack) {
+                _confirmForfeit();
+              }
+            },
+            child: Scaffold(
+              appBar: SubPageHeader(
+                title: widget.challengeId != null
+                    ? '⚔️ تحدي: ${widget.quiz.title}'
+                    : widget.quiz.title,
+              ),
+              body: Stack(
+                children: [
+                  if (_ctrl.finished)
+                    QuizResultView(
+                      colors: c,
+                      controller: _ctrl,
+                      myCode: myCode,
+                    )
+                  else if (widget.quiz.questions.isEmpty)
+                    Center(
+                      child: Text(
+                        'لا توجد أسئلة في هذا الامتحان',
+                        style: TextStyle(color: c.muted),
+                      ),
+                    )
+                  else
+                    QuizQuestionView(colors: c, controller: _ctrl),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: ConfettiWidget(
+                      confettiController: _confetti,
+                      blastDirectionality: BlastDirectionality.explosive,
+                      shouldLoop: false,
+                      numberOfParticles: 45,
                     ),
-                  )
-                else
-                  QuizQuestionView(colors: c, controller: _ctrl),
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: ConfettiWidget(
-                    confettiController: _confetti,
-                    blastDirectionality: BlastDirectionality.explosive,
-                    shouldLoop: false,
-                    numberOfParticles: 45,
                   ),
-                ),
-              ],
-            );
-          },
-        ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

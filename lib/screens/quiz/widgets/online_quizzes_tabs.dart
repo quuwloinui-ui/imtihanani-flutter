@@ -106,7 +106,9 @@ class OnlineQuizzesTabs extends StatelessWidget {
             c.toCode.toLowerCase() == myCode.toLowerCase() &&
             c.toScore == null &&
             c.winnerCode.isEmpty &&
-            c.status != 'declined')
+            c.status != 'declined' &&
+            c.status != 'forfeited' &&
+            !c.isExpiredAt(nowMs))
         .toList();
     final friendReqs = controller.incomingFriendRequests;
     return ListView(
@@ -188,6 +190,13 @@ class OnlineQuizzesTabs extends StatelessWidget {
                     children: [
                       Text('${c.fromName} يتحداك في: ${c.quizTitle}',
                           style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (c.expiresAt != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'ينتهي الطلب خلال ${((c.expiresAt! - nowMs) / 60000).ceil().clamp(1, 5)} دقائق',
+                          style: TextStyle(fontSize: 12, color: colors.muted),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Row(children: [
                         Expanded(

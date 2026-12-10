@@ -675,12 +675,20 @@ class _CollegePickerSheet extends StatefulWidget {
 
 class _CollegePickerSheetState extends State<_CollegePickerSheet> {
   String _cat = 'الكل';
+  String _query = '';
+  final TextEditingController _searchCtrl = TextEditingController();
   late double _customVal;
 
   @override
   void initState() {
     super.initState();
     _customVal = widget.radar.targetAverage;
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -691,11 +699,17 @@ class _CollegePickerSheetState extends State<_CollegePickerSheet> {
       'المجموعة الطبية',
       'الهندسة',
       'التقنية والعلوم',
-      'الإنسانية',
+      'القانون والإدارية',
+      'التربية والإنسانية',
     ];
-    final items = _cat == 'الكل'
-        ? kIraqiDreamColleges
-        : kIraqiDreamColleges.where((x) => x.category == _cat).toList();
+    final q = _query.trim().toLowerCase();
+    final items = kIraqiDreamColleges.where((x) {
+      if (_cat != 'الكل' && x.category != _cat) return false;
+      if (q.isEmpty) return true;
+      return x.name.toLowerCase().contains(q) ||
+          x.university.toLowerCase().contains(q) ||
+          x.category.toLowerCase().contains(q);
+    }).toList();
 
     return Container(
       height: MediaQuery.of(context).size.height * 0.78,
@@ -720,11 +734,29 @@ class _CollegePickerSheetState extends State<_CollegePickerSheet> {
           ),
           const SizedBox(height: 12),
           Text(
-            'اختر كليتك المستهدفة',
+            'اختر كليتك المستهدفة (${kIraqiDreamColleges.length} كلية وتخصص)',
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
               color: c.text,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (v) => setState(() => _query = v),
+            decoration: InputDecoration(
+              hintText: 'ابحث عن الكلية، الجامعة، أو المحافظة...',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
             ),
           ),
           const SizedBox(height: 10),

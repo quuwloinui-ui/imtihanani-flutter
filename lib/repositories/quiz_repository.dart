@@ -7,10 +7,26 @@ class QuizRepository extends BaseRepository {
   Future<Map<String, dynamic>> quizzes() => api.get('quizzes');
   Future<Map<String, dynamic>> challenges() => api.get('challenges');
   Future<Map<String, dynamic>> bank() => api.get('bank');
-  Future<Map<String, dynamic>> qaBank({String? subject}) =>
-      api.get(subject != null && subject.isNotEmpty
-          ? 'bank/qa?subject=${BaseRepository.q(subject)}'
-          : 'bank/qa');
+  Future<Map<String, dynamic>> qaBank({
+    String? subject,
+    String? chapter,
+    String? query,
+    int offset = 0,
+    int limit = 15,
+    bool paged = true,
+  }) {
+    final params = <String>[
+      if (paged) 'paged=1',
+      if (limit > 0) 'limit=$limit',
+      if (offset > 0) 'offset=$offset',
+      if (subject != null && subject.isNotEmpty)
+        'subject=${BaseRepository.q(subject)}',
+      if (chapter != null && chapter.isNotEmpty && chapter != 'الكل')
+        'chapter=${BaseRepository.q(chapter)}',
+      if (query != null && query.isNotEmpty) 'q=${BaseRepository.q(query)}',
+    ];
+    return api.get(params.isEmpty ? 'bank/qa' : 'bank/qa?${params.join('&')}');
+  }
 
   Future<Map<String, dynamic>> createQuiz(Map<String, dynamic> body) =>
       api.post('quiz', body);
@@ -32,8 +48,16 @@ class QuizRepository extends BaseRepository {
       api.post('challenge/create', body);
   Future<Map<String, dynamic>> submitChallenge(Map<String, dynamic> body) =>
       api.post('challenge/submit', body);
+  Future<Map<String, dynamic>> forfeitChallenge(String challengeId) =>
+      api.post('challenge/forfeit', {'challengeId': challengeId});
   Future<Map<String, dynamic>> checkBankAnswer(Map<String, dynamic> body) =>
       api.post('bank/check', body);
+  Future<Map<String, dynamic>> addBankQuestion(Map<String, dynamic> body) =>
+      api.post('bank/add', body);
+  Future<Map<String, dynamic>> updateBankQuestion(Map<String, dynamic> body) =>
+      api.post('bank/update', body);
+  Future<Map<String, dynamic>> deleteBankQuestion(String id) =>
+      api.post('bank/delete', {'id': id});
 
   Future<Map<String, dynamic>> friends() => api.get('friends');
   Future<Map<String, dynamic>> addFriend(String code) =>

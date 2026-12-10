@@ -46,7 +46,7 @@ class QuizPlayController extends ChangeNotifier {
 
   void init() {
     answers = List<int?>.filled(quiz.questions.length, null);
-    remainingSec = quiz.mins * 60;
+    remainingSec = challengeId != null ? 10 * 60 : quiz.mins * 60;
     if (challengeId == null) {
       final nowMs = authProvider.nowMs();
       final windowSec =
@@ -177,6 +177,30 @@ class QuizPlayController extends ChangeNotifier {
         _notify();
         onError(e.toString());
       }
+    }
+  }
+
+  Future<void> forfeitAndExit() async {
+    if (finished || challengeId == null) return;
+    _timer?.cancel();
+    submitting = true;
+    _notify();
+    try {
+      final res = await _repository.forfeitChallenge(challengeId!);
+      if (_disposed) return;
+      if (res['challenge'] is Map) {
+        challengeResult = ChallengeModel.fromJson(
+            Map<String, dynamic>.from(res['challenge']));
+      }
+      finished = true;
+      submitting = false;
+      _notify();
+    } catch (e, st) {
+      AppLog.error('quiz.forfeit', e, st);
+      if (_disposed) return;
+      finished = true;
+      submitting = false;
+      _notify();
     }
   }
 
