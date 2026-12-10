@@ -37,6 +37,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Map<String, dynamic>? _aiProfile;
   final AiVoiceService _voice = AiVoiceService();
   bool _autoSpeak = true;
+  bool _liveVoiceMode = false;
 
   @override
   void initState() {
@@ -102,6 +103,20 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         'أهلاً يا $profTitle $userName. نسبة اقترابك من حلمك هي $ready بالمئة. $gapText '
         'حللت حتى الآن $answered سؤال بدقة $acc بالمئة. $taskText';
     _voice.speak(brief);
+  }
+
+  Future<void> _toggleLiveVoice() async {
+    final next = !_liveVoiceMode;
+    setState(() {
+      _liveVoiceMode = next;
+      if (next) _autoSpeak = true;
+    });
+    if (!next) {
+      await _voice.stopSpeaking();
+      await _voice.stopListening();
+      return;
+    }
+    await _toggleMic();
   }
 
   Future<void> _toggleMic() async {
@@ -215,8 +230,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       _thinking = false;
     });
     _scrollToBottom();
-    if (_autoSpeak) {
-      _voice.speak(reply);
+    if (_autoSpeak || _liveVoiceMode) {
+      _voice.speak(
+        reply,
+        onComplete: () {
+          if (mounted && _liveVoiceMode && !_thinking) {
+            _toggleMic();
+          }
+        },
+      );
     }
   }
 
@@ -320,6 +342,27 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         fontWeight: FontWeight.w700,
                         color: c.text)),
               ),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  backgroundColor: _liveVoiceMode ? c.noBg : c.primarySoft,
+                ),
+                onPressed: _toggleLiveVoice,
+                icon: Icon(
+                  _liveVoiceMode ? Icons.graphic_eq_rounded : Icons.record_voice_over_rounded,
+                  size: 17,
+                  color: _liveVoiceMode ? c.no : c.primary,
+                ),
+                label: Text(
+                  _liveVoiceMode ? 'إيقاف الصوت' : 'محادثة صوتية',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: _liveVoiceMode ? c.no : c.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
               IconButton(
                 tooltip: _autoSpeak ? 'إيقاف النطق التلقائي' : 'تفعيل النطق التلقائي',
                 onPressed: () {

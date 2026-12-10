@@ -14,14 +14,16 @@ class AiVoiceService {
   bool _ttsInit = false;
   bool _sttAvailable = false;
   bool _disposed = false;
+  int _speakGen = 0;
 
   Future<void> _ensureTts() async {
     if (_ttsInit || _disposed) return;
     _ttsInit = true;
     try {
+      await _tts.awaitSpeakCompletion(true);
       await _tts.setVolume(1.0);
-      await _tts.setSpeechRate(0.48);
-      await _tts.setPitch(1.02);
+      await _tts.setSpeechRate(kIsWeb ? 0.92 : 0.55);
+      await _tts.setPitch(1.0);
       final langs = await _tts.getLanguages;
       if (langs is List) {
         final strLangs = langs.map((e) => e.toString()).toList();
@@ -32,19 +34,37 @@ class AiVoiceService {
         } else {
           final ar = strLangs.firstWhere(
             (l) => l.toLowerCase().startsWith('ar'),
-            orElse: () => 'ar',
+            orElse: () => 'ar-SA',
           );
           await _tts.setLanguage(ar);
         }
       } else {
         await _tts.setLanguage('ar-SA');
       }
-      _tts.setStartHandler(() {
-        if (!_disposed) isSpeaking.value = true;
-      });
-      _tts.setCompletionHandler(() {
-        if (!_disposed) isSpeaking.value = false;
-      });
+      try {
+        final voices = await _tts.getVoices;
+        if (voices is List) {
+          final arVoices = voices.whereType<Map>().where((v) {
+            final loc = (v['locale'] ?? '').toString().toLowerCase();
+            return loc.startsWith('ar');
+          }).toList();
+          if (arVoices.isNotEmpty) {
+            final best = arVoices.firstWhere(
+              (v) {
+                final loc = (v['locale'] ?? '').toString().toLowerCase();
+                return loc.contains('iq') || loc.contains('sa');
+              },
+              orElse: () => arVoices.first,
+            );
+            final name = (best['name'] ?? '').toString();
+            final locale = (best['locale'] ?? '').toString();
+            if (name.isNotEmpty && locale.isNotEmpty) {
+              await _tts.setVoice({'name': name, 'locale': locale});
+            }
+          }
+        }
+      } catch (_) {}
+
       _tts.setCancelHandler(() {
         if (!_disposed) isSpeaking.value = false;
       });
@@ -56,26 +76,64 @@ class AiVoiceService {
 
   static String cleanForSpeech(String raw) {
     return raw
-        .replaceAll(RegExp(r'[\*#_`~•✦🎯🔥⚡🧠🔍📅🏆⚔️🎓💪✨📷⏳]'), ' ')
+        .replaceAll('Δ', ' دلتا ')
+        .replaceAll('°C', ' درجة سيليزية ')
+        .replaceAll('←', ' يعطي ')
+        .replaceAll('→', ' يعطي ')
+        .replaceAll('×', ' ضرب ')
+        .replaceAll('÷', ' تقسيم ')
+        .replaceAll('=', ' يساوي ')
+        .replaceAll('²', ' تربيع ')
+        .replaceAll('³', ' تكعيب ')
+        .replaceAll(RegExp(r'[\*#_`~•✦🎯🔥⚡🧠🔍📅🏆⚔️🎓💪✨📷⏳🎙️✅❌]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
 
-  Future<void> speak(String text) async {
+  static List<String> _splitSentences(String text) {
+    final rawParts = text.split(RegExp(r'(?<=[.!؟،\n])\s+'));
+    final chunks = <String>[];
+    var buf = '';
+    for (final p in rawParts) {
+      final t = p.trim();
+      if (t.isEmpty) continue;
+      if ((buf.length + t.length) < 160) {
+        buf = buf.isEmpty ? t : '$buf، $t';
+      } else {
+        if (buf.isNotEmpty) chunks.add(buf);
+        buf = t;
+      }
+    }
+    if (buf.isNotEmpty) chunks.add(buf);
+    return chunks.isEmpty && text.isNotEmpty ? [text] : chunks;
+  }
+
+  Future<void> speak(String text, {VoidCallback? onComplete}) async {
     final cleaned = cleanForSpeech(text);
     if (cleaned.isEmpty || _disposed) return;
+    final gen = ++_speakGen;
     await stopListening();
     await _ensureTts();
     try {
       await _tts.stop();
+      if (_disposed || gen != _speakGen) return;
       isSpeaking.value = true;
-      await _tts.speak(cleaned);
+      final parts = _splitSentences(cleaned);
+      for (final part in parts) {
+        if (_disposed || gen != _speakGen) break;
+        await _tts.speak(part);
+      }
+      if (!_disposed && gen == _speakGen) {
+        isSpeaking.value = false;
+        onComplete?.call();
+      }
     } catch (_) {
-      if (!_disposed) isSpeaking.value = false;
+      if (!_disposed && gen == _speakGen) isSpeaking.value = false;
     }
   }
 
   Future<void> stopSpeaking() async {
+    _speakGen++;
     try {
       await _tts.stop();
     } catch (_) {}
@@ -104,7 +162,11 @@ class AiVoiceService {
       if (!_sttAvailable) return false;
       isListening.value = true;
       await _stt.listen(
-        listenOptions: SpeechListenOptions(localeId: 'ar-IQ'),
+        listenOptions: SpeechListenOptions(
+          localeId: 'ar-IQ',
+          partialResults: true,
+        ),
+        pauseFor: const Duration(seconds: 3),
         onResult: (res) {
           if (_disposed) return;
           onResult(res.recognizedWords, res.finalResult);
@@ -131,6 +193,7 @@ class AiVoiceService {
 
   void dispose() {
     _disposed = true;
+    _speakGen++;
     _tts.stop();
     _stt.stop();
     isSpeaking.dispose();

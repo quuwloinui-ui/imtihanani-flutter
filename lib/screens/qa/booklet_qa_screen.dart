@@ -2,12 +2,12 @@ import 'dart:io' show File;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/data/ministerial_questions_2027.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../repositories/ai_repository.dart';
 import '../../repositories/quiz_repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/quiz_model.dart';
@@ -28,6 +28,76 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
   final _textCtrl = TextEditingController();
   String _wizariYear = 'الكل';
   String _wizariRound = 'الكل';
+  bool _loadingWizari = false;
+  String? _wizariError;
+  final List<MinisterialQaItem> _extraWizari = [];
+
+  Future<void> _fetchFromExamCenter() async {
+    if (_loadingWizari) return;
+    final subj = _ctrl.selectedSubject == 'الكل' ? 'الكيمياء' : _ctrl.selectedSubject;
+    final yr = _wizariYear == 'الكل' ? '2025' : _wizariYear;
+    final rnd = _wizariRound == 'الكل' ? 'الدور الأول' : _wizariRound;
+    setState(() {
+      _loadingWizari = true;
+      _wizariError = null;
+    });
+    try {
+      final res = await AiRepository.instance.ask({
+        'subject': subj,
+        'chapter': 'الأسئلة الوزارية — مركز الفحص ($yr $rnd)',
+        'message':
+            'أعطني 3 أسئلة وزارية حقيقية ومطابقة لأسئلة مركز الفحص التابع لوزارة التربية العراقية للصف السادس الإعدادي العلمي في مادة ($subj) لسنة ($yr) ($rnd) مع الأجوبة النموذجية المعتمدة في مركز الفحص حصراً.\n'
+            'التزم بالتنسيق التالي لكل سؤال بدون أي مقدمات:\n'
+            'سؤال: [نص السؤال الوزاري]\n'
+            'الفصل: [اسم الفصل]\n'
+            'جواب: [الجواب النموذجي الكامل لمركز الفحص]\n'
+            '---',
+      });
+      final reply = (res['reply'] ?? res['answer'] ?? res['text'] ?? '').toString().trim();
+      final parsed = <MinisterialQaItem>[];
+      for (final block in reply.split(RegExp(r'-{3,}'))) {
+        final b = block.trim();
+        if (b.isEmpty) continue;
+        final qMatch = RegExp(r'سؤال\s*:\s*(.+?)(?=\n(?:الفصل|جواب)\s*:|$)', dotAll: true).firstMatch(b);
+        final cMatch = RegExp(r'الفصل\s*:\s*(.+?)(?=\n(?:جواب)\s*:|$)', dotAll: true).firstMatch(b);
+        final aMatch = RegExp(r'جواب\s*:\s*(.+)', dotAll: true).firstMatch(b);
+        final qText = qMatch?.group(1)?.trim() ?? '';
+        final aText = aMatch?.group(1)?.trim() ?? '';
+        if (qText.isNotEmpty && aText.isNotEmpty) {
+          parsed.add(MinisterialQaItem(
+            subject: subj,
+            chapter: cMatch?.group(1)?.trim().isNotEmpty == true ? cMatch!.group(1)!.trim() : 'مركز الفحص',
+            year: yr,
+            round: rnd,
+            question: qText,
+            answer: aText,
+          ));
+        }
+      }
+      if (!mounted) return;
+      if (parsed.isEmpty && reply.isNotEmpty) {
+        parsed.add(MinisterialQaItem(
+          subject: subj,
+          chapter: 'مركز الفحص الرسمي',
+          year: yr,
+          round: rnd,
+          question: 'أسئلة وزارية ($subj — $yr $rnd)',
+          answer: reply,
+        ));
+      }
+      setState(() {
+        _extraWizari.insertAll(0, parsed);
+        _loadingWizari = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingWizari = false;
+        _wizariError = 'تعذّر جلب أسئلة مركز الفحص حالياً: $e';
+      });
+    }
+  }
+
   late final BookletQaController _ctrl;
 
   @override
@@ -182,7 +252,7 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                         ],
                       ),
                     ),
-                    ...kMinisterialQuestions2027
+                    ...[..._extraWizari, ...kMinisterialQuestions2027]
                         .where((mq) =>
                             (_ctrl.selectedSubject == 'الكل' ||
                                 mq.subject == _ctrl.selectedSubject) &&
@@ -228,16 +298,29 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                                 ),
                               ),
                             )),
+                    if (_wizariError != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                        child: Text(
+                          _wizariError!,
+                          style: TextStyle(color: c.no, fontSize: 12.5),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-                      child: OutlinedButton.icon(
-                        onPressed: () => launchUrl(
-                          Uri.parse('https://darwinedu.net/questions/sixth_sci/'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                        label: const Text(
-                            'تصفح الأوراق الوزارية الكاملة (2015–2026) مجاناً'),
+                      child: ElevatedButton.icon(
+                        onPressed: _loadingWizari ? null : _fetchFromExamCenter,
+                        icon: _loadingWizari
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.account_balance_rounded, size: 18),
+                        label: Text(_loadingWizari
+                            ? 'جارٍ الجلب من مركز الفحص…'
+                            : 'جلب أسئلة إضافية وفق مركز الفحص (2015–2026)'),
                       ),
                     ),
                   ],

@@ -737,11 +737,20 @@ async function api(env, req, url) {
     const idToken = String(body.idToken || "").trim();
     const accessToken = String(body.accessToken || "").trim();
     if (!idToken && !accessToken) return bad("رمز Google مفقود");
-    const gr = idToken
-      ? await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken))
-      : await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + accessToken } });
-    const gj = await gr.json().catch(() => ({}));
-    if (!gr.ok || !gj.sub || gj.email_verified === "false") return bad("فشل التحقق من حساب Google", 401);
+    let gj = {};
+    let ok = false;
+    if (idToken) {
+      const gr = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
+      gj = await gr.json().catch(() => ({}));
+      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== "false";
+    } else if (accessToken) {
+      const gr = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+        headers: { Authorization: "Bearer " + accessToken },
+      });
+      gj = await gr.json().catch(() => ({}));
+      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== false;
+    }
+    if (!ok) return bad("فشل التحقق من حساب Google", 401);
     const code = "g_" + String(gj.sub).slice(-10).toLowerCase();
     let u = await fget(env, "usr", code).catch(() => null);
     if (!u) {
