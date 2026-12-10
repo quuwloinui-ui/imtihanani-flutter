@@ -154,9 +154,21 @@
     if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
     const nx = addMonth(Date.now());
     await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx, lastActivatedAt: Date.now() });
-    if (body.requestId) await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now() }).catch(() => {});
+    if (body.requestId) {
+      await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now() }).catch(() => {});
+    }
     bust("stu"); bust("usr:"); bust("acc:");
     return J({ ok: true, subEnd: nx });
+  }
+  if (p === "/api/subscription/reject" && req.method === "POST" && ADM.includes(A.r)) {
+    if (body.requestId) {
+      await fupd(env, "subreq", String(body.requestId), { status: "rejected", by: A.c, rejectedAt: Date.now() }).catch(() => {});
+    }
+    if (body.lock === true && body.code) {
+      await fupd(env, "usr", lc(body.code), { locked: true }).catch(() => {});
+    }
+    bust("stu"); bust("usr:"); bust("acc:");
+    return J({ ok: true });
   }
   if (p === "/api/subscription/generate-code" && req.method === "POST" && ADM.includes(A.r)) {
     const code = lc(body.code);
@@ -180,7 +192,9 @@
       await fupd(env, "actcode", inputCode, { used: true, usedBy: A.c, usedAt: Date.now() });
     } else {
       const expected = String(u.monthlyCode || "").trim().toUpperCase();
-      if (!expected || u.monthlyCodeUsed === true || expected !== inputCode) return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
+      if (!expected || u.monthlyCodeUsed === true || expected !== inputCode) {
+        return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
+      }
     }
     const nx = addMonth(Date.now());
     await fupd(env, "usr", A.c, { locked: false, subEnd: nx, exp: nx, monthlyCode: inputCode, monthlyCodeUsed: true, lastActivatedAt: Date.now() });

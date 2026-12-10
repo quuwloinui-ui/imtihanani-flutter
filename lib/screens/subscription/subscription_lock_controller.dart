@@ -50,9 +50,14 @@ class SubscriptionLockController extends ChangeNotifier {
     if (st == 'active') {
       onMessage('تم تفعيل اشتراكك الشهري بنجاح! 🎉');
     } else if (st == 'trial') {
-      onMessage('حسابك في فترة التجربة المجانية (3 ساعات) — أدخل رمز التفعيل للاشتراك الشهري');
+      onMessage(
+        'حسابك في فترة التجربة المجانية (3 ساعات) — أدخل رمز التفعيل للاشتراك الشهري',
+      );
     } else {
-      onMessage('لا يزال الاشتراك بانتظار موافقة المدير أو إدخال الرمز', isError: true);
+      onMessage(
+        'لا يزال الاشتراك بانتظار موافقة المدير أو إدخال الرمز',
+        isError: true,
+      );
     }
   }
 

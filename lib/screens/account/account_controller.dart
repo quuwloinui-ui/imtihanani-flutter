@@ -155,98 +155,117 @@ class AccountController extends ChangeNotifier {
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
       showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-                title: const Text('طلبات تفعيل الاشتراك'),
-                content: SizedBox(
-                    width: 420,
-                    child: list.isEmpty
-                        ? const Text('لا توجد طلبات حالياً')
-                        : ListView.builder(
-                            shrinkWrap: true,
-                            itemCount: list.length,
-                            itemBuilder: (_, i) {
-                              final r = list[i];
-                              final ok = r['status'] == 'approved';
-                              final info = [
-                                'الكود: ${r['code']}',
-                                if ((r['monthlyCode'] ?? '').toString().isNotEmpty)
-                                  'الرمز الشهري: ${r['monthlyCode']}',
-                              ].join(' · ');
-                              return ListTile(
-                                  title: Text(
-                                      (r['fullName'] ?? r['name'] ?? '')
-                                          .toString(),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700)),
-                                  subtitle: Text(info,
-                                      style: const TextStyle(fontSize: 12)),
-                                  trailing: ok
-                                      ? const StatusTag('مفعّل',
-                                          tone: TagTone.green)
-                                      : ElevatedButton(
-                                          onPressed: () async {
-                                            final actRes = await AuthRepository
-                                                .instance
-                                                .activateSubscription({
-                                              'code': r['code'],
-                                              'requestId': r['id']
-                                            });
-                                            final mc = (actRes['monthlyCode'] ?? '').toString();
-                                            if (ctx.mounted) Navigator.pop(ctx);
-                                            if (context.mounted) {
-                                              showAppToast(
-                                                  context,
-                                                  mc.isNotEmpty
-                                                      ? 'تم تفعيل الطالب لمدة شهر ✅ · الرمز: $mc'
-                                                      : 'تم تفعيل الطالب لمدة شهر ✅');
-                                            }
-                                          },
-                                          child: const Text('تفعيل شهر')));
-                            },
-                          )),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('إغلاق'))
-                ],
-              ));
-    } catch (e) {
-      if (context.mounted) showAppToast(context, e.toString(), isError: true);
-    }
-  }
-
-  Future<void> deleteAccount(BuildContext context) async {
-    final ok = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-                title: const Text('حذف الحساب نهائياً'),
-                content: const Text(
-                    'سيتم حذف حسابك وجميع بياناتك الشخصية واشتراكك وقائمة أصدقائك نهائياً ولا يمكن التراجع عن هذا الإجراء.'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('إلغاء')),
-                  ElevatedButton(
-                      style:
-                          ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('حذف نهائي'))
-                ]));
-    if (ok != true || !context.mounted) return;
-    try {
-      context.read<ChatProvider>().clear();
-      context.read<UploadQueueProvider>().clear();
-      await auth.deleteAccount(context.read<ThemeProvider>());
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDlgState) => AlertDialog(
+            title: const Text('طلبات المصادقة والاشتراك'),
+            content: SizedBox(
+              width: 440,
+              child: list.isEmpty
+                  ? const Text('لا توجد طلبات مصادقة حالياً')
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: list.length,
+                      separatorBuilder: (_, __) => const Divider(height: 14),
+                      itemBuilder: (_, i) {
+                        final r = list[i];
+                        final st = (r['status'] ?? 'pending').toString();
+                        final name = (r['fullName'] ?? r['name'] ?? '').toString();
+                        final info = [
+                          'الكود: ${r['code']}',
+                          if ((r['monthlyCode'] ?? '').toString().isNotEmpty)
+                            'الرمز: ${r['monthlyCode']}',
+                        ].join(' · ');
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    name.isEmpty ? 'طالب' : name,
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                                if (st == 'approved')
+                                  const StatusTag('مقبول ✅', tone: TagTone.green)
+                                else if (st == 'rejected')
+                                  const StatusTag('مرفوض ❌', tone: TagTone.red)
+                                else
+                                  const StatusTag('قيد الانتظار', tone: TagTone.orange),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(info, style: const TextStyle(fontSize: 12)),
+                            if (st != 'approved' && st != 'rejected') ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      onPressed: () async {
+                                        try {
+                                          await AuthRepository.instance.activateSubscription({
+                                            'code': r['code'],
+                                            'requestId': r['id'],
+                                          });
+                                          setDlgState(() => r['status'] = 'approved');
+                                          if (context.mounted) {
+                                            showAppToast(context, 'تمت الموافقة وتفعيل الطالب لمدة شهر ✅');
+                                          }
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            showAppToast(context, e.toString(), isError: true);
+                                          }
+                                        }
+                                      },
+                                      icon: const Icon(Icons.check_circle_outline, size: 18),
+                                      label: const Text('موافقة'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () async {
+                                        try {
+                                          await AuthRepository.instance.rejectSubscriptionRequest({
+                                            'code': r['code'],
+                                            'requestId': r['id'],
+                                          });
+                                          setDlgState(() => r['status'] = 'rejected');
+                                          if (context.mounted) {
+                                            showAppToast(context, 'تم رفض الطلب ❌');
+                                          }
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            showAppToast(context, e.toString(), isError: true);
+                                          }
+                                        }
+                                      },
+                                      icon: const Icon(Icons.cancel_outlined, size: 18, color: Colors.redAccent),
+                                      label: const Text('رفض', style: TextStyle(color: Colors.redAccent)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          ),
+        ),
+      );
     } catch (e) {
       if (context.mounted) showAppToast(context, e.toString(), isError: true);
     }
-  }
-
-  Future<void> logout(BuildContext context) async {
-    context.read<ChatProvider>().clear();
-    context.read<UploadQueueProvider>().clear();
-    await auth.logout(context.read<ThemeProvider>());
   }
 
   @override
