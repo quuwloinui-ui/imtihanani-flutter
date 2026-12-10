@@ -826,6 +826,31 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                     tone: TagTone.green),
               ],
             ),
+            if (ctrl.srsDueCount > 0 || ctrl.wrongCountFor(q.id) > 0) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (ctrl.wrongCountFor(q.id) > 0)
+                    StatusTag(
+                      '🔁 تكرار متباعد (أخطأت سابقاً ${ctrl.wrongCountFor(q.id)}×)',
+                      tone: TagTone.red,
+                    ),
+                  if (ctrl.srsDueCount > 0)
+                    FilterChip(
+                      selected: ctrl.srsDueOnly,
+                      label: Text(
+                        'مراجعة أخطائي (${ctrl.srsDueCount})',
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onSelected: ctrl.setSrsDueOnly,
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(99),

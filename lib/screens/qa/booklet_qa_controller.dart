@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/constants/app_constants.dart';
 import '../../models/quiz_model.dart';
 import '../../repositories/quiz_repository.dart';
+import '../../services/srs_service.dart';
 
 class BookletQaController extends ChangeNotifier {
   BookletQaController({
@@ -14,6 +15,7 @@ class BookletQaController extends ChangeNotifier {
 
   final void Function(String message, {bool isError}) onMessage;
   final QuizRepository _repository;
+  final SrsService _srs = SrsService();
 
   String selectedSubject = 'الكل';
   String selectedChapter = 'الكل';
@@ -22,6 +24,7 @@ class BookletQaController extends ChangeNotifier {
   bool loadingMore = false;
   bool checking = false;
   bool soloMode = true;
+  bool srsDueOnly = false;
   bool selfQuizMode = true;
 
   List<BankQuestionModel> questions = [];
@@ -90,6 +93,16 @@ class BookletQaController extends ChangeNotifier {
 
   bool isQuestionAnswered(String id) =>
       gradedResults.containsKey(id) || revealed[id] == true;
+
+  int get srsDueCount => _srs.dueCount(questions);
+  int wrongCountFor(String id) => _srs.wrongCountFor(id);
+
+  void setSrsDueOnly(bool value) {
+    srsDueOnly = value;
+    currentIndex = 0;
+    questions = _srs.prioritize(questions, dueOnly: srsDueOnly);
+    _notify();
+  }
 
   bool get isCurrentAnswered {
     final q = currentQuestion;
@@ -231,6 +244,18 @@ class BookletQaController extends ChangeNotifier {
   }
 
   void _applyGradeResult(String qId, Map<String, dynamic> res) {
+    final isOk = res['correct'] == true;
+    _srs.recordAttempt(qId, isOk);
+    if (!isOk && soloMode) {
+      final idx = questions.indexWhere((x) => x.id == qId);
+      if (idx >= 0) {
+        final copy = questions[idx];
+        final insertAt = (idx + 3 < questions.length) ? idx + 3 : questions.length;
+        if (!questions.sublist(idx + 1).any((x) => x.id == qId)) {
+          questions.insert(insertAt, copy);
+        }
+      }
+    }
     gradedResults[qId] = Map<String, dynamic>.from(res);
     revealed[qId] = true;
     sessionAnswered++;
@@ -252,6 +277,12 @@ class BookletQaController extends ChangeNotifier {
     if (!isCurrentAnswered) return;
     if (currentIndex + 1 < questions.length) {
       currentIndex++;
+      final nextQ = questions[currentIndex];
+      if (questions.indexWhere((x) => x.id == nextQ.id) < currentIndex) {
+        gradedResults.remove(nextQ.id);
+        revealed.remove(nextQ.id);
+        pickedOpt.remove(nextQ.id);
+      }
       _notify();
       if (currentIndex >= questions.length - 3 && hasMore && !loadingMore) {
         await loadMore();
@@ -296,10 +327,12 @@ class BookletQaController extends ChangeNotifier {
         paged: true,
       );
       if (_disposed) return;
-      questions = ((res['questions'] as List?) ?? [])
+      await _srs.ensureLoaded();
+      final loadedList = ((res['questions'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => BankQuestionModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
+      questions = _srs.prioritize(loadedList, dueOnly: srsDueOnly);
       _applyMeta(res);
       loading = false;
       _notify();
