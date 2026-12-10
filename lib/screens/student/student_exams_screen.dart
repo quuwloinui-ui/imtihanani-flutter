@@ -11,7 +11,10 @@ import '../../models/submission_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/skeleton_loader.dart';
 import '../../widgets/status_tag.dart';
+import '../../providers/dream_radar_provider.dart';
+import 'dream_radar_screen.dart';
 import 'student_exam_detail_screen.dart';
+import 'widgets/dream_radar_summary_card.dart';
 
 class StudentExamsScreen extends StatefulWidget {
   const StudentExamsScreen({super.key});
@@ -39,7 +42,15 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _load() => _vm.load(context.read<AuthProvider>());
+  Future<void> _load() async {
+    final auth = context.read<AuthProvider>();
+    final radar = context.read<DreamRadarProvider>();
+    await radar.ensureLoaded(auth.user?.code ?? 'guest');
+    await _vm.load(auth);
+    if (mounted) {
+      radar.syncFromExams(_vm.exams, _vm.mine);
+    }
+  }
 
   @override
   void dispose() {
@@ -120,6 +131,12 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
             ],
           ),
           const SizedBox(height: 12),
+
+          // بطاقة رادار حلمك (مُحاكي القبول المركزي)
+          DreamRadarSummaryCard(
+            onOpen: () => AppNav.push(context, const DreamRadarScreen()),
+          ),
+          const SizedBox(height: 6),
 
           // بطاقة أحدث نتيجة مصححة — تصميم الزمرد الملكي الفاخر
           if (latestGraded != null)

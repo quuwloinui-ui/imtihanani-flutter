@@ -10,6 +10,7 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/student_exams_provider.dart';
+import 'providers/dream_radar_provider.dart';
 import 'repositories/auth_repository.dart';
 import 'providers/chat_provider.dart';
 import 'providers/upload_queue_provider.dart';
@@ -70,6 +71,7 @@ Future<void> main() async {
         ChangeNotifierProvider(create: (_) => ChatProvider()),
         ChangeNotifierProvider(create: (_) => UploadQueueProvider()),
         ChangeNotifierProvider(create: (_) => StudentExamsProvider()),
+        ChangeNotifierProvider(create: (_) => DreamRadarProvider()),
       ],
       child: const ImtihananiApp(),
     ),
