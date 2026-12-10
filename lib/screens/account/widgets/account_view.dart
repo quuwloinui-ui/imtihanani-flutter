@@ -57,7 +57,7 @@ class AccountView extends StatelessWidget {
                       onPressed: () =>
                           controller.showSubscriptionRequests(context),
                       icon: const Icon(Icons.verified_user_outlined),
-                      label: const Text('طلبات المصادقة والاشتراك (موافقة / رفض)'),
+                      label: const Text('طلبات تفعيل الاشتراك'),
                     ),
                     const SizedBox(height: 8),
                   ],

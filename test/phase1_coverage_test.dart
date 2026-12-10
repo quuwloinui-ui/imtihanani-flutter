@@ -234,7 +234,7 @@ void main() {
       expect(AppTheme.colorsFor(Brightness.light, '#FFFFFF').primary,
           isNot(AppTheme.defaultPrimary));
       expect(AppTheme.colorsFor(Brightness.dark, '#000000').bg,
-          const Color(0xFF080C10));
+          const Color(0xFF051410));
     });
   });
 }

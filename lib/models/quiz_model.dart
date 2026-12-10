@@ -181,6 +181,7 @@ class ChallengeModel {
   final int? toScore;
   final int? toTime;
   final String winnerCode;
+  final String status;
 
   const ChallengeModel({
     required this.id,
@@ -195,6 +196,7 @@ class ChallengeModel {
     this.toScore,
     this.toTime,
     this.winnerCode = '',
+    this.status = '',
   });
 
   factory ChallengeModel.fromJson(Map<String, dynamic> j) => ChallengeModel(
@@ -210,6 +212,7 @@ class ChallengeModel {
         toScore: (j['toScore'] as num?)?.toInt(),
         toTime: (j['toTime'] as num?)?.toInt(),
         winnerCode: (j['winnerCode'] ?? '').toString(),
+        status: (j['status'] ?? '').toString(),
       );
 }
 

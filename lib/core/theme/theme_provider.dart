@@ -51,9 +51,13 @@ class ThemeProvider extends ChangeNotifier {
     if (sync) _scheduleSync();
   }
 
+  bool isDark(BuildContext context) =>
+      _mode == 'dark' ||
+      (_mode.isEmpty &&
+          MediaQuery.platformBrightnessOf(context) == Brightness.dark);
+
   Future<void> toggleDarkLight(BuildContext context) async {
-    final isDark = _mode == 'dark' || (_mode.isEmpty && MediaQuery.platformBrightnessOf(context) == Brightness.dark);
-    await setMode(isDark ? 'light' : 'dark');
+    await setMode(isDark(context) ? 'light' : 'dark');
   }
 
   Future<void> setThemeColor(String hex, {bool sync = true}) async {

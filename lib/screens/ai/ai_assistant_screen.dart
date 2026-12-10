@@ -379,10 +379,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       controller: _ctrl,
                       maxLines: 3,
                       minLines: 1,
-                      decoration: const InputDecoration(
-                        hintText: _generateImageMode ? 'صف الصورة أو المخطط المطلوب توليده…' : 'اسأل في منهج 2027 أو أرفق إجابتك لتحليلها…',
-                        contentPadding:
-                            EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: InputDecoration(
+                        hintText: _generateImageMode
+                            ? 'صف الصورة أو المخطط المطلوب توليده…'
+                            : 'اسأل في منهج 2027 أو أرفق إجابتك لتحليلها…',
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 10),
                       ),
                       onSubmitted: (_) => _send(),
                     ),
