@@ -401,7 +401,7 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
                 child: _SectionTitle(
                   title: 'محاكي «ماذا لو؟» للمواد',
                   subtitle: 'حرّك الدرجات لترى أثرها على معدلك',
-                  icon: Icons.sliders_rounded,
+                  icon: Icons.tune_rounded,
                   color: c.primary,
                 ),
               ),
