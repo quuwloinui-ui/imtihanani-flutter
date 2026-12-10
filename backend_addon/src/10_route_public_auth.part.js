@@ -17,8 +17,11 @@ async function api(env, req, url) {
     if (!ipRate("login|" + ip, 2500, 60000)) return bad("طلبات كثيرة، حاول بعد قليل", 429);
     const body = await req.json().catch(() => ({}));
     const idToken = String(body.idToken || "").trim();
-    if (!idToken) return bad("رمز Google مفقود");
-    const gr = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
+    const accessToken = String(body.accessToken || "").trim();
+    if (!idToken && !accessToken) return bad("رمز Google مفقود");
+    const gr = idToken
+      ? await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken))
+      : await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + accessToken } });
     const gj = await gr.json().catch(() => ({}));
     if (!gr.ok || !gj.sub || gj.email_verified === "false") return bad("فشل التحقق من حساب Google", 401);
     const code = "g_" + String(gj.sub).slice(-10).toLowerCase();

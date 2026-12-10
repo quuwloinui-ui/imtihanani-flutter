@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - 'backend_addon/**'
+      - 'lib/**'
+      - 'web/**'
       - '.github/workflows/worker-deploy.yml'
 
 permissions:
@@ -14,19 +16,32 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend_addon
     steps:
       - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build Flutter Web (for iPhone & Browser)
+        env:
+          GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
+          ONESIGNAL_APP_ID: ${{ secrets.ONESIGNAL_APP_ID }}
+        run: |
+          flutter build web --release --dart-define=BASE_URL="https://chem-exam.pages.dev" --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" --dart-define=ONESIGNAL_APP_ID="$ONESIGNAL_APP_ID"
+          cp -r build/web/* backend_addon/
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: backend_addon/package-lock.json
       - run: npm ci --no-audit --no-fund
+        working-directory: backend_addon
       - run: npm run build
+        working-directory: backend_addon
       - run: npm test
+        working-directory: backend_addon
       - name: Deploy Pages project
         uses: cloudflare/wrangler-action@v3
         with:
