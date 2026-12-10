@@ -2,10 +2,8 @@ import 'dart:io' show File;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/app_constants.dart';
-import '../../core/data/ministerial_questions_2027.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/quiz_repository.dart';
@@ -26,8 +24,7 @@ class BookletQaScreen extends StatefulWidget {
 class _BookletQaScreenState extends State<BookletQaScreen> {
   final _chapterCtrl = TextEditingController();
   final _textCtrl = TextEditingController();
-  String _wizariYear = 'الكل';
-  String _wizariRound = 'الكل';
+
   late final BookletQaController _ctrl;
 
   @override
@@ -52,14 +49,14 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
   Future<void> _pickPdf() async {
     final res = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['pdf'],
+      allowedExtensions: const ['pdf', 'txt'],
       withData: false,
     );
     if (res == null || res.files.isEmpty) return;
     final f = res.files.first;
     if (f.size > 500 * 1024 * 1024) {
       if (mounted) {
-        showAppToast(context, 'الحد الأقصى لحجم الملزمة 500 ميجابايت (نصف غيغا)', isError: true);
+        showAppToast(context, 'الحد الأقصى لحجم الملزمة 500 ميجابايت', isError: true);
       }
       return;
     }
@@ -97,7 +94,7 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('حذف السؤال؟'),
         content: Text(
-          'سيتم حذف هذا السؤال نهائياً من بنك ${q.subject}:\n\"${q.text}\"',
+          'سيتم حذف هذا السؤال نهائياً من بنك ${q.subject}:\n"${q.text}"',
           maxLines: 4,
           overflow: TextOverflow.ellipsis,
         ),
@@ -124,6 +121,7 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
     final role = context.watch<AuthProvider>().user?.role ?? 'student';
     final isMgr = AppConstants.isManager(role);
     final isOwner = role == 'owner';
+    final canManageBank = isOwner || isMgr;
 
     return ListenableBuilder(
       listenable: _ctrl,
@@ -134,123 +132,13 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
             children: [
-              Card(
-                child: ExpansionTile(
-                  leading: Icon(Icons.verified_rounded, color: c.gold),
-                  title: const Text(
-                    'أرشيف الأسئلة الوزارية (2015 – 2026) · 0 قراءات',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
-                  ),
-                  subtitle: Text(
-                    'مصنّف حسب المادة والسنة والدور (الأول، الثاني، الثالث، التمهيدي)',
-                    style: TextStyle(fontSize: 12, color: c.muted),
-                  ),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              value: _wizariYear,
-                              isDense: true,
-                              decoration: const InputDecoration(
-                                  labelText: 'السنة', isDense: true),
-                              items: kMinisterialYears
-                                  .map((y) => DropdownMenuItem(
-                                      value: y, child: Text(y)))
-                                  .toList(),
-                              onChanged: (v) =>
-                                  setState(() => _wizariYear = v ?? 'الكل'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              value: _wizariRound,
-                              isDense: true,
-                              decoration: const InputDecoration(
-                                  labelText: 'الدور', isDense: true),
-                              items: kMinisterialRounds
-                                  .map((r) => DropdownMenuItem(
-                                      value: r, child: Text(r)))
-                                  .toList(),
-                              onChanged: (v) =>
-                                  setState(() => _wizariRound = v ?? 'الكل'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ...kMinisterialQuestions2027
-                        .where((mq) =>
-                            (_ctrl.selectedSubject == 'الكل' ||
-                                mq.subject == _ctrl.selectedSubject) &&
-                            (_wizariYear == 'الكل' || mq.year == _wizariYear) &&
-                            (_wizariRound == 'الكل' ||
-                                mq.round == _wizariRound))
-                        .map((mq) => Padding(
-                              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: c.bg,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: c.border),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${mq.subject} · ${mq.year} (${mq.round}) · ${mq.chapter}',
-                                      style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: c.primary),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      mq.question,
-                                      style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.text),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      mq.answer,
-                                      style: TextStyle(
-                                          fontSize: 13,
-                                          color: c.muted,
-                                          height: 1.55),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            )),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-                      child: OutlinedButton.icon(
-                        onPressed: () => launchUrl(
-                          Uri.parse('https://darwinedu.net/questions/sixth_sci/'),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                        label: const Text(
-                            'تصفح الأوراق الوزارية الكاملة (2015–2026) مجاناً'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
               BankInteractiveDashboard(
                 colors: c,
                 controller: _ctrl,
-                isOwner: isOwner,
+                isOwner: canManageBank,
                 onAddQuestion: () => _openEditor(c),
               ),
-              if (isMgr)
+              if (canManageBank)
                 BookletManagerUploadCard(
                   colors: c,
                   controller: _ctrl,
@@ -279,14 +167,14 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'بنك الملازم (سؤال وجواب نموذجي)',
+                            'بنك الأسئلة والملازم (4 أنماط تلقائية)',
                             style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15.5,
                                 color: c.text),
                           ),
                         ),
-                        if (isOwner || isMgr)
+                        if (canManageBank)
                           FilterChip(
                             selected: _ctrl.soloMode,
                             label: Text(_ctrl.soloMode
@@ -356,9 +244,9 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                 SoloChallengeQuestionCard(
                   colors: c,
                   controller: _ctrl,
-                  canManage: isOwner,
-                  onEdit: isOwner ? (q) => _openEditor(c, existing: q) : null,
-                  onDelete: isOwner ? (q) => _confirmDelete(q) : null,
+                  canManage: canManageBank,
+                  onEdit: canManageBank ? (q) => _openEditor(c, existing: q) : null,
+                  onDelete: canManageBank ? (q) => _confirmDelete(q) : null,
                 )
               else
                 ...filtered.asMap().entries.map((entry) => BookletQaCard(
@@ -370,11 +258,11 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                       pickedOption: _ctrl.pickedOpt[entry.value.id],
                       onReveal: () => _ctrl.reveal(entry.value.id),
                       onPickOption: (i) => _ctrl.pickOption(entry.value.id, i),
-                      canManage: isOwner,
-                      onEdit: isOwner
+                      canManage: canManageBank,
+                      onEdit: canManageBank
                           ? () => _openEditor(c, existing: entry.value)
                           : null,
-                      onDelete: isOwner
+                      onDelete: canManageBank
                           ? () => _confirmDelete(entry.value)
                           : null,
                     )),

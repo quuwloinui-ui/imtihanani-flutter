@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -47,7 +48,8 @@ class BookletQaController extends ChangeNotifier {
   String uploadSubject = AppConstants.iraqi6thSubjects.first;
   int extractCount = 20;
   String? pdfName;
-  String? pdfBase64;
+  Uint8List? pdfBytes;
+  String? uploadProgressText;
   bool extracting = false;
   bool mutating = false;
   bool _disposed = false;
@@ -304,12 +306,12 @@ class BookletQaController extends ChangeNotifier {
   }
 
   void setPickedPdf(String name, Uint8List bytes) {
-    if (bytes.length > 6 * 1024 * 1024) {
-      onMessage('حجم الملزمة كبير (الحد الأقصى 6 ميغابايت)', isError: true);
+    if (bytes.length > 500 * 1024 * 1024) {
+      onMessage('الحد الأقصى لحجم الملزمة 500 ميجابايت', isError: true);
       return;
     }
     pdfName = name;
-    pdfBase64 = base64Encode(bytes);
+    pdfBytes = bytes;
     _notify();
   }
 
@@ -396,7 +398,7 @@ class BookletQaController extends ChangeNotifier {
     required String chapter,
     required String text,
   }) async {
-    if (pdfBase64 == null && text.trim().isEmpty) {
+    if (pdfBytes == null && text.trim().isEmpty) {
       onMessage('ارفع ملف الملزمة (PDF) أو الصق نصها أولاً', isError: true);
       return false;
     }
@@ -406,23 +408,93 @@ class BookletQaController extends ChangeNotifier {
       return false;
     }
     extracting = true;
+    uploadProgressText = null;
     _notify();
     try {
-      final res = await _repository.generateFromBooklet({
-        'subject': uploadSubject,
-        'chapter': chapter.trim().isEmpty ? 'عام' : chapter.trim(),
-        'count': extractCount,
-        'saveToBank': true,
-        if (pdfBase64 != null) 'pdfBase64': pdfBase64,
-        if (text.trim().isNotEmpty) 'text': text.trim(),
-      });
+      int totalSaved = 0;
+
+      if (pdfBytes != null) {
+        const maxChunkBytes = 1800 * 1024; // ~1.8 MB per Worker request
+        final totalLen = pdfBytes!.length;
+        if (totalLen <= maxChunkBytes) {
+          uploadProgressText = 'جارٍ تحليل الملزمة وتقسيمها إلى فصول والأنماط الأربعة…';
+          _notify();
+          final res = await _repository.generateFromBooklet({
+            'subject': uploadSubject,
+            'chapter': chapter.trim().isEmpty ? 'تلقائي' : chapter.trim(),
+            'count': extractCount,
+            'saveToBank': true,
+            'autoSplit': true,
+            'pdfBase64': base64Encode(pdfBytes!),
+            if (text.trim().isNotEmpty) 'text': text.trim(),
+          });
+          totalSaved += (res['savedCount'] as num?)?.toInt() ??
+              ((res['questions'] as List?)?.length ?? 0);
+        } else {
+          // للملازم الكبيرة (مثل 300-400 ميغا): نقسم الملف على دفعات موزعة بالتساوي على فصول الملزمة
+          final batchCount = math.min(8, (totalLen / maxChunkBytes).ceil());
+          final perBatchCount = math.max(8, (extractCount / batchCount).ceil());
+          final step = totalLen > batchCount * maxChunkBytes
+              ? ((totalLen - maxChunkBytes) / (batchCount - 1)).floor()
+              : maxChunkBytes;
+
+          for (int i = 0; i < batchCount; i++) {
+            if (_disposed) return false;
+            final start = (i * step).clamp(0, totalLen - 1);
+            final end = math.min(start + maxChunkBytes, totalLen);
+            final slice = pdfBytes!.sublist(start, end);
+            uploadProgressText =
+                'جاري معالجة الجزء ${i + 1} من $batchCount وتوزيع الفصول والأنماط الأربعة…';
+            _notify();
+            try {
+              final res = await _repository.generateFromBooklet({
+                'subject': uploadSubject,
+                'chapter': chapter.trim().isEmpty ? 'تلقائي' : chapter.trim(),
+                'count': perBatchCount,
+                'saveToBank': true,
+                'autoSplit': true,
+                'pdfBase64': base64Encode(slice),
+              });
+              totalSaved += (res['savedCount'] as num?)?.toInt() ??
+                  ((res['questions'] as List?)?.length ?? 0);
+            } catch (_) {
+              // نكمل الأجزاء الأخرى إذا تعذر جزء ثنائي معزول
+            }
+          }
+        }
+      } else {
+        final rawText = text.trim();
+        const chunkChars = 12000;
+        final chunks = <String>[];
+        for (int i = 0; i < rawText.length; i += chunkChars) {
+          chunks.add(rawText.substring(i, math.min(i + chunkChars, rawText.length)));
+          if (chunks.length >= 8) break;
+        }
+        final perChunkCount = math.max(6, (extractCount / chunks.length).ceil());
+        for (int i = 0; i < chunks.length; i++) {
+          if (_disposed) return false;
+          uploadProgressText =
+              'جاري تحليل القسم ${i + 1} من ${chunks.length} وتصنيف المواضيع…';
+          _notify();
+          final res = await _repository.generateFromBooklet({
+            'subject': uploadSubject,
+            'chapter': chapter.trim().isEmpty ? 'تلقائي' : chapter.trim(),
+            'count': perChunkCount,
+            'saveToBank': true,
+            'autoSplit': true,
+            'text': chunks[i],
+          });
+          totalSaved += (res['savedCount'] as num?)?.toInt() ??
+              ((res['questions'] as List?)?.length ?? 0);
+        }
+      }
+
       if (_disposed) return false;
-      final qs = (res['questions'] as List?) ?? [];
-      final saved = (res['savedCount'] as num?)?.toInt() ?? qs.length;
-      pdfBase64 = null;
+      pdfBytes = null;
       pdfName = null;
+      uploadProgressText = null;
       onMessage(
-          'تم استخراج وحفظ $saved سؤال وجواب من الملزمة في بنك $uploadSubject! 🎉');
+          'تم استخراج وحفظ $totalSaved سؤال (بالأنماط الأربعة والفصول) في بنك $uploadSubject! 🎉');
       await load();
       return true;
     } catch (e) {
@@ -431,6 +503,7 @@ class BookletQaController extends ChangeNotifier {
     } finally {
       if (!_disposed) {
         extracting = false;
+        uploadProgressText = null;
         _notify();
       }
     }
@@ -478,15 +551,37 @@ class BookletQaController extends ChangeNotifier {
 
   Future<bool> deleteQuestion(String id) async {
     mutating = true;
+    // حذف فوري من الحالة المحلية حتى لا يرجع السؤال أبداً في الواجهة
+    final removedIdx = questions.indexWhere((q) => q.id == id);
+    final removedItem = removedIdx >= 0 ? questions[removedIdx] : null;
+    if (removedIdx >= 0) {
+      questions.removeWhere((q) => q.id == id);
+      if (removedItem != null && countsBySubject.containsKey(removedItem.subject)) {
+        countsBySubject[removedItem.subject] =
+            math.max(0, (countsBySubject[removedItem.subject] ?? 1) - 1);
+      }
+      if (totalFiltered > 0) totalFiltered--;
+      if (currentIndex >= questions.length && questions.isNotEmpty) {
+        currentIndex = questions.length - 1;
+      } else if (questions.isEmpty) {
+        currentIndex = 0;
+      }
+      revealed.remove(id);
+      pickedOpt.remove(id);
+      gradedResults.remove(id);
+    }
     _notify();
+
     try {
       await _repository.deleteBankQuestion(id);
       if (_disposed) return false;
-      onMessage('تم حذف السؤال من البنك ✓');
-      await load();
+      onMessage('تم حذف السؤال نهائياً من البنك ✓');
       return true;
     } catch (e) {
-      if (!_disposed) onMessage(e.toString(), isError: true);
+      if (!_disposed) {
+        onMessage('تعذّر حذف السؤال: $e', isError: true);
+        await load();
+      }
       return false;
     } finally {
       if (!_disposed) {

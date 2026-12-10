@@ -8,4 +8,10 @@ class AiRepository extends BaseRepository {
       api.post('ai/ask', body);
 
   Future<Map<String, dynamic>> profile() => api.get('ai/profile');
+
+  Future<Map<String, dynamic>> reciteCheck(Map<String, dynamic> body) =>
+      api.post('ai/recite-check', body);
+
+  Future<Map<String, dynamic>> generateSchedule(Map<String, dynamic> body) =>
+      api.post('ai/schedule', body);
 }

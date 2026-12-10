@@ -92,11 +92,14 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> loginWithGoogle(ThemeProvider themeProvider,
       {String? prov}) async {
+    const webClientId =
+        '443004357905-s0aavhuk16v37g7f40i46572r44v9t3l.apps.googleusercontent.com';
     final gsi = GoogleSignIn(
       scopes: const ['email', 'profile'],
-      serverClientId: AppConfig.googleServerClientId.isEmpty
-          ? null
-          : AppConfig.googleServerClientId,
+      clientId: kIsWeb ? webClientId : null,
+      serverClientId: (!kIsWeb && AppConfig.googleServerClientId.isNotEmpty)
+          ? AppConfig.googleServerClientId
+          : null,
     );
     final account = await gsi.signIn();
     if (account == null) {
@@ -104,12 +107,14 @@ class AuthProvider extends ChangeNotifier {
     }
     final auth = await account.authentication;
     final idToken = auth.idToken ?? '';
-    if (idToken.isEmpty) {
+    final accessToken = auth.accessToken ?? '';
+    if (idToken.isEmpty && accessToken.isEmpty) {
       throw ApiException('تعذّر الحصول على رمز التحقق من Google');
     }
     final dv = PrefsStorage.getDeviceId();
     final res = await _repo.loginWithGoogle({
-      'idToken': idToken,
+      if (idToken.isNotEmpty) 'idToken': idToken,
+      if (accessToken.isNotEmpty) 'accessToken': accessToken,
       'd': dv,
       if (prov != null && prov.isNotEmpty) 'prov': prov,
     });

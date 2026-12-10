@@ -6,7 +6,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../widgets/status_tag.dart';
 import '../quiz_play_controller.dart';
 
-class QuizQuestionView extends StatelessWidget {
+class QuizQuestionView extends StatefulWidget {
   const QuizQuestionView({
     super.key,
     required this.colors,
@@ -17,11 +17,48 @@ class QuizQuestionView extends StatelessWidget {
   final QuizPlayController controller;
 
   @override
+  State<QuizQuestionView> createState() => _QuizQuestionViewState();
+}
+
+class _QuizQuestionViewState extends State<QuizQuestionView> {
+  final _textCtrl = TextEditingController();
+  int _lastSyncedIdx = -1;
+
+  @override
+  void dispose() {
+    _textCtrl.dispose();
+    super.dispose();
+  }
+
+  void _syncTextController(int qIndex, dynamic rawVal) {
+    if (_lastSyncedIdx != qIndex) {
+      _lastSyncedIdx = qIndex;
+      _textCtrl.text = rawVal is String ? rawVal : '';
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final colors = widget.colors;
+    final controller = widget.controller;
     final qs = controller.quiz.questions;
     final q = qs[controller.qIndex];
-    final selected = controller.answers[controller.qIndex];
+    final currentAns = controller.answers[controller.qIndex];
+    final selected = currentAns is int ? currentAns : null;
     final progress = (controller.qIndex + 1) / qs.length;
+
+    if (q.type == 'fill' || q.type == 'written') {
+      _syncTextController(controller.qIndex, currentAns);
+    } else {
+      _lastSyncedIdx = controller.qIndex;
+    }
+
+    final typeBadge = switch (q.type) {
+      'tf' => 'صح / خطأ',
+      'fill' => 'ملء الفراغ',
+      'written' => 'مقالي',
+      _ => 'اختيار من متعدد',
+    };
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -37,7 +74,7 @@ class QuizQuestionView extends StatelessWidget {
                     StatusTag(
                         'السؤال ${controller.qIndex + 1} من ${qs.length}'),
                     StatusTag(
-                      'أجبت ${controller.answers.where((a) => a != null).length}/${qs.length}',
+                      'أجبت ${controller.answeredCount}/${qs.length}',
                       tone: TagTone.primary,
                     ),
                     StatusTag(
@@ -71,6 +108,8 @@ class QuizQuestionView extends StatelessWidget {
                 Row(
                   children: [
                     StatusTag('${q.points} نقطة', tone: TagTone.primary),
+                    const SizedBox(width: 6),
+                    StatusTag(typeBadge, tone: TagTone.orange),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -82,51 +121,121 @@ class QuizQuestionView extends StatelessWidget {
                       color: colors.text),
                 ),
                 const SizedBox(height: 14),
-                for (int i = 0; i < q.options.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: InkWell(
-                      onTap: () => controller.selectAnswer(i),
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 13),
-                        decoration: BoxDecoration(
-                          color: selected == i ? colors.primarySoft : colors.bg,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color:
-                                selected == i ? colors.primary : colors.border,
-                            width: selected == i ? 2 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              selected == i
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_unchecked,
-                              color:
-                                  selected == i ? colors.primary : colors.muted,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                q.options[i],
-                                style: TextStyle(
-                                  fontWeight: selected == i
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: colors.text,
+                if (q.type == 'fill' || q.type == 'written')
+                  TextField(
+                    controller: _textCtrl,
+                    maxLines: q.type == 'written' ? 4 : 1,
+                    onChanged: controller.setTextAnswer,
+                    decoration: InputDecoration(
+                      labelText: q.type == 'fill'
+                          ? 'اكتب الكلمة أو العبارة المناسبة للفراغ…'
+                          : 'اكتب إجابتك المقالية الكاملة هنا…',
+                      alignLabelWithHint: true,
+                    ),
+                  )
+                else if (q.type == 'tf')
+                  Row(
+                    children: [
+                      for (int i = 0; i < 2; i++) ...[
+                        if (i == 1) const SizedBox(width: 10),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => controller.selectAnswer(i),
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              decoration: BoxDecoration(
+                                color: selected == i
+                                    ? colors.primarySoft
+                                    : colors.bg,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: selected == i
+                                      ? colors.primary
+                                      : colors.border,
+                                  width: selected == i ? 2 : 1,
                                 ),
                               ),
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    i == 0
+                                        ? Icons.check_circle_outline_rounded
+                                        : Icons.cancel_outlined,
+                                    color: selected == i
+                                        ? colors.primary
+                                        : colors.muted,
+                                    size: 28,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    i < q.options.length
+                                        ? q.options[i]
+                                        : (i == 0 ? 'صح' : 'خطأ'),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                      color: colors.text,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  )
+                else
+                  for (int i = 0; i < q.options.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: InkWell(
+                        onTap: () => controller.selectAnswer(i),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 13),
+                          decoration: BoxDecoration(
+                            color: selected == i
+                                ? colors.primarySoft
+                                : colors.bg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected == i
+                                  ? colors.primary
+                                  : colors.border,
+                              width: selected == i ? 2 : 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                selected == i
+                                    ? Icons.radio_button_checked
+                                    : Icons.radio_button_unchecked,
+                                color: selected == i
+                                    ? colors.primary
+                                    : colors.muted,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  q.options[i],
+                                  style: TextStyle(
+                                    fontWeight: selected == i
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: colors.text,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
               ],
             ),
           ),
@@ -386,23 +495,45 @@ List<Widget> _buildReviewWidgets(
                   color: colors.bg,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: review[i].ok ? Colors.green : Colors.red),
+                    color: review[i].ok
+                        ? Colors.green
+                        : (review[i].half ? Colors.orange : Colors.red),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${review[i].ok ? '✅' : '❌'} ${i + 1}. ${qs[i].text}',
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    if (!review[i].ok &&
-                        controller.answers[i] != null &&
-                        controller.answers[i]! < qs[i].options.length)
-                      Text('إجابتك: ${qs[i].options[controller.answers[i]!]}',
-                          style: TextStyle(color: colors.muted, fontSize: 13)),
-                    if (review[i].correctIndex >= 0 &&
+                    Text(
+                      '${review[i].ok ? '✅' : (review[i].half ? '🌓' : '❌')} ${i + 1}. ${qs[i].text}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    if (!review[i].ok && controller.answers[i] != null) ...[
+                      if (controller.answers[i] is int &&
+                          (controller.answers[i] as int) < qs[i].options.length)
+                        Text(
+                          'إجابتك: ${qs[i].options[controller.answers[i] as int]}',
+                          style: TextStyle(color: colors.muted, fontSize: 13),
+                        )
+                      else if (controller.answers[i] is String &&
+                          (controller.answers[i] as String).trim().isNotEmpty)
+                        Text(
+                          'إجابتك: ${controller.answers[i]}',
+                          style: TextStyle(color: colors.muted, fontSize: 13),
+                        ),
+                    ],
+                    if (review[i].modelAnswer.isNotEmpty)
+                      Text(
+                        'الإجابة النموذجية: ${review[i].modelAnswer}',
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w600),
+                      )
+                    else if (review[i].correctIndex >= 0 &&
                         review[i].correctIndex < qs[i].options.length)
-                      Text('الصحيحة: ${qs[i].options[review[i].correctIndex]}',
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600)),
+                      Text(
+                        'الصحيحة: ${qs[i].options[review[i].correctIndex]}',
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
                     if (review[i].explanation.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),

@@ -1,4 +1,5 @@
 import '../../core/l10n/app_strings.dart';
+import '../../core/network/api_gateway.dart';
 import '../../repositories/ai_repository.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -35,8 +36,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   bool _generateImageMode = false;
   Map<String, dynamic>? _aiProfile;
+  int? _trialRemaining;
   final AiVoiceService _voice = AiVoiceService();
   bool _autoSpeak = true;
+  bool _liveVoiceMode = false;
 
   @override
   void initState() {
@@ -55,7 +58,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _messages.add(
       AiChatMessage(
         text:
-            'أهلاً بك${name.isNotEmpty ? " يا $name" : ""}! 🎓\nأنا المساعد الذكي المحدّث بالكامل وفق منهج السادس الإعدادي في العراق — دفعة 2027 وضوابط مركز الفحص.\n\nأساعدك في:\n• شرح وحل المسائل الوزارية بخط واضح ومرتب\n• تشخيص أخطائك وتحليل إجاباتك خطوة بخطوة\n• توليد صور ومخططات توضيحية للمنهج',
+            'أهلاً بك${name.isNotEmpty ? " يا $name" : ""}! 🎓\nأنا المساعد الذكي المحدّث بمحرك Gemini 4 والمخصّص بالكامل لمنهج السادس الإعدادي في العراق — دفعة 2027 وضوابط مركز الفحص.\n\nأساعدك في:\n• شرح وحل المسائل الوزارية بخط واضح ومرتب\n• تشخيص أخطائك وتحليل إجاباتك خطوة بخطوة\n• توليد صور ومخططات توضيحية للمنهج',
         isUser: false,
         at: DateTime.now(),
       ),
@@ -104,6 +107,20 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _voice.speak(brief);
   }
 
+  Future<void> _toggleLiveVoice() async {
+    final next = !_liveVoiceMode;
+    setState(() {
+      _liveVoiceMode = next;
+      if (next) _autoSpeak = true;
+    });
+    if (!next) {
+      await _voice.stopSpeaking();
+      await _voice.stopListening();
+      return;
+    }
+    await _toggleMic();
+  }
+
   Future<void> _toggleMic() async {
     if (_voice.isListening.value) {
       await _voice.stopListening();
@@ -134,8 +151,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       final res = await AiRepository.instance.profile();
       if (!mounted) return;
       if (res['profile'] is Map) {
+        final prof = Map<String, dynamic>.from(res['profile']);
+        final used = (prof['trialAiUsed'] as num?)?.toInt();
         setState(() {
-          _aiProfile = Map<String, dynamic>.from(res['profile']);
+          _aiProfile = prof;
+          if (used != null) _trialRemaining = (2 - used).clamp(0, 2);
         });
       }
     } catch (_) {}
@@ -194,6 +214,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           'dreamContext': _buildDreamContext(context.read<DreamRadarProvider>()),
       });
       reply = (res['reply'] ?? '').toString().trim();
+      if (res['trialRemaining'] is num && mounted) {
+        setState(() => _trialRemaining = (res['trialRemaining'] as num).toInt());
+      }
       final genB64 = (res['generatedImage'] ?? '').toString().trim();
       if (genB64.isNotEmpty) {
         try {
@@ -203,6 +226,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         }
       }
       if (reply.isEmpty) reply = _localFallback(text, mode);
+    } on ApiException catch (e) {
+      if (e.statusCode == 429) {
+        reply = e.message;
+        if (e.message.contains('التجريبية') && mounted) {
+          setState(() => _trialRemaining = 0);
+        }
+      } else {
+        reply = _localFallback(text, mode);
+      }
     } catch (e, st) {
       AppLog.error('ai_assistant_screen', e, st);
       reply = _localFallback(text, mode);
@@ -215,8 +247,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       _thinking = false;
     });
     _scrollToBottom();
-    if (_autoSpeak) {
-      _voice.speak(reply);
+    if (_autoSpeak || _liveVoiceMode) {
+      _voice.speak(
+        reply,
+        onComplete: () {
+          if (mounted && _liveVoiceMode && !_thinking) {
+            _toggleMic();
+          }
+        },
+      );
     }
   }
 
@@ -320,6 +359,27 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         fontWeight: FontWeight.w700,
                         color: c.text)),
               ),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  backgroundColor: _liveVoiceMode ? c.noBg : c.primarySoft,
+                ),
+                onPressed: _toggleLiveVoice,
+                icon: Icon(
+                  _liveVoiceMode ? Icons.graphic_eq_rounded : Icons.record_voice_over_rounded,
+                  size: 17,
+                  color: _liveVoiceMode ? c.no : c.primary,
+                ),
+                label: Text(
+                  _liveVoiceMode ? 'إيقاف الصوت' : 'محادثة صوتية',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: _liveVoiceMode ? c.no : c.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
               IconButton(
                 tooltip: _autoSpeak ? 'إيقاف النطق التلقائي' : 'تفعيل النطق التلقائي',
                 onPressed: () {
@@ -466,6 +526,17 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             'study',
                           ),
                         ),
+                        const SizedBox(width: 6),
+                        ActionChip(
+                          avatar: Icon(Icons.fact_check_rounded,
+                              size: 16, color: c.primary),
+                          label: const Text('صحّح حلي الوزاري',
+                              style: TextStyle(fontSize: 12)),
+                          onPressed: () => _send(
+                            'أريدك أن تصحّح لي حلي وفق ضوابط مركز الفحص وتبيّن لي أين تُخصم الدرجات',
+                            'grade',
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -473,7 +544,70 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             ),
           ),
-        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final item in const [
+                        ('study', 'شرح مبسط', Icons.auto_stories_rounded),
+                        ('grade', 'تصحيح وزاري', Icons.fact_check_rounded),
+                        ('schedule', 'خطة مراجعة', Icons.event_note_rounded),
+                        ('motivate', 'تحفيز', Icons.favorite_rounded),
+                      ]) ...[
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 6),
+                          child: ChoiceChip(
+                            avatar: Icon(
+                              item.$3,
+                              size: 15,
+                              color: _activeMode == item.$1 ? c.onPrimary : c.primary,
+                            ),
+                            label: Text(
+                              item.$2,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: _activeMode == item.$1 ? c.onPrimary : c.text,
+                              ),
+                            ),
+                            selected: _activeMode == item.$1,
+                            selectedColor: c.primary,
+                            backgroundColor: c.surface,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) => setState(() => _activeMode = item.$1),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (auth.user?.role == 'student')
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: c.primarySoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    auth.user?.subStatus == 'trial'
+                        ? 'التجريبية: ${_trialRemaining ?? 2}/2'
+                        : 'سؤال/دقيقة',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.primary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
         Expanded(
           child: ListView.builder(
             controller: _scrollCtrl,
@@ -538,14 +672,17 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                           ),
                           const SizedBox(height: 8),
                         ],
-                        SelectableText(
-                          m.text,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            color: m.isUser ? c.onPrimary : c.text,
-                            height: 1.7,
-                          ),
-                        ),
+                        if (m.isUser)
+                          SelectableText(
+                            m.text,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              color: c.onPrimary,
+                              height: 1.65,
+                            ),
+                          )
+                        else
+                          _AiReplyCards(text: m.text, c: c),
                         if (!m.isUser) ...[
                           const SizedBox(height: 4),
                           Align(
@@ -668,6 +805,135 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+
+class _AiReplyCards extends StatelessWidget {
+  final String text;
+  final dynamic c;
+
+  const _AiReplyCards({required this.text, required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    final blocks = text
+        .split(RegExp(r'\n{2,}'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (blocks.isEmpty) {
+      return SelectableText(
+        text,
+        style: TextStyle(fontSize: 14.5, color: c.text, height: 1.65),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < blocks.length; i++) ...[
+          _buildBlockCard(blocks[i]),
+          if (i < blocks.length - 1) const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBlockCard(String block) {
+    final lower = block;
+    final isWarning = lower.contains('تنبيه وزاري') ||
+        lower.contains('فخ وزاري') ||
+        lower.contains('انتبه') ||
+        lower.contains('خصم الدرج');
+    final isSteps = lower.contains('خطوات الحل') ||
+        lower.contains('الحل الوزاري') ||
+        RegExp(r'^1[\.\)]\s', multiLine: true).hasMatch(block);
+    final isQuiz = lower.contains('اختبر نفسك') || lower.contains('سؤال سريع');
+    final isFormula = !isSteps &&
+        !isWarning &&
+        !isQuiz &&
+        block.contains('=') &&
+        (block.contains('Δ') ||
+            block.contains('÷') ||
+            block.contains('×') ||
+            block.contains('²') ||
+            block.contains('³'));
+
+    if (!isWarning && !isSteps && !isQuiz && !isFormula) {
+      return SelectableText(
+        block,
+        style: TextStyle(fontSize: 14.5, color: c.text, height: 1.7),
+      );
+    }
+
+    Color bg = c.primarySoft.withValues(alpha: 0.45);
+    Color accent = c.primary;
+    IconData icon = Icons.auto_stories_rounded;
+    String? badge;
+
+    if (isWarning) {
+      bg = c.gold.withValues(alpha: 0.12);
+      accent = c.gold;
+      icon = Icons.tips_and_updates_rounded;
+      badge = 'تنبيه وزاري';
+    } else if (isQuiz) {
+      bg = c.primarySoft.withValues(alpha: 0.65);
+      accent = c.primary;
+      icon = Icons.quiz_rounded;
+      badge = 'اختبر نفسك';
+    } else if (isFormula) {
+      bg = c.bg;
+      accent = c.primary;
+      icon = Icons.functions_rounded;
+      badge = 'القانون / المعادلة';
+    } else if (isSteps) {
+      bg = c.primarySoft.withValues(alpha: 0.35);
+      accent = c.primary;
+      icon = Icons.fact_check_rounded;
+      badge = 'خطوات الحل';
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (badge != null) ...[
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: accent),
+                const SizedBox(width: 5),
+                Text(
+                  badge,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+          ],
+          SelectableText(
+            block,
+            style: TextStyle(
+              fontSize: 14,
+              color: c.text,
+              height: 1.65,
+              fontWeight: isFormula ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

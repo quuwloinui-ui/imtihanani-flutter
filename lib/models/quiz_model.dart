@@ -18,37 +18,55 @@ class AiChatMessage {
 }
 
 class QuizQuestionModel {
+  final String type; // 'mcq', 'tf', 'fill', 'written'
   final String text;
   final List<String> options;
 
   /// -1 عندما لا يرسل الخادم الإجابة (الطلاب)؛ المشرفون فقط يستلمونها.
   final int correctIndex;
+  final String modelAnswer;
   final int points;
   final String explanation;
 
   const QuizQuestionModel({
+    this.type = 'mcq',
     required this.text,
-    required this.options,
+    this.options = const [],
     this.correctIndex = -1,
+    this.modelAnswer = '',
     this.points = 10,
     this.explanation = '',
   });
 
-  factory QuizQuestionModel.fromJson(Map<String, dynamic> j) =>
-      QuizQuestionModel(
-        text: (j['t'] ?? j['text'] ?? '').toString(),
-        options: (j['opts'] is List)
-            ? (j['opts'] as List).map((e) => e.toString()).toList()
-            : const [],
-        correctIndex: (j['ans'] as num?)?.toInt() ?? -1,
-        points: (j['pts'] as num?)?.toInt() ?? 10,
-        explanation: (j['exp'] ?? '').toString(),
-      );
+  factory QuizQuestionModel.fromJson(Map<String, dynamic> j) {
+    final rawType = (j['type'] ?? 'mcq').toString();
+    final t = (rawType == 'tf' || rawType == 'fill' || rawType == 'written')
+        ? rawType
+        : 'mcq';
+    var opts = (j['opts'] is List)
+        ? (j['opts'] as List).map((e) => e.toString()).toList()
+        : const <String>[];
+    if (t == 'tf' && opts.isEmpty) {
+      opts = const ['صح', 'خطأ'];
+    }
+    return QuizQuestionModel(
+      type: t,
+      text: (j['t'] ?? j['text'] ?? '').toString(),
+      options: opts,
+      correctIndex: (j['ans'] as num?)?.toInt() ?? -1,
+      modelAnswer: (j['modelAnswer'] ?? j['exp'] ?? '').toString(),
+      points: (j['pts'] as num?)?.toInt() ?? 10,
+      explanation: (j['exp'] ?? '').toString(),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
+        'type': type,
         't': text,
-        'opts': options,
-        'ans': correctIndex < 0 ? 0 : correctIndex,
+        'opts': type == 'tf' && options.isEmpty ? const ['صح', 'خطأ'] : options,
+        if (type == 'mcq' || type == 'tf')
+          'ans': correctIndex < 0 ? 0 : correctIndex,
+        if (modelAnswer.isNotEmpty) 'modelAnswer': modelAnswer,
         'pts': points,
         if (explanation.isNotEmpty) 'exp': explanation,
       };
@@ -57,16 +75,25 @@ class QuizQuestionModel {
 /// نتيجة سؤال واحد بعد التسليم (يحسبها الخادم فقط).
 class QuizReviewItem {
   final int correctIndex;
+  final String modelAnswer;
   final String explanation;
   final bool ok;
+  final bool half;
 
-  const QuizReviewItem(
-      {required this.correctIndex, this.explanation = '', this.ok = false});
+  const QuizReviewItem({
+    required this.correctIndex,
+    this.modelAnswer = '',
+    this.explanation = '',
+    this.ok = false,
+    this.half = false,
+  });
 
   factory QuizReviewItem.fromJson(Map<String, dynamic> j) => QuizReviewItem(
         correctIndex: (j['ans'] as num?)?.toInt() ?? -1,
+        modelAnswer: (j['modelAnswer'] ?? '').toString(),
         explanation: (j['exp'] ?? '').toString(),
         ok: j['ok'] == true,
+        half: j['half'] == true,
       );
 
   static List<QuizReviewItem> listFrom(dynamic raw) => raw is List
@@ -239,7 +266,7 @@ class BankQuestionModel {
   final String id;
   final String subject;
   final String chapter;
-  final String type; // 'mcq', 'written', 'voice'
+  final String type; // 'mcq', 'tf', 'fill', 'written', 'voice'
   final String text;
   final List<String> options;
   final int correctIndex;
@@ -273,14 +300,21 @@ class BankQuestionModel {
         points: (j['pts'] as num?)?.toInt() ?? 10,
       );
 
-  QuizQuestionModel toQuizQuestion() => QuizQuestionModel(
-        text: text,
-        options: options.isNotEmpty
-            ? options
-            : [modelAnswer, 'غير ذلك', 'لا أعلم', 'إجابة ناقصة'],
-        correctIndex:
-            options.isNotEmpty && correctIndex >= 0 ? correctIndex : 0,
-        points: points,
-        explanation: modelAnswer,
-      );
+  QuizQuestionModel toQuizQuestion() {
+    final normalizedType = (type == 'tf' || type == 'fill' || type == 'written')
+        ? type
+        : (options.length >= 2 ? 'mcq' : 'written');
+    return QuizQuestionModel(
+      type: normalizedType,
+      text: text,
+      options: normalizedType == 'tf'
+          ? (options.length >= 2 ? options : const ['صح', 'خطأ'])
+          : options,
+      correctIndex:
+          options.isNotEmpty && correctIndex >= 0 ? correctIndex : 0,
+      modelAnswer: modelAnswer,
+      points: points,
+      explanation: modelAnswer,
+    );
+  }
 }

@@ -26,7 +26,8 @@ class QuizPlayController extends ChangeNotifier {
   final VoidCallback onCelebrate;
   final QuizRepository _repository;
 
-  late List<int?> answers;
+  /// يحمل `int` للاختياري/صح وخطأ، و`String` لملء الفراغ/المقالي.
+  late List<dynamic> answers;
   int qIndex = 0;
   int elapsedSec = 0;
   int remainingSec = 0;
@@ -45,7 +46,7 @@ class QuizPlayController extends ChangeNotifier {
   }
 
   void init() {
-    answers = List<int?>.filled(quiz.questions.length, null);
+    answers = List<dynamic>.filled(quiz.questions.length, null);
     remainingSec = challengeId != null ? 10 * 60 : quiz.mins * 60;
     if (challengeId == null) {
       final nowMs = authProvider.nowMs();
@@ -84,6 +85,16 @@ class QuizPlayController extends ChangeNotifier {
     answers[qIndex] = optionIdx;
     _notify();
   }
+
+  void setTextAnswer(String text) {
+    if (finished) return;
+    answers[qIndex] = text;
+    _notify();
+  }
+
+  int get answeredCount => answers
+      .where((a) => a != null && a.toString().trim().isNotEmpty)
+      .length;
 
   void prevQuestion() {
     if (qIndex > 0) {

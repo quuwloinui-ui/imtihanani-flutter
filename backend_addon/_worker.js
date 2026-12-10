@@ -160,7 +160,7 @@ async function fupd(env, col, id, obj) {
   const r = await F(env, "PATCH", "/" + col + "/" + eid(id) + "?" + qs, { fields: encF(obj) });
   if (!r.ok) throw new Error("db upd " + r.status + " " + (await r.text()).slice(0, 120));
 }
-async function fdel(env, col, id) { await F(env, "DELETE", "/" + col + "/" + eid(id)); }
+async function fdel(env, col, id) { const r = await F(env, "DELETE", "/" + col + "/" + eid(id)); if (!r.ok && r.status !== 404) throw new Error("db del " + r.status + " " + (await r.text()).slice(0, 120)); }
 async function fcreate(env, col, id, obj) {
   const r = await F(env, "POST", "/" + col + "?documentId=" + eid(id), { fields: encF(obj) });
   return r.ok;
@@ -735,10 +735,22 @@ async function api(env, req, url) {
     if (!ipRate("login|" + ip, 2500, 60000)) return bad("طلبات كثيرة، حاول بعد قليل", 429);
     const body = await req.json().catch(() => ({}));
     const idToken = String(body.idToken || "").trim();
-    if (!idToken) return bad("رمز Google مفقود");
-    const gr = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
-    const gj = await gr.json().catch(() => ({}));
-    if (!gr.ok || !gj.sub || gj.email_verified === "false") return bad("فشل التحقق من حساب Google", 401);
+    const accessToken = String(body.accessToken || "").trim();
+    if (!idToken && !accessToken) return bad("رمز Google مفقود");
+    let gj = {};
+    let ok = false;
+    if (idToken) {
+      const gr = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
+      gj = await gr.json().catch(() => ({}));
+      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== "false";
+    } else if (accessToken) {
+      const gr = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+        headers: { Authorization: "Bearer " + accessToken },
+      });
+      gj = await gr.json().catch(() => ({}));
+      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== false;
+    }
+    if (!ok) return bad("فشل التحقق من حساب Google", 401);
     const code = "g_" + String(gj.sub).slice(-10).toLowerCase();
     let u = await fget(env, "usr", code).catch(() => null);
     if (!u) {
@@ -1679,7 +1691,7 @@ if (p === "/api/ai/profile" && req.method === "GET") {
 
 // 1) المساعد الذكي المخصص لمنهج السادس إعدادي في العراق (نص + صور للتصحيح): POST /api/ai/ask
 if (p === "/api/ai/ask" && req.method === "POST") {
-  if (!ipRate("ai|" + A.c, 30, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+  if (A.r !== "student" && !ipRate("ai|" + A.c, 30, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   if (A.r === "student" && typeof examsFor === "function") {
     const now = Date.now();
     const exList = await examsFor(env, A).catch(() => []);
@@ -1745,63 +1757,112 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     "- اكتب كل معادلة في سطر مستقل واضح باستخدام رموز Unicode المقروءة مباشرة مثل: ΔG = ΔH − T·ΔS ، و T(K) = T(°C) + 273 ، و ÷ و × و = و ← و ² و ³.",
     "- استخدم ترقيماً واضحاً (أولاً، ثانياً، 1، 2) وفقرات قصيرة منظمة وراجع الإملاء بدقة (مثل: تعاليل كبس، العشوائية)."
   ];
+  let studentProf = null;
+  let isTrialStudent = false;
   if (A.r === "student") {
-    const prof = await getAiProfile(env, A.c, { memo, fget }).catch(() => null);
-    const uDoc = await memo("usr_ai|" + A.c, 300000, () => fget(env, "usr", A.c, ["n", "dreamTitle"]).catch(() => null));
-    if (prof) sysPromptLines.push(buildStudentAiContext(prof, uDoc || { n: A.n }));
+    studentProf = await getAiProfile(env, A.c, { memo, fget }).catch(() => null);
+    const uDoc = await memo("usr_ai|" + A.c, 300000, () => fget(env, "usr", A.c, ["n", "dreamTitle", "trialEnd", "subEnd", "exp"]).catch(() => null));
+    const nowMs = Date.now();
+    isTrialStudent = !!uDoc && !(Number(uDoc.subEnd || 0) > nowMs) && !(uDoc.trialEnd === undefined && uDoc.subEnd === undefined && Number(uDoc.exp || 0) > nowMs) && Number(uDoc.trialEnd || 0) > nowMs;
+    if (isTrialStudent) {
+      const trialUsed = Number((studentProf && studentProf.trialAiUsed) || 0);
+      if (trialUsed >= 2) {
+        return J({
+          error: "انتهت أسئلتك المجانية في المدة التجريبية (سؤالان فقط). فعّل اشتراكك الحقيقي للاستمتاع بالمساعد الذكي بمعدل سؤال كل دقيقة!",
+          reply: "انتهت أسئلتك المجانية في المدة التجريبية (سؤالان فقط). فعّل اشتراكك الحقيقي للاستمتاع بالمساعد الذكي بمعدل سؤال كل دقيقة!",
+          trialLimitReached: true,
+          trialRemaining: 0,
+        }, 429);
+      }
+    } else {
+      const lastAt = Number((studentProf && studentProf.lastAiAskAt) || 0);
+      const elapsed = nowMs - lastAt;
+      if (lastAt > 0 && elapsed < 60000) {
+        const waitSec = Math.max(1, Math.ceil((60000 - elapsed) / 1000));
+        return J({
+          error: `يمكنك إرسال سؤال واحد كل دقيقة؛ انتظر ${waitSec} ثانية ثم أعد المحاولة.`,
+          reply: `يمكنك إرسال سؤال واحد كل دقيقة؛ انتظر ${waitSec} ثانية ثم أعد المحاولة.`,
+          rateLimited: true,
+          retryAfterSec: waitSec,
+        }, 429);
+      }
+      if (!ipRate("ai_min|" + A.c, 1, 60000)) {
+        return J({
+          error: "يمكنك إرسال سؤال واحد كل دقيقة؛ انتظر قليلاً ثم أعد المحاولة.",
+          reply: "يمكنك إرسال سؤال واحد كل دقيقة؛ انتظر قليلاً ثم أعد المحاولة.",
+          rateLimited: true,
+          retryAfterSec: 60,
+        }, 429);
+      }
+    }
+    if (studentProf) sysPromptLines.push(buildStudentAiContext(studentProf, uDoc || { n: A.n }));
     const dreamCtx = String(body.dreamContext || "").trim().slice(0, 800);
     if (dreamCtx) sysPromptLines.push("لوحة تقدم الطالب وحلمه ومهامه الحالية:\n" + dreamCtx);
   }
-  const sysPrompt = sysPromptLines.join("\n");
+  const mode = ["study", "grade", "schedule", "motivate"].includes(String(body.mode || "")) ? String(body.mode) : "study";
+  const histText = rawHist.map((m) => String((m && m.text) || "")).join(" ");
+  const detectedSubject = String(body.subject || "").trim() || detectIraqiSubject(msg + " " + histText);
+  sysPromptLines.push(getIraqiMinisterialProtocol(detectedSubject, mode));
 
-  const r = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+  const qbankCached = await memo("qbank", 300000, () => fq(env, "qbk", [], 50000), true).catch(() => []);
+  const minRefs = findRelevantMinisterialRefs(msg, qbankCached);
+  if (minRefs.length) {
+    const refText = minRefs
+      .map((rf, idx) => `${idx + 1}) [${rf.subject} - ${rf.chapter} | ${rf.year}] س: ${rf.q} | الحل المعتمد: ${rf.a}`)
+      .join("\n");
+    sysPromptLines.push("مراجع وزارية مطابقة من بنك الأسئلة ومركز الفحص (استند إليها في الدقة وذكر السنة إن طابقت سؤال الطالب):\n" + refText);
+  }
+
+  const sysPrompt = sysPromptLines.join("\n");
+  const isHeavy = Boolean(img) || mode === "grade";
+  const modelChain = getGeminiModelChain(env, isHeavy);
+
+  const aiRes = await callGeminiWithFallback(
+    apiKey,
     {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: sysPrompt }] },
-        contents,
-      }),
-    }
+      systemInstruction: { parts: [{ text: sysPrompt }] },
+      contents,
+      generationConfig: {
+        temperature: mode === "grade" ? 0.15 : 0.35,
+        maxOutputTokens: 4096,
+      },
+    },
+    modelChain
   );
-  const j = await r.json().catch(() => ({}));
+  const j = aiRes.json || {};
   const errMsg = j?.error?.message ? String(j.error.message) : "";
   const rawReply = j?.candidates?.[0]?.content?.parts?.[0]?.text || (errMsg ? `تعذّر الحصول على رد: ${errMsg}` : "تعذّر الحصول على رد حالياً.");
-  const reply = rawReply
-    .replace(/\$\$/g, "")
-    .replace(/\$/g, "")
-    .replace(/\\Delta/g, "Δ")
-    .replace(/\\rightarrow/g, "←")
-    .replace(/\\times/g, "×")
-    .replace(/\\div/g, "÷")
-    .replace(/\*\*/g, "")
-    .replace(/^#{1,6}\s*/gm, "")
-    .replace(/^---+$/gm, "")
-    .trim();
+  const reply = cleanAiReplyText(rawReply);
+
   let generatedImage = "";
   const wantImage = body.generateImage === true || /ارسم|صمم صورة|ولّد صورة|توليد صورة|مخطط توضيحي/i.test(msg);
   if (wantImage) {
     try {
       const imgPrompt = "Educational clean scientific diagram or illustration in Arabic context for Iraqi 6th grade preparatory curriculum, white clean background, high clarity, no watermark: " + (msg || reply.slice(0, 300));
-      const ir = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent",
+      const imgRes = await callGeminiWithFallback(
+        apiKey,
         {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: imgPrompt }] }],
-            generationConfig: { responseModalities: ["IMAGE"] },
-          }),
-        }
+          contents: [{ role: "user", parts: [{ text: imgPrompt }] }],
+          generationConfig: { responseModalities: ["IMAGE"] },
+        },
+        GEMINI_LATEST_IMAGE_MODELS
       );
-      const ij = await ir.json().catch(() => ({}));
-      const partsOut = ij?.candidates?.[0]?.content?.parts || [];
+      const partsOut = imgRes.json?.candidates?.[0]?.content?.parts || [];
       const imgPart = partsOut.find((pt) => pt?.inlineData?.data);
       if (imgPart) generatedImage = String(imgPart.inlineData.data);
     } catch (_) {}
   }
-  return J({ reply, generatedImage });
+  let trialRemaining = null;
+  if (A.r === "student" && aiRes.ok && studentProf) {
+    studentProf.lastAiAskAt = Date.now();
+    if (isTrialStudent) {
+      studentProf.trialAiUsed = Number(studentProf.trialAiUsed || 0) + 1;
+      trialRemaining = Math.max(0, 2 - studentProf.trialAiUsed);
+    }
+    await fset(env, "ai_prof", A.c, studentProf).catch(() => {});
+    bust("aiprof|" + A.c);
+  }
+  return J({ reply, generatedImage, modelUsed: aiRes.modelUsed, detectedSubject, trialRemaining });
 }
 
 // 2) قائمة المسابقات / الامتحانات الأونلاين (قراءة واحدة مشتركة + استعلام واحد لدرجات الطالب)
@@ -2066,24 +2127,21 @@ if (p === "/api/quiz/generate-from-booklet" && req.method === "POST" && MGR.incl
   /** @type {any[]} */
   const parts = [
     {
-      text: "أنت أستاذ خبير في منهج السادس إعدادي بالعراق. استخرج " + count + " سؤال اختيار من متعدد (4 خيارات لكل سؤال) حصرياً من داخل هذه الملزمة فقط (ومن النقاط المهمة والملونة فيها)، واستخرج الحل الصحيح والشرح من داخل الملزمة نفسها دون أي معلومة خارجية. أعد النتيجة بصيغة JSON فقط بدون أي نص إضافي: {\"questions\":[{\"t\":\"نص السؤال\",\"opts\":[\"خيار1\",\"خيار2\",\"خيار3\",\"خيار4\"],\"ans\":0,\"pts\":10,\"ch\":\"اسم الفصل من الملزمة مثلاً الفصل الأول\",\"exp\":\"الحل والشرح من الملزمة\"}]}."
+      text: "أنت أستاذ خبير في منهج السادس إعدادي بالعراق. استخرج " + count + " سؤال حصرياً من داخل هذه الملزمة فقط (ومن النقاط المهمة والملونة فيها)، وقسّمها تلقائياً حسب الفصول والمواضيع (ch و topic) ووزّعها تلقائياً على الأنماط الأربعة التالية بالتساوي:\n1) mcq: اختيار من متعدد (4 خيارات في opts و ans هو رقم الخيار الصحيح)\n2) tf: صح أو خطأ (opts: [\"صح\", \"خطأ\"] و ans: 0 أو 1)\n3) fill: ملء الفراغ (opts: [] و exp يحتوي الجواب الدقيق للفراغ)\n4) written: مقالي / وزاري (opts: [] و exp يحتوي الحل النموذجي الكامل من الملزمة)\nاستخرج الحل الصحيح والشرح من داخل الملزمة نفسها دون أي معلومة خارجية. أعد النتيجة بصيغة JSON فقط بدون أي نص إضافي: {\"questions\":[{\"type\":\"mcq\",\"t\":\"نص السؤال\",\"opts\":[\"خيار1\",\"خيار2\",\"خيار3\",\"خيار4\"],\"ans\":0,\"pts\":10,\"ch\":\"الفصل الأول\",\"topic\":\"اسم الموضوع\",\"exp\":\"الحل النموذجي من الملزمة\"}]}."
     }
   ];
   if (text) parts.push({ text: "نص الملزمة:\n" + text });
   if (pdfBase64) parts.push({ inlineData: { mimeType: "application/pdf", data: pdfBase64 } });
 
-  const r = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+  const bookletRes = await callGeminiWithFallback(
+    String(env.GEMINI_API_KEY || "").trim(),
     {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY || "").trim() },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: { responseMimeType: "application/json" },
-      }),
-    }
+      contents: [{ role: "user", parts }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+    },
+    getGeminiModelChain(env, true)
   );
-  const j = await r.json().catch(() => ({}));
+  const j = bookletRes.json || {};
   const rawJson = j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
   let parsed = {};
   try { parsed = JSON.parse(rawJson); } catch (_) { parsed = {}; }
@@ -2101,9 +2159,11 @@ if (p === "/api/quiz/generate-from-booklet" && req.method === "POST" && MGR.incl
     const toSave = questions.slice(0, remaining);
     await Promise.all(toSave.map((item) => {
       const qid = genCode(10);
+      const qType = ["mcq", "tf", "fill", "written"].includes(String(item.type || "")) ? String(item.type) : "mcq";
+      const opts = qType === "tf" ? ["صح", "خطأ"] : (qType === "mcq" ? (Array.isArray(item.opts) ? item.opts : []) : []);
       return fset(env, "qbk", qid, {
-        id: qid, subject: subj, type: "mcq", t: item.t, opts: item.opts || [],
-        ans: Number(item.ans) || 0, chapter: String(item.ch || body.chapter || "عام").trim(), modelAnswer: item.exp || "", gids: Array.isArray(body.gids) ? body.gids : [], by: A.c, pts: Number(item.pts) || 10, at: Date.now()
+        id: qid, subject: subj, type: qType, t: item.t, opts,
+        ans: Number(item.ans) || 0, chapter: String(item.ch || body.chapter || "عام").trim(), topic: String(item.topic || "عام").trim(), modelAnswer: item.exp || "", gids: Array.isArray(body.gids) ? body.gids : [], by: A.c, pts: Number(item.pts) || 10, at: Date.now()
       });
     }));
     savedCount = toSave.length;
@@ -2138,7 +2198,7 @@ if (p === "/api/bank/add" && req.method === "POST" && (A.r === "owner" || MGR.in
     id,
     subject: subj,
     chapter: String(body.chapter || "عام").trim(),
-    type: ["mcq", "written", "voice"].includes(body.type) ? body.type : "mcq",
+    type: ["mcq", "tf", "fill", "written", "voice"].includes(body.type) ? body.type : "mcq",
     t: String(body.t || body.text || "").trim(),
     opts: Array.isArray(body.opts) ? body.opts : [],
     ans: Number(body.ans) || 0,
@@ -2164,7 +2224,7 @@ if (p === "/api/bank/update" && req.method === "POST") {
     ...existing,
     subject: body.subject !== undefined ? String(body.subject).trim() : existing.subject,
     chapter: body.chapter !== undefined ? String(body.chapter).trim() : (existing.chapter || "عام"),
-    type: body.type !== undefined && ["mcq", "written", "voice"].includes(body.type) ? body.type : existing.type,
+    type: body.type !== undefined && ["mcq", "tf", "fill", "written", "voice"].includes(body.type) ? body.type : existing.type,
     t: body.t !== undefined ? String(body.t).trim() : (body.text !== undefined ? String(body.text).trim() : existing.t),
     opts: Array.isArray(body.opts) ? body.opts : (existing.opts || []),
     ans: body.ans !== undefined ? Number(body.ans) || 0 : (existing.ans || 0),
@@ -2178,14 +2238,28 @@ if (p === "/api/bank/update" && req.method === "POST") {
   return J({ ok: true, question: updated });
 }
 
-// 14c) حذف سؤال من البنك (للمالك): POST /api/bank/delete
+// 14c) حذف سؤال من البنك (للمالك والإدارة): POST /api/bank/delete
 if (p === "/api/bank/delete" && req.method === "POST") {
-  if (A.r !== "owner") return bad("هذا الإجراء متاح للمالك فقط", 403);
-  const id = String(body.id || "").trim();
-  if (!id) return bad("معرف السؤال مطلوب");
-  await fdel(env, "qbk", id);
+  if (A.r !== "owner" && !MGR.includes(A.r)) return bad("هذا الإجراء متاح للإدارة والمالك فقط", 403);
+  const ids = Array.isArray(body.ids)
+    ? body.ids.map((x) => String(x || "").trim()).filter(Boolean)
+    : (String(body.id || "").trim() ? [String(body.id || "").trim()] : []);
+  if (!ids.length) return bad("معرف السؤال مطلوب");
+  await Promise.all(ids.map((qid) => fdel(env, "qbk", qid)));
+  if (typeof MEM !== "undefined" && MEM.has("qbank")) {
+    const cur = MEM.get("qbank");
+    if (cur && Array.isArray(cur.v)) {
+      const delSet = new Set(ids);
+      cur.v = cur.v.filter((x) => !delSet.has(String(x && x.id || "")));
+    }
+  }
   bust("qbank");
-  return J({ ok: true, id });
+  try {
+    if (typeof caches !== "undefined" && caches.default && typeof SH === "function") {
+      await caches.default.delete(SH("qbank"));
+    }
+  } catch (_) {}
+  return J({ ok: true, id: ids[0], deletedCount: ids.length });
 }
 
 // 15) تصحيح إجابة الطالب الكتابية أو الصوتية في «اختبر نفسك» مقارنةً بالحل النموذجي من الملزمة: POST /api/bank/check
@@ -2246,23 +2320,20 @@ if (p === "/api/bank/check" && req.method === "POST") {
     return J({ correct: ok, score, feedback: model || "قارن إجابتك بالحل النموذجي.", modelAnswer: model, profileSummary });
   }
 
-  const r = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+  const chkRes = await callGeminiWithFallback(
+    String(env.GEMINI_API_KEY || "").trim(),
     {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": String(env.GEMINI_API_KEY || "").trim() },
-      body: JSON.stringify({
-        contents: [{
-          role: "user",
-          parts: [{
-            text: "أنت أستاذ سادس إعدادي بالعراق. قيّم إجابة الطالب مقارنة بالحل النموذجي من الملزمة وأعد JSON فقط: {\"correct\":true,\"score\":8,\"feedback\":\"توضيح مختصر مع الحل النموذجي\"}.\nالسؤال: " + q.t + "\nالحل النموذجي: " + model + "\nالدرجة العظمى: " + maxPts + "\nإجابة الطالب: " + studentAns
-          }]
-        }],
-        generationConfig: { responseMimeType: "application/json" },
-      }),
-    }
+      contents: [{
+        role: "user",
+        parts: [{
+          text: "أنت مصحح خبير في مركز الفحص للامتحانات الوزارية (السادس الإعدادي - العراق). قيّم إجابة الطالب مقارنةً بالحل النموذجي بدقة وعدالة: تسامح مع الأخطاء الإملائية البسيطة (الهمزة، التاء المربوطة، ال التعريف) وركّز على صحة المعنى العلمي، القانون، الوحدة، والخطوات الأساسية، واذكر سبب أي خصم في الدرجة.\nأعد JSON فقط: {\"correct\":true,\"score\":8,\"feedback\":\"توضيح مختصر مع سبب الدرجة والحل النموذجي\"}.\nالمادة: " + (q.subject || "عام") + "\nالسؤال: " + q.t + "\nالحل النموذجي: " + model + "\nالدرجة العظمى: " + maxPts + "\nإجابة الطالب: " + studentAns
+        }]
+      }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+    },
+    getGeminiModelChain(env, true)
   );
-  const j = await r.json().catch(() => ({}));
+  const j = chkRes.json || {};
   let out = {};
   try { out = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
   const ok = !!out.correct;
@@ -2523,6 +2594,366 @@ if (p === "/api/bank/qa") {
   });
 }
 
+// 21) التسميع الصوتي الذكي ومقارنة الجواب بالنموذجي الوزاري: POST /api/ai/recite-check
+if (p === "/api/ai/recite-check" && req.method === "POST") {
+  if (!ipRate("rec|" + A.c, 40, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+  const question = String(body.question || "").trim().slice(0, 1500);
+  const modelAnswer = String(body.modelAnswer || "").trim().slice(0, 2000);
+  const studentAnswer = String(body.studentAnswer || "").trim().slice(0, 1500);
+  const subject = String(body.subject || "عام").trim();
+  if (!question || !studentAnswer) return bad("أدخل السؤال وإجابتك الصوتية");
+
+  const apiKey = String(env.GEMINI_API_KEY || "").trim();
+  let verdict = "wrong";
+  let score = 0;
+  let feedback = modelAnswer ? ("الجواب النموذجي: " + modelAnswer) : "قارن إجابتك بالحل النموذجي.";
+
+  if (apiKey && modelAnswer) {
+    const recRes = await callGeminiWithFallback(
+      apiKey,
+      {
+        contents: [{
+          role: "user",
+          parts: [{
+            text: "أنت أستاذ ومصحح في مركز الفحص العراقي (تسميع صوتي). قارن إجابة الطالب الصوتية مع الجواب النموذجي من الوزارة.\n" +
+              "أعد JSON فقط: {\"verdict\":\"correct|half|wrong\",\"score\":10,\"feedback\":\"تعليق تربوي سلس من سطرين مع التنبيه على النقاط الناقصة إن وجدت\"}.\n" +
+              "القواعد:\n- correct (صح): إذا كان الجواب صحيحاً أو قريباً جداً ويؤدي المعنى العلمي الكامل.\n- half (نصف صح): إذا ذكر الطالب نصف الفكرة أو أغفل شرطاً/وحدة مهمة (نص ونص).\n- wrong (خطأ): إذا كان الجواب خاطئاً أو بعيداً عن المطلوب.\n" +
+              "المادة: " + subject + "\nالسؤال: " + question + "\nالجواب النموذجي الوزاري: " + modelAnswer + "\nإجابة الطالب الصوتية: " + studentAnswer
+          }]
+        }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+      },
+      getGeminiModelChain(env, false)
+    );
+    let parsed = {};
+    try { parsed = JSON.parse(recRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+    if (["correct", "half", "wrong"].includes(String(parsed.verdict || ""))) {
+      verdict = String(parsed.verdict);
+      score = verdict === "correct" ? 10 : (verdict === "half" ? 5 : 0);
+      feedback = cleanAiReplyText(String(parsed.feedback || feedback));
+    }
+  } else if (modelAnswer) {
+    const stu = normArSimple(studentAnswer);
+    const mod = normArSimple(modelAnswer);
+    const words = mod.split(" ").filter((w) => w.length > 2);
+    const hit = words.filter((w) => stu.includes(w)).length;
+    const ratio = words.length ? hit / words.length : 0;
+    if (ratio >= 0.65) { verdict = "correct"; score = 10; }
+    else if (ratio >= 0.3) { verdict = "half"; score = 5; }
+    else { verdict = "wrong"; score = 0; }
+  }
+
+  const badge = verdict === "correct" ? "صح ✅" : (verdict === "half" ? "نصف صح 🌓" : "خطأ ❌");
+  return J({ verdict, badge, score, feedback, modelAnswer });
+}
+
+// 22) منظم الجدول الذكي التلقائي (يومي + أسبوعي + توزيع الساعات بالعواميد): POST /api/ai/schedule
+if (p === "/api/ai/schedule" && req.method === "POST") {
+  if (!ipRate("sch|" + A.c, 15, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+  const description = String(body.description || "").trim().slice(0, 1500);
+  const dailyHours = Math.max(1, Math.min(16, Number(body.dailyHours) || 6));
+  if (!description) return bad("اشرح وضعك الدراسي وأوقات فراغك أولاً");
+
+  const apiKey = String(env.GEMINI_API_KEY || "").trim();
+  let days = [];
+  let summaryBySubject = {};
+  let advice = "التزم بالاستراحة 10 دقائق كل ساعة وابدأ بالمادة الأصعب صباحاً.";
+
+  if (apiKey) {
+    const schRes = await callGeminiWithFallback(
+      apiKey,
+      {
+        contents: [{
+          role: "user",
+          parts: [{
+            text: "أنت مستشار دراسي ذكي لطلاب السادس الإعدادي في العراق. الطالب شرح حالته كالتالي:\n" + description +
+              "\nساعات الدراسة اليومية المستهدفة: " + dailyHours + " ساعات.\n" +
+              "صمّم له جدولاً أسبوعياً متوازناً (السبت إلى الجمعة) وأعد JSON فقط بالتنسيق التالي:\n" +
+              "{\"advice\":\"نصيحة دافئة قصيرة\",\"summaryBySubject\":{\"الرياضيات\":10,\"الفيزياء\":8,\"الكيمياء\":8,\"الأحياء\":7,\"العربي\":5,\"الإنكليزي\":4},\"days\":[{\"day\":\"السبت\",\"blocks\":[{\"subject\":\"الرياضيات\",\"topic\":\"الفصل الثالث — مراجعة\",\"time\":\"4:00 - 6:00 م\",\"hours\":2}]}]}"
+          }]
+        }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.3 },
+      },
+      getGeminiModelChain(env, false)
+    );
+    let parsed = {};
+    try { parsed = JSON.parse(schRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+    if (Array.isArray(parsed.days) && parsed.days.length) days = parsed.days;
+    if (parsed.summaryBySubject && typeof parsed.summaryBySubject === "object") summaryBySubject = parsed.summaryBySubject;
+    if (parsed.advice) advice = cleanAiReplyText(String(parsed.advice));
+  }
+
+  if (!days.length) {
+    const dayNames = ["السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة"];
+    const subs = ["الرياضيات", "الفيزياء", "الكيمياء", "الأحياء", "اللغة العربية", "اللغة الإنكليزية", "التربية الإسلامية"];
+    days = dayNames.map((d, i) => ({
+      day: d,
+      blocks: [
+        { subject: subs[i % subs.length], topic: "دراسة مركزة + وزاريات", time: "4:00 - 6:00 م", hours: Math.max(1, Math.round(dailyHours / 2)) },
+        { subject: subs[(i + 2) % subs.length], topic: "مراجعة وحفظ", time: "7:00 - 9:00 م", hours: Math.max(1, dailyHours - Math.round(dailyHours / 2)) },
+      ],
+    }));
+    summaryBySubject = { "الرياضيات": 6, "الفيزياء": 6, "الكيمياء": 6, "الأحياء": 5, "اللغة العربية": 4, "اللغة الإنكليزية": 4, "التربية الإسلامية": 2 };
+  }
+
+  return J({ days, summaryBySubject, advice });
+}
+
+
+// ═════════ غرفة الدراسة أونلاين (عداد وإحصائيات فقط + حتى 5 أصدقاء + 1v1 عشوائي + الفائز من يخرج أخيراً) ═════════
+if (p === "/api/study-rooms" && req.method === "GET") {
+  const all = await fq(env, "srm", []).catch(() => []);
+  const myCode = String(A.c || "").toLowerCase();
+  const mine = all
+    .filter((r) => Array.isArray(r.members) && r.members.some((m) => String(m.code || "").toLowerCase() === myCode))
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+    .slice(0, 30);
+
+  let wins = 0;
+  let totalSec = 0;
+  for (const r of mine) {
+    if (String(r.winnerCode || "").toLowerCase() === myCode) wins++;
+    const me = (r.members || []).find((m) => String(m.code || "").toLowerCase() === myCode);
+    if (me && me.durationSec) totalSec += Number(me.durationSec || 0);
+  }
+  return J({
+    rooms: mine,
+    stats: {
+      totalRooms: mine.filter((r) => r.status === "finished").length,
+      wins,
+      totalMinutes: Math.round(totalSec / 60),
+    },
+  });
+}
+
+if (p === "/api/study-room/create" && req.method === "POST") {
+  if (!ipRate("srmc|" + A.c, 15, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+  const title = String(body.title || "غرفة دراسة مركّزة").trim().slice(0, 80) || "غرفة دراسة مركّزة";
+  const rawCodes = Array.isArray(body.friendCodes) ? body.friendCodes : [];
+  const myCode = String(A.c || "").toLowerCase();
+  const uniqueCodes = [];
+  for (const raw of rawCodes) {
+    const c = String(raw || "").trim().toLowerCase();
+    if (!c || c === myCode || uniqueCodes.includes(c)) continue;
+    uniqueCodes.push(c);
+    if (uniqueCodes.length >= 4) break; // المضيف + 4 أصدقاء = 5 كحد أقصى
+  }
+  if (!uniqueCodes.length) return bad("اختر صديقاً واحداً على الأقل (حتى 4 أصدقاء)");
+
+  const now = Date.now();
+  const members = [{
+    code: A.c,
+    name: A.n || A.c,
+    role: "host",
+    status: "active",
+    joinedAt: now,
+    leftAt: null,
+    durationSec: 0,
+  }];
+
+  for (const fc of uniqueCodes) {
+    const u = await fget(env, "usr", fc).catch(() => null);
+    if (!u) return bad("الصديق غير موجود: " + fc.toUpperCase(), 404);
+    members.push({
+      code: u.code || fc,
+      name: u.name || fc.toUpperCase(),
+      role: "guest",
+      status: "invited", // يتطلب موافقة قبل الدخول
+      joinedAt: null,
+      leftAt: null,
+      durationSec: 0,
+    });
+  }
+
+  const id = "sr_" + genCode();
+  const room = {
+    id,
+    title,
+    mode: "group",
+    hostCode: A.c,
+    hostName: A.n || A.c,
+    status: "waiting",
+    createdAt: now,
+    startedAt: null,
+    finishedAt: null,
+    maxMembers: 5,
+    winnerCode: "",
+    winnerName: "",
+    members,
+  };
+  await fset(env, "srm", id, room);
+  return J({ room });
+}
+
+if (p === "/api/study-room/respond" && req.method === "POST") {
+  const roomId = String(body.roomId || "").trim();
+  const accept = body.accept === true;
+  if (!roomId) return bad("معرف الغرفة مطلوب");
+  const room = await fget(env, "srm", roomId).catch(() => null);
+  if (!room) return bad("الغرفة غير موجودة", 404);
+  if (room.status === "finished") return bad("انتهت هذه الغرفة", 400);
+
+  const myCode = String(A.c || "").toLowerCase();
+  const members = Array.isArray(room.members) ? room.members : [];
+  const idx = members.findIndex((m) => String(m.code || "").toLowerCase() === myCode);
+  if (idx < 0) return bad("أنت غير مدعو لهذه الغرفة", 403);
+  if (members[idx].status !== "invited") return J({ room });
+
+  const now = Date.now();
+  if (accept) {
+    const activeCount = members.filter((m) => m.status === "active").length;
+    if (activeCount >= Number(room.maxMembers || 5)) return bad("الغرفة ممتلئة (الحد الأقصى 5)", 400);
+    members[idx].status = "active";
+    members[idx].joinedAt = now;
+    if (room.status === "waiting") {
+      room.status = "active";
+      room.startedAt = now;
+      for (const m of members) {
+        if (m.status === "active") m.joinedAt = now;
+      }
+    }
+  } else {
+    members[idx].status = "rejected";
+    const remainingOpen = members.filter((m) => m.role === "guest" && (m.status === "invited" || m.status === "active"));
+    if (room.status === "waiting" && remainingOpen.length === 0) {
+      room.status = "finished";
+      room.finishedAt = now;
+    }
+  }
+  room.members = members;
+  await fset(env, "srm", roomId, room);
+  return J({ room });
+}
+
+if (p === "/api/study-room/random" && req.method === "POST") {
+  if (!ipRate("srmr|" + A.c, 20, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+  if (QLOCK.has("srm_rand")) return bad("الرجاء المحاولة بعد لحظة", 429);
+  QLOCK.add("srm_rand");
+  try {
+    const now = Date.now();
+    const myCode = String(A.c || "").toLowerCase();
+    const all = await fq(env, "srm", []).catch(() => []);
+    const open = all.find((r) =>
+      r.mode === "random1v1" &&
+      r.status === "waiting" &&
+      String(r.hostCode || "").toLowerCase() !== myCode &&
+      now - Number(r.createdAt || 0) < 5 * 60000 &&
+      Array.isArray(r.members) &&
+      r.members.length === 1
+    );
+    if (open) {
+      open.members[0].joinedAt = now;
+      open.members.push({
+        code: A.c,
+        name: A.n || A.c,
+        role: "guest",
+        status: "active",
+        joinedAt: now,
+        leftAt: null,
+        durationSec: 0,
+      });
+      open.status = "active";
+      open.startedAt = now;
+      await fset(env, "srm", open.id, open);
+      return J({ matched: true, room: open });
+    }
+
+    const mineOpen = all.find((r) =>
+      r.mode === "random1v1" &&
+      r.status === "waiting" &&
+      String(r.hostCode || "").toLowerCase() === myCode &&
+      now - Number(r.createdAt || 0) < 5 * 60000
+    );
+    if (mineOpen) return J({ matched: false, room: mineOpen });
+
+    const id = "sr_" + genCode();
+    const room = {
+      id,
+      title: "دراسة عشوائية 1v1",
+      mode: "random1v1",
+      hostCode: A.c,
+      hostName: A.n || A.c,
+      status: "waiting",
+      createdAt: now,
+      startedAt: null,
+      finishedAt: null,
+      maxMembers: 2,
+      winnerCode: "",
+      winnerName: "",
+      members: [{
+        code: A.c,
+        name: A.n || A.c,
+        role: "host",
+        status: "active",
+        joinedAt: now,
+        leftAt: null,
+        durationSec: 0,
+      }],
+    };
+    await fset(env, "srm", id, room);
+    return J({ matched: false, room });
+  } finally {
+    QLOCK.delete("srm_rand");
+  }
+}
+
+if (p === "/api/study-room/status" && req.method === "GET") {
+  const id = String(url.searchParams.get("id") || "").trim();
+  if (!id) return bad("معرف الغرفة مطلوب");
+  const room = await fget(env, "srm", id).catch(() => null);
+  if (!room) return bad("الغرفة غير موجودة", 404);
+  const myCode = String(A.c || "").toLowerCase();
+  const isMember = Array.isArray(room.members) && room.members.some((m) => String(m.code || "").toLowerCase() === myCode);
+  if (!isMember && !MGR.includes(A.r)) return bad("غير مصرح", 403);
+  return J({ room });
+}
+
+if (p === "/api/study-room/leave" && req.method === "POST") {
+  const roomId = String(body.roomId || "").trim();
+  if (!roomId) return bad("معرف الغرفة مطلوب");
+  const room = await fget(env, "srm", roomId).catch(() => null);
+  if (!room) return bad("الغرفة غير موجودة", 404);
+
+  const now = Date.now();
+  const myCode = String(A.c || "").toLowerCase();
+  const members = Array.isArray(room.members) ? room.members : [];
+  const me = members.find((m) => String(m.code || "").toLowerCase() === myCode);
+  if (!me) return bad("لست عضواً في هذه الغرفة", 403);
+
+  if (room.status === "waiting") {
+    me.status = "left";
+    me.leftAt = now;
+    if (String(room.hostCode || "").toLowerCase() === myCode) {
+      room.status = "finished";
+      room.finishedAt = now;
+    }
+  } else if (room.status === "active" && me.status === "active") {
+    me.status = "left";
+    me.leftAt = now;
+    me.durationSec = Math.max(0, Math.floor((now - Number(me.joinedAt || room.startedAt || now)) / 1000));
+
+    const remainingActive = members.filter((m) => m.status === "active");
+    if (remainingActive.length === 1) {
+      // آخر من يبقى في الغرفة (يخرج أخيراً) هو الفائز
+      const last = remainingActive[0];
+      last.durationSec = Math.max(me.durationSec + 1, Math.floor((now - Number(last.joinedAt || room.startedAt || now)) / 1000) + 1);
+      last.leftAt = now;
+      room.winnerCode = last.code;
+      room.winnerName = last.name;
+      room.status = "finished";
+      room.finishedAt = now;
+    } else if (remainingActive.length === 0) {
+      room.winnerCode = me.code;
+      room.winnerName = me.name;
+      room.status = "finished";
+      room.finishedAt = now;
+    }
+  }
+
+  room.members = members;
+  await fset(env, "srm", roomId, room);
+  return J({ room });
+}
 // @ts-check
 
   return bad("غير موجود", 404);
@@ -2661,26 +3092,65 @@ export default {
 const QLOCK = new Set();
 function sameCode(a, b) { return String(a || "").toLowerCase() === String(b || "").toLowerCase(); }
 function quizEndMs(q) { return Number(q.start || 0) + Math.max(1, Number(q.mins) || 15) * 60000; }
+function normArSimple(s) {
+  return String(s || "")
+    .normalize("NFKD")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
 function cleanAnswers(raw, qs) {
   const src = Array.isArray(raw) ? raw : [];
   return (qs || []).map((item, i) => {
     const v = src[i];
+    const tp = String(item.type || "mcq");
+    if (tp === "fill" || tp === "written") {
+      return typeof v === "string" ? v.trim().slice(0, 1200) : "";
+    }
     return Number.isInteger(v) && v >= 0 && v < (item.opts || []).length ? v : -1;
   });
 }
 function scoreQuiz(q, answers) {
   let score = 0;
   const review = (q.qs || []).map((item, i) => {
+    const tp = String(item.type || "mcq");
+    const pts = Number(item.pts || 10);
+    const exp = String(item.modelAnswer || item.exp || "");
+    if (tp === "fill" || tp === "written") {
+      const stu = normArSimple(answers[i]);
+      const target = normArSimple(exp || (Array.isArray(item.opts) ? item.opts[0] : ""));
+      if (!stu || !target) return { ans: Number(item.ans) || 0, exp, ok: false };
+      if (stu === target || target.includes(stu) && stu.length >= Math.max(3, target.length * 0.6)) {
+        score += pts;
+        return { ans: Number(item.ans) || 0, modelAnswer: exp, exp, ok: true };
+      }
+      const words = target.split(" ").filter((w) => w.length > 2);
+      const hit = words.filter((w) => stu.includes(w)).length;
+      const ratio = words.length ? hit / words.length : 0;
+      if (ratio >= 0.65) {
+        score += pts;
+        return { ans: Number(item.ans) || 0, modelAnswer: exp, exp, ok: true };
+      }
+      if (ratio >= 0.35) {
+        score += Math.round(pts / 2);
+        return { ans: Number(item.ans) || 0, modelAnswer: exp, exp, ok: false, half: true };
+      }
+      return { ans: Number(item.ans) || 0, exp, ok: false };
+    }
     const ok = answers[i] === Number(item.ans);
-    if (ok) score += Number(item.pts || 10);
-    return { ans: Number(item.ans) || 0, exp: String(item.exp || ""), ok };
+    if (ok) score += pts;
+    return { ans: Number(item.ans) || 0, exp, ok };
   });
   return { score, review };
 }
 // يخفي الإجابات الصحيحة عن غير المشرفين، ويخفي الأسئلة نفسها قبل موعد البدء
 function publicQuiz(q, nowMs, isMgr, myScore) {
   const started = nowMs >= Number(q.start || 0);
-  const qs = isMgr ? (q.qs || []) : started ? (q.qs || []).map((it) => ({ t: it.t, opts: it.opts || [], pts: Number(it.pts || 10), ch: it.ch })) : [];
+  const qs = isMgr ? (q.qs || []) : started ? (q.qs || []).map((it) => ({ t: it.t, type: it.type || "mcq", opts: it.opts || [], pts: Number(it.pts || 10), ch: it.ch })) : [];
   return { id: q.id, title: q.title, start: q.start, mins: q.mins, ended: !!q.ended, qs, myScore: myScore == null ? null : myScore };
 }
 
@@ -2698,6 +3168,8 @@ async function getAiProfile(env, code, deps) {
     bySubject: {},
     weakChapters: {},
     recentMistakes: [],
+    trialAiUsed: 0,
+    lastAiAskAt: 0,
     updatedAt: 0,
   };
 }
@@ -2800,4 +3272,190 @@ function buildStudentAiContext(prof, user) {
   }
   lines.push("استخدم هذه البيانات عند طلب الطالب تحليل أخطائه أو عمل خطة مراجعة مركزة أو اختباره في نقاط ضعفه.");
   return lines.join("\n");
+}
+
+// ===== محرك المنهج العراقي وضوابط مركز الفحص + توجيه أحدث نماذج Gemini =====
+const GEMINI_LATEST_TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_LATEST_REASONING_MODELS = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_LATEST_IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
+
+function getGeminiModelChain(env, isHeavyReasoning) {
+  const base = isHeavyReasoning ? GEMINI_LATEST_REASONING_MODELS : GEMINI_LATEST_TEXT_MODELS;
+  const custom = String((env && env.GEMINI_MODEL) || "").trim();
+  if (!custom) return base;
+  return [custom, ...base.filter((m) => m !== custom)];
+}
+
+async function callGeminiWithFallback(apiKey, payload, models) {
+  const list = Array.isArray(models) && models.length ? models : GEMINI_LATEST_TEXT_MODELS;
+  let lastJson = {};
+  let lastStatus = 500;
+  let lastModel = list[0];
+  for (const model of list) {
+    lastModel = model;
+    try {
+      const r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify(payload),
+        }
+      );
+      lastStatus = r.status;
+      const j = await r.json().catch(() => ({}));
+      lastJson = j;
+      const hasContent = !!(j?.candidates?.[0]?.content?.parts?.some((pt) => pt && (pt.text || pt.inlineData)));
+      if (r.ok && hasContent) {
+        return { ok: true, status: r.status, json: j, modelUsed: model };
+      }
+      // إذا كان الخطأ بسبب عدم توفر النموذج أو الضغط (404/429/500/503/504) ننتقل تلقائياً للنموذج التالي
+      if (![400, 404, 429, 500, 502, 503, 504].includes(r.status) && hasContent) {
+        return { ok: false, status: r.status, json: j, modelUsed: model };
+      }
+    } catch (_) {}
+  }
+  return { ok: false, status: lastStatus, json: lastJson, modelUsed: lastModel };
+}
+
+function detectIraqiSubject(text) {
+  const t = String(text || "").toLowerCase();
+  if (/متسع|حث|كهرومغناطيس|تيار متناوب|رنين|فراداي|لنز|بصريات|كم|فوتون|أطياف|ليزر|نووية|ترانزستور|فولت|فاراد|هنري|أوم|فيزياء/.test(t)) return "الفيزياء";
+  if (/ثرموداينمك|هيس|كبس|انتروبي|انثالبي|اتزان كيميائي|لوشاتليه|ايون مشترك|بفر|ذوبانية|ksp|نيرنست|تناسقية|vbt|تهجين|تسحيح|عضوية|كحولات|ألكين|كيمياء|مولاري/.test(t)) return "الكيمياء";
+  if (/أعداد مركبة|ديموافر|قطوع|قطع ناقص|قطع زائد|قطع مكافئ|تفاضل|معدلات مرتبطة|رول|قيمة متوسطة|تقريب|نهايات|تكامل|معادلات تفاضلية|هندسة فضائية|مبرهنة|رياضيات|مشتقة/.test(t)) return "الرياضيات";
+  if (/خلية|مايتوكوندريا|انقسام|أنسجة|تكاثر|أبواغ|تكوين جنيني|وراثة|مندل|dna|أليل|تضريب|أحياء|نواة|رايبوسوم/.test(t)) return "الأحياء";
+  if (/استفهام|نفي|تقديم|تأخير|توكيد|مدح|ذم|تعجب|إعراب|أدب|شعر|سياب|نازك|جواهري|محمود درويش|عربي|قواعد/.test(t)) return "اللغة العربية";
+  if (/grammar|unit|essay|literature|swing|canary|mustafa|tariq|samira|إنكليزي|انكليزي|انشاء|إنشاء|قطع كتاب/.test(t)) return "اللغة الإنكليزية";
+  if (/تلاوة|إظهار|ادغام|إدغام|إقلاب|إخفاء|نون ساكنة|تنوين|تفسير|حديث|إسلامية|اسلامية|سورة/.test(t)) return "التربية الإسلامية";
+  return "عام";
+}
+
+function getIraqiMinisterialProtocol(subject, mode) {
+  const protocols = {
+    "الرياضيات": [
+      "ضوابط الحل الوزاري لمادة الرياضيات (مركز الفحص):",
+      "- التزم بخطوات الحل الكاملة دون اختصار لأن كل خطوة عليها درجة في سلم التصحيح.",
+      "- الأعداد المركبة: بسّط إلى الصيغة الجبرية (a + bi)، وفي ديموافر حدد المقياس (r) والسعة الأساسية θ بدقة مع فحص الربع والإشارة.",
+      "- القطوع المخروطية: حدد نوع القطع والمحور (سيني/صادي)، واستخدم العلاقة الذهبية للناقص (a² = b² + c²) والزائد (c² = a² + b²).",
+      "- التفاضل والتكامل: في المعدلات المرتبطة اكتب الفرضية والعلاقة وتقليص المتغيرات والاشتقاق بالنسبة للزمن t مع الوحدة. في التكامل غير المحدد لا تنسَ (+ C)، وفي المساحات افحص تقاطع المنحني مع محور السينات بتصفير الدالة وتجزئة الفترة.",
+      "- الهندسة الفضائية: اكتب المعطيات والمطلوب إثباته والبرهان بذكر نص المبرهنة أو النتيجة.",
+    ],
+    "الفيزياء": [
+      "ضوابط الحل الوزاري لمادة الفيزياء (مركز الفحص):",
+      "- اكتب الحل بـ 4 مراحل ثابتة: (1) المعطيات والتحويل للوحدات الأساسية (μF ← F، mH ← H، cm ← m)، (2) القانون، (3) التعويض، (4) الناتج مع الوحدة الوزارية (ترك الوحدة يخصم درجة!).",
+      "- المتسعات: ميّز فوراً بين (متصلة بالمصدر: ΔV ثابت) و(مفصولة عن المصدر: Q ثابتة) عند إدخال عازل (k).",
+      "- التيار المتناوب: وضّح مخطط الممانعة (R, XL, XC)، وحالة الرنين (XL = XC و Z = R و Pf = 1)، وميّز بين القدرة الحقيقية Preal والظاهرية Papp.",
+      "- الأنشطة والتعاليل: اذكر الأدوات والخطوات والاستنتاج بدقة الكتاب المنهجي.",
+    ],
+    "الكيمياء": [
+      "ضوابط الحل الوزاري لمادة الكيمياء (مركز الفحص):",
+      "- الثرموداينمك: في علاقة كبس (ΔG = ΔH − T·ΔS) حوّل الحرارة (T(K) = T(°C) + 273) وقسّم ΔS على 1000 للتحويل من J إلى kJ (أشهر فخ وزاري).",
+      "- الاتزان الكيميائي والأيوني: اكتب المعادلة الموزونة وجدول الفرضية كاملاً، وحدد قانون Kc أو Kp، وفي بفر اكتب المعادلة قبل الإضافة وبعد الإضافة مع الحفاظ على المولات/المولارية.",
+      "- الكهربائية والتناسقية: في جهد الخلية (E°cell = E°anode + E°cathode) اقلب إشارة الأنود، وفي VBT حدد التهجين والشكل الهندسي والصفة المغناطيسية والزخم μ.",
+    ],
+    "الأحياء": [
+      "ضوابط الحل الوزاري لمادة الأحياء (مركز الفحص):",
+      "- اعتمد الإجابة المركزية الدقيقة بالكلمات المفتاحية للكتاب المنهجي (التعريف، الموقع، الوظيفة، الطور/الدور، والمقارنة).",
+      "- مسائل الوراثة: التزم بالخطوات الوزارية الثلاث: (1) الرموز الوراثية، (2) الاستنتاج مع ذكر السبب العلمي، (3) التضريب الوراثي (P1, G1, F1) والنسب المظهرية والوراثية.",
+    ],
+    "اللغة العربية": [
+      "ضوابط الحل الوزاري لمادة اللغة العربية (المنهج المحدّث):",
+      "- القواعد: اذكر اسم الأداة/النوع + الإعراب الكامل + السبب المنهجي (مثل المستفهم عنه في الاستفهام، أو معمولي ليس، أو نوع لا، أو حكم التقديم وسببه والغرض).",
+      "- الأدب: اذكر الشاعر، العنوان، المدرسة/العصر، الأبيات المضبوطة بالشكل عند الطلب، والمدلول اللغوي.",
+    ],
+    "اللغة الإنكليزية": [
+      "ضوابط الحل الوزاري لمادة اللغة الإنكليزية (منهج 2027 المحدّث):",
+      "- اشرح القاعدة بالوحدة المقررة، مع أمثلة وزارية متكررة وتنبيهات علامات التنقيط والإملاء وتقسيم درجة الإنشاء.",
+    ],
+    "التربية الإسلامية": [
+      "ضوابط الحل الوزاري للتربية الإسلامية:",
+      "- في أحكام التلاوة: استخرج الكلمة، الحكم (إظهار، إدغام بغنة/بغير غنة، إقلاب، إخفاء)، الحرف، والسبب بدقة.",
+    ],
+  };
+
+  const modeNotes = {
+    grade: "وضع التصحيح الوزاري الدقيق (مركز الفحص): قيّم إجابة الطالب (نصاً أو صورةً) مقارنةً بالحل النموذجي بأسلوب إنساني مشجع، أعطِ درجة واضحة من 10، فصّل أين خُصمت الدرجة ولماذا، ثم اكتب الحل الوزاري النموذجي الكامل.",
+    schedule: "وضع تخطيط المراجعة الذكية: صمّم جدولاً عملياً واقعياً يبدأ بنقاط الضعف المسجلة في حساب الطالب ومهامه المتبقية، مع تقسيم الوقت بين الحفظيات والفهميات وحل الوزاريات.",
+    motivate: "وضع الدعم النفسي والتحفيز: خاطب الطالب بروح أستاذية دافئة وسلسة كأنك تجلس معه، اربط تشجيعك بحلمه ومعدله المستهدف، وخفّف توتره بخطوة عملية صغيرة يبدأ بها فوراً.",
+    study: "وضع التدريس والحل الوزاري: اشرح الفكرة بسلاسة ودفء كأستاذ حقيقي، ثم قدّم الحل الوزاري تحت عنوان (خطوات الحل الوزاري:)، واكتب أي تنبيه أو فخ مهم تحت عنوان (تنبيه وزاري:)، واختم تحت عنوان (اختبر نفسك:) بسؤال قصير.",
+  };
+  const voiceStyle = "أسلوب الكلام: تكلّم بعربية طبيعية سلسة ومريحة للأذن كأنك إنسان وأستاذ حقيقي يشرح لطالبه وجهاً لوجه؛ استخدم جملاً متوازنة وعلامات ترقيم طبيعية، وتجنب الرتابة الآلية أو الحشو.";
+
+  const subjLines = protocols[subject] || [
+    "التزم في جميع المواد بخطوات الحل الرسمية لمركز الفحص، وذكر الوحدات والتحويلات والتنبيهات الوزارية المهمة.",
+  ];
+  return [
+    ...subjLines,
+    modeNotes[mode] || modeNotes.study,
+    voiceStyle,
+  ].join("\n");
+}
+
+const BUILTIN_MINISTERIAL_REFS = [
+  { subject: "الفيزياء", chapter: "المتسعات", year: "2026 تمهيدي", q: "متسعة مشحونة ومفصولة عن المصدر أدخل عازل ثابت عزله k", a: "تزداد السعة Ck=kC، تبقى الشحنة Q ثابتة، يقل فرق الجهد ΔVk=ΔV/k، تقل الطاقة PEk=PE/k." },
+  { subject: "الفيزياء", chapter: "الحث الكهرومغناطيسي", year: "2025 د1", q: "قانون لنز والفائدة العملية", a: "التيار المحتث يمتلك اتجاهاً بحيث أن مجاله المغناطيسي المحتث يعاكس التغير في الفيض المغناطيسي المولد له. الفائدة: تحديد اتجاه التيار المحتث وتطبيق لقانون حفظ الطاقة." },
+  { subject: "الفيزياء", chapter: "التيار المتناوب", year: "2024 د2", q: "شروط الرنين الكهربائي R-L-C", a: "XL = XC، Z = R (أقل ممانعة)، التيار بأعظم مقدار، زاوية فرق الطور φ = 0، عامل القدرة Pf = 1." },
+  { subject: "الكيمياء", chapter: "الثرموداينمك", year: "2025 د1", q: "تطبيق علاقة كبس وتحويل ΔS", a: "ΔG = ΔH − T·ΔS، يجب تحويل T(K)=T(°C)+273 وقسمة ΔS على 1000 للتحويل من J/K·mol إلى kJ/K·mol." },
+  { subject: "الكيمياء", chapter: "الاتزان الأيوني", year: "2024 د1", q: "تأثير الأيون المشترك على التفكك والذوبانية", a: "يقلل من درجة تفكك الإلكتروليت الضعيف ويقلل من الذوبانية المولارية حسب قاعدة لوشاتليه." },
+  { subject: "الرياضيات", chapter: "الأعداد المركبة", year: "2025 د1", q: "مبرهنة ديموافر والجذور", a: "كتابة العدد بالصيغة القطبية z=r(cosθ+i sinθ) ثم تطبيق الصيغة مع k=0,1,...,n-1 وتحديد الربع والإشارة." },
+  { subject: "الرياضيات", chapter: "التكامل", year: "2024 د1", q: "المساحة المحددة بمنحني الدالة ومحور السينات", a: "تصفير الدالة f(x)=0 لإيجاد نقاط التقاطع، فحص انتمائها للفترة المعطاة، تجزئة التكامل وأخذ القيمة المطلقة لكل جزء." },
+  { subject: "الأحياء", chapter: "الوراثة", year: "2025 د1", q: "حل مسائل الوراثة المندلية وما بعد مندل", a: "الخطوات الإلزامية: 1) الترميز (الرموز الوراثية)، 2) الاستنتاج مع ذكر السبب، 3) التضريب الوراثي P1 و G1 و F1." },
+];
+
+function findRelevantMinisterialRefs(query, bankQuestions) {
+  const qNorm = String(query || "").trim().toLowerCase();
+  if (!qNorm || qNorm.length < 3) return [];
+  const words = qNorm.split(/[\s،؟.,!()\-]+/).filter((w) => w.length >= 3).slice(0, 8);
+  if (!words.length) return [];
+
+  const pool = [];
+  if (Array.isArray(bankQuestions)) {
+    for (const item of bankQuestions) {
+      if (item && item.t && item.modelAnswer) {
+        pool.push({
+          subject: String(item.subject || ""),
+          chapter: String(item.chapter || ""),
+          year: "بنك الأسئلة الوزاري",
+          q: String(item.t).slice(0, 180),
+          a: String(item.modelAnswer).slice(0, 260),
+        });
+      }
+    }
+  }
+  for (const ref of BUILTIN_MINISTERIAL_REFS) pool.push(ref);
+
+  const scored = [];
+  for (const item of pool) {
+    const hay = `${item.subject} ${item.chapter} ${item.q} ${item.a}`.toLowerCase();
+    let score = 0;
+    for (const w of words) {
+      if (hay.includes(w)) score += 1;
+    }
+    if (score >= 2 || (words.length === 1 && score === 1)) {
+      scored.push({ ...item, score });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 3);
+}
+
+function cleanAiReplyText(rawReply) {
+  return String(rawReply || "")
+    .replace(/\$\$/g, "")
+    .replace(/\$/g, "")
+    .replace(/\\Delta\s*/g, "Δ")
+    .replace(/\\rightarrow/g, "←")
+    .replace(/\\leftarrow/g, "→")
+    .replace(/\\times/g, "×")
+    .replace(/\\div/g, "÷")
+    .replace(/\\approx/g, "≈")
+    .replace(/\\neq/g, "≠")
+    .replace(/\\leq/g, "≤")
+    .replace(/\\geq/g, "≥")
+    .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1 ÷ $2)")
+    .replace(/\*\*/g, "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/^---+$/gm, "")
+    .trim();
 }

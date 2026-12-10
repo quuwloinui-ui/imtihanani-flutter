@@ -79,4 +79,16 @@ class QuizRepository extends BaseRepository {
       api.get(month != null && month.isNotEmpty
           ? 'quiz/monthly-leaderboard?month=${BaseRepository.q(month)}'
           : 'quiz/monthly-leaderboard');
+
+  Future<Map<String, dynamic>> studyRooms() => api.get('study-rooms');
+  Future<Map<String, dynamic>> createStudyRoom(Map<String, dynamic> body) =>
+      api.post('study-room/create', body);
+  Future<Map<String, dynamic>> respondStudyRoom(String roomId, bool accept) =>
+      api.post('study-room/respond', {'roomId': roomId, 'accept': accept});
+  Future<Map<String, dynamic>> randomStudyRoom() =>
+      api.post('study-room/random', {});
+  Future<Map<String, dynamic>> studyRoomStatus(String id) =>
+      api.get('study-room/status?id=${BaseRepository.q(id)}');
+  Future<Map<String, dynamic>> leaveStudyRoom(String roomId) =>
+      api.post('study-room/leave', {'roomId': roomId});
 }

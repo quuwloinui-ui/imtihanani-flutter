@@ -12,7 +12,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 const helperSrc = src.slice(src.indexOf("// ===== دوال مساعدة للمسابقات"));
 // تُقيَّم مرة واحدة كما في الخادم الحقيقي (QLOCK مشترك على مستوى الملف)
-const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext };")();
+const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext, GEMINI_LATEST_TEXT_MODELS, GEMINI_LATEST_REASONING_MODELS, GEMINI_LATEST_IMAGE_MODELS, getGeminiModelChain, callGeminiWithFallback, detectIraqiSubject, getIraqiMinisterialProtocol, findRelevantMinisterialRefs, cleanAiReplyText, normArSimple };")();
 function block(route) {
   const re = new RegExp('^if \\(p === "' + route.replace(/[/]/g, "\\/") + '"[^\\n]*\\{\\n[\\s\\S]*?^\\}\\n', "m");
   const m = src.match(re);
@@ -31,12 +31,16 @@ function makeEnv() {
     bust() {},
     genCode: (() => { let n = 0; return () => "id" + ++n; })(),
     ipRate: () => true,
-    J: (o) => ({ status: 200, body: o }),
+    J: (o, s = 200) => ({ status: s, body: o }),
     bad: (m, s = 400) => ({ status: s, error: m }),
     fget: async (_e, c, i) => (db.has(key(c, i)) ? structuredClone(db.get(key(c, i))) : null),
     fset: async (_e, c, i, o) => { db.set(key(c, i), structuredClone(o)); },
     fupd: async (_e, c, i, o) => { db.set(key(c, i), { ...(db.get(key(c, i)) || {}), ...structuredClone(o) }); },
     fcreate: async (_e, c, i, o) => { if (db.has(key(c, i))) return false; db.set(key(c, i), structuredClone(o)); return true; },
+    fdel: async (_e, c, i) => { db.delete(key(c, i)); },
+    MEM: new Map(),
+    SH: (k) => "https://cache/" + k,
+    caches: { default: { delete: async () => true } },
     fq: async (_e, c, where = []) =>
       [...db.entries()].filter(([k]) => k.startsWith(c + "/"))
         .map(([, v]) => structuredClone(v))
@@ -49,7 +53,7 @@ function makeEnv() {
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
-    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,J,bad,fget,fset,fupd,fcreate,fq,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext} = ctx;\n" +
+    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,J,bad,fget,fset,fupd,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });
@@ -283,4 +287,270 @@ test("/api/bank/check records student AI profile and /api/ai/profile summarizes 
   assert.equal(pr.body.profile.weakChapters.length, 1);
   assert.equal(pr.body.profile.weakChapters[0].chapter, "المتسعات");
   assert.equal(pr.body.profile.recentMistakes.length, 1);
+});
+
+test("Iraqi curriculum engine detects subjects, protocols, and ministerial refs", () => {
+  assert.equal(H.detectIraqiSubject("احسب ΔG في علاقة كبس للثرموداينمك"), "الكيمياء");
+  assert.equal(H.detectIraqiSubject("متسعة مشحونة ومفصولة أدخل عازل"), "الفيزياء");
+  assert.equal(H.detectIraqiSubject("جد ناتج التكامل المحدد ومبرهنة ديموافر"), "الرياضيات");
+  assert.equal(H.detectIraqiSubject("حل مسألة وراثة مندل والتضريب"), "الأحياء");
+
+  const chemProto = H.getIraqiMinisterialProtocol("الكيمياء", "grade");
+  assert.match(chemProto, /1000/);
+  assert.match(chemProto, /مركز الفحص/);
+
+  const refs = H.findRelevantMinisterialRefs("متسعة مشحونة ومفصولة عن المصدر", [
+    { subject: "الفيزياء", chapter: "المتسعات", t: "ما تأثير العازل على متسعة مفصولة؟", modelAnswer: "تبقى الشحنة ثابتة وتزداد السعة" }
+  ]);
+  assert.ok(refs.length >= 1);
+  assert.match(H.cleanAiReplyText("**الحل:** $\\Delta G = \\Delta H$"), /الحل: ΔG = ΔH/);
+});
+
+test("/api/ai/ask uses latest Gemini 4 models with automatic fallback and ministerial grounding", async () => {
+  const ctx = makeEnv();
+  ctx.env.GEMINI_API_KEY = "test-key";
+  ctx.db.set("qbk/q1", { id: "q1", subject: "الفيزياء", chapter: "المتسعات", type: "written", t: "متسعة مشحونة ومفصولة ما تأثير العازل؟", modelAnswer: "تزداد السعة وتبقى الشحنة ثابتة", pts: 10 });
+
+  const calledUrls = [];
+  const calledPayloads = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    calledUrls.push(String(url));
+    calledPayloads.push(JSON.parse(opts.body));
+    // First model simulates 503 overload; second model succeeds
+    if (String(url).includes("gemini-4-hydrogen")) {
+      return { ok: false, status: 503, json: async () => ({ error: { message: "overloaded" } }) };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: "**الحل النموذجي:** تزداد السعة $\\Delta V_k = \\Delta V / k$" }] } }]
+      })
+    };
+  };
+
+  try {
+    const askRun = runner(ctx, "/api/ai/ask");
+    const res = await askRun({
+      A: student("s1"),
+      body: { message: "ما تأثير إدخال عازل في متسعة مشحونة ومفصولة؟", mode: "study" }
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.detectedSubject, "الفيزياء");
+    assert.equal(res.body.modelUsed, "gemini-3.8-flash");
+    assert.match(calledUrls[0], /gemini-4-hydrogen:generateContent/);
+    assert.match(calledUrls[1], /gemini-3\.8-flash:generateContent/);
+    assert.match(calledPayloads[0].systemInstruction.parts[0].text, /مركز الفحص/);
+    assert.match(calledPayloads[0].systemInstruction.parts[0].text, /مراجع وزارية مطابقة/);
+    assert.doesNotMatch(res.body.reply, /\$\$/);
+    assert.match(res.body.reply, /ΔV_k/);
+
+    // Verify grade mode prioritizes gemini-4-neon first
+    calledUrls.length = 0;
+    const resGrade = await askRun({
+      A: student("s2"),
+      body: { message: "صحح إجابتي في الكيمياء", mode: "grade" }
+    });
+    assert.match(calledUrls[0], /gemini-4-neon:generateContent/);
+    assert.equal(resGrade.body.detectedSubject, "الكيمياء");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("/api/ai/ask enforces 2 questions for trial students and 1 question/min for active students", async () => {
+  const ctx = makeEnv();
+  ctx.env.GEMINI_API_KEY = "test-key";
+  const now = Date.now();
+  ctx.db.set("usr/trial_u", { code: "trial_u", role: "student", name: "طالب تجربة", trialEnd: now + 3600000 });
+  ctx.db.set("usr/active_u", { code: "active_u", role: "student", name: "طالب مشترك", subEnd: now + 86400000 });
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ candidates: [{ content: { parts: [{ text: "إجابة واضحة وسلسة." }] } }] })
+  });
+
+  try {
+    const askRun = runner(ctx, "/api/ai/ask");
+
+    // 1. Trial student: 2 questions allowed, 3rd blocked with 429
+    const t1 = await askRun({ A: student("trial_u"), body: { message: "سؤال 1" } });
+    assert.equal(t1.status, 200);
+    assert.equal(t1.body.trialRemaining, 1);
+
+    const t2 = await askRun({ A: student("trial_u"), body: { message: "سؤال 2" } });
+    assert.equal(t2.status, 200);
+    assert.equal(t2.body.trialRemaining, 0);
+
+    const t3 = await askRun({ A: student("trial_u"), body: { message: "سؤال 3" } });
+    assert.equal(t3.status, 429);
+    assert.equal(t3.body.trialLimitReached, true);
+
+    // 2. Active student: 1st question succeeds, immediate 2nd within 1 minute returns 429
+    const a1 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 1" } });
+    assert.equal(a1.status, 200);
+    assert.equal(a1.body.trialRemaining, null);
+
+    const a2 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 2" } });
+    assert.equal(a2.status, 429);
+    assert.equal(a2.body.rateLimited, true);
+    assert.ok(a2.body.retryAfterSec >= 1);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+
+test("/api/quiz/submit supports all 4 question patterns (mcq, tf, fill, written) with half-credit", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("qz/q4", {
+    id: "q4", title: "4 Patterns", start: Date.now() - 1000, mins: 10, ended: false,
+    qs: [
+      { type: "mcq", t: "اختياري", opts: ["أ", "ب", "ج"], ans: 1, pts: 10 },
+      { type: "tf", t: "صح أم خطأ", opts: ["صح", "خطأ"], ans: 0, pts: 10 },
+      { type: "fill", t: "ملء فراغ", modelAnswer: "الفاراد", pts: 10 },
+      { type: "written", t: "مقالي", modelAnswer: "تزداد السعة الكهربائية وتقل فرق الجهد", pts: 10 },
+    ],
+  });
+  const run = runner(ctx, "/api/quiz/submit");
+  const r = await run({
+    A: student("s4"),
+    body: { id: "q4", answers: [1, 0, "الفاراد", "تزداد السعة الكهربائية"], timeSec: 40 },
+  });
+  assert.equal(r.status, 200);
+  // 10 + 10 + 10 + 5 (half credit on written) = 35
+  assert.equal(r.body.score, 35);
+  assert.equal(r.body.review[0].ok, true);
+  assert.equal(r.body.review[1].ok, true);
+  assert.equal(r.body.review[2].ok, true);
+  assert.equal(r.body.review[3].half, true);
+});
+
+test("/api/bank/delete removes question from Firestore, MEM cache, and edge cache", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("qbk/b1", { id: "b1", subject: "الفيزياء", t: "س1" });
+  ctx.db.set("qbk/b2", { id: "b2", subject: "الفيزياء", t: "س2" });
+  ctx.MEM.set("qbank", { v: [{ id: "b1" }, { id: "b2" }], e: Date.now() + 60000 });
+  let cacheDeleted = false;
+  ctx.caches = { default: { delete: async () => { cacheDeleted = true; return true; } } };
+
+  const delRun = runner(ctx, "/api/bank/delete");
+  const res = await delRun({ A: { c: "o1", r: "owner" }, body: { id: "b1" } });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.ok, true);
+  assert.equal(ctx.db.has("qbk/b1"), false);
+  assert.equal(ctx.db.has("qbk/b2"), true);
+  assert.equal(ctx.MEM.get("qbank").v.length, 1);
+  assert.equal(ctx.MEM.get("qbank").v[0].id, "b2");
+  assert.equal(cacheDeleted, true);
+});
+
+test("/api/ai/recite-check grades student voice recitation as correct, half, or wrong", async () => {
+  const ctx = makeEnv();
+  const run = runner(ctx, "/api/ai/recite-check");
+
+  const okRes = await run({
+    A: student("s1"),
+    body: {
+      subject: "الفيزياء",
+      question: "ما تأثير العازل على متسعة مفصولة؟",
+      modelAnswer: "تزداد السعة وتبقى الشحنة ثابتة ويقل فرق الجهد",
+      studentAnswer: "تزداد السعة وتبقى الشحنة ثابتة ويقل فرق الجهد",
+    },
+  });
+  assert.equal(okRes.status, 200);
+  assert.equal(okRes.body.verdict, "correct");
+
+  const halfRes = await run({
+    A: student("s1"),
+    body: {
+      subject: "الفيزياء",
+      question: "ما تأثير العازل على متسعة مفصولة؟",
+      modelAnswer: "تزداد السعة وتبقى الشحنة ثابتة ويقل فرق الجهد",
+      studentAnswer: "تزداد السعة وتبقى الشحنة",
+    },
+  });
+  assert.equal(halfRes.status, 200);
+  assert.equal(halfRes.body.verdict, "half");
+
+  const wrongRes = await run({
+    A: student("s1"),
+    body: {
+      subject: "الفيزياء",
+      question: "ما تأثير العازل على متسعة مفصولة؟",
+      modelAnswer: "تزداد السعة وتبقى الشحنة ثابتة ويقل فرق الجهد",
+      studentAnswer: "لا أعرف أي شيء",
+    },
+  });
+  assert.equal(wrongRes.status, 200);
+  assert.equal(wrongRes.body.verdict, "wrong");
+});
+
+test("/api/ai/schedule generates structured weekly days and subject bar chart summary", async () => {
+  const ctx = makeEnv();
+  const run = runner(ctx, "/api/ai/schedule");
+  const res = await run({
+    A: student("s1"),
+    body: { description: "عندي تراكم بالفيزياء والكيمياء وأريد تنظيم وقتي", dailyHours: 6 },
+  });
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.body.days));
+  assert.equal(res.body.days.length, 7);
+  assert.ok(res.body.summaryBySubject && typeof res.body.summaryBySubject === "object");
+});
+
+
+test("/api/study-room/create, /respond & /leave: max 5 members, approval before entry, last standing wins", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("usr/f1", { code: "f1", name: "Ali", role: "student" });
+  ctx.db.set("usr/f2", { code: "f2", name: "Zaid", role: "student" });
+  ctx.db.set("usr/f3", { code: "f3", name: "Omar", role: "student" });
+  ctx.db.set("usr/f4", { code: "f4", name: "Noor", role: "student" });
+  ctx.db.set("usr/f5", { code: "f5", name: "Extra", role: "student" });
+
+  const createRun = runner(ctx, "/api/study-room/create");
+  const created = await createRun({
+    A: student("h1"),
+    body: { title: "مذاكرة فيزياء", friendCodes: ["f1", "f2", "f3", "f4", "f5"] },
+  });
+  assert.equal(created.status, 200);
+  const room = created.body.room;
+  assert.equal(room.maxMembers, 5);
+  assert.equal(room.members.length, 5); // host + 4 max
+  assert.equal(room.status, "waiting");
+  assert.equal(room.members[1].status, "invited");
+
+  const respRun = runner(ctx, "/api/study-room/respond");
+  const rAccept = await respRun({ A: student("f1"), body: { roomId: room.id, accept: true } });
+  assert.equal(rAccept.body.room.status, "active");
+  assert.equal(rAccept.body.room.members[1].status, "active");
+
+  const rReject = await respRun({ A: student("f2"), body: { roomId: room.id, accept: false } });
+  assert.equal(rReject.body.room.members[2].status, "rejected");
+
+  // f1 leaves -> h1 is the last active student so h1 wins!
+  const leaveRun = runner(ctx, "/api/study-room/leave");
+  const left = await leaveRun({ A: student("f1"), body: { roomId: room.id } });
+  assert.equal(left.body.room.status, "finished");
+  assert.equal(left.body.room.winnerCode, "h1");
+});
+
+test("/api/study-room/random: matches 2 different students 1v1, never self", async () => {
+  const ctx = makeEnv();
+  const randRun = runner(ctx, "/api/study-room/random");
+  const p1 = await randRun({ A: student("s1"), body: {} });
+  assert.equal(p1.body.matched, false);
+  assert.equal(p1.body.room.maxMembers, 2);
+
+  const p1Again = await randRun({ A: student("s1"), body: {} });
+  assert.equal(p1Again.body.matched, false);
+  assert.equal(p1Again.body.room.id, p1.body.room.id);
+
+  const p2 = await randRun({ A: student("s2"), body: {} });
+  assert.equal(p2.body.matched, true);
+  assert.equal(p2.body.room.status, "active");
+  assert.equal(p2.body.room.members.length, 2);
 });

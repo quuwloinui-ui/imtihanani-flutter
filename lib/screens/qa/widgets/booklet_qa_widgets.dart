@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/quiz_model.dart';
+import '../../../services/ai_voice_service.dart';
 import '../../../widgets/status_tag.dart';
 import '../booklet_qa_controller.dart';
 
@@ -259,7 +260,12 @@ class BookletManagerUploadCard extends StatelessWidget {
                   icon: const Icon(Icons.picture_as_pdf_rounded),
                   label: Text(controller.pdfName != null
                       ? 'تم اختيار: ${controller.pdfName}'
-                      : 'رفع ملف الملزمة (PDF)'),
+                      : 'رفع ملف الملزمة (PDF / TXT حتى 500 ميغا)'),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '✨ تُقسّم الملزمة تلقائياً إلى فصول ومواضيع وبالأنماط الأربعة (اختياري، صح/خطأ، ملء فراغ، مقالي) بدون اختيار يدوي.',
+                  style: TextStyle(fontSize: 11.5, color: colors.muted),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -270,6 +276,16 @@ class BookletManagerUploadCard extends StatelessWidget {
                     alignLabelWithHint: true,
                   ),
                 ),
+                if (controller.uploadProgressText != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    controller.uploadProgressText!,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: colors.primary),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 ElevatedButton.icon(
                   onPressed: controller.extracting ? null : onExtract,
@@ -282,8 +298,8 @@ class BookletManagerUploadCard extends StatelessWidget {
                         )
                       : const Icon(Icons.auto_fix_high_rounded),
                   label: Text(controller.extracting
-                      ? 'جارٍ الاستخراج والحفظ في البنك…'
-                      : 'استخراج وإضافة الأسئلة للبنك'),
+                      ? 'جارٍ الاستخراج والتصنيف التلقائي…'
+                      : 'رفع واستخراج الأسئلة تلقائياً'),
                 ),
               ],
             ),
@@ -771,12 +787,61 @@ class SoloChallengeQuestionCard extends StatefulWidget {
 
 class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
   final TextEditingController _writtenCtrl = TextEditingController();
+  final AiVoiceService _voice = AiVoiceService();
   String _lastQId = '';
+  int _answerMode = 0; // 0: اختيارات, 1: صح وخطأ, 2: كتابة, 3: تسميع صوتي
+  bool _listening = false;
+  bool _speakingQ = false;
+  String? _voiceStatus;
+  bool? _tfPicked;
 
   @override
   void dispose() {
     _writtenCtrl.dispose();
+    _voice.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleSpeakQuestion(String text) async {
+    if (_speakingQ) {
+      await _voice.stopSpeaking();
+      if (mounted) setState(() => _speakingQ = false);
+      return;
+    }
+    setState(() => _speakingQ = true);
+    await _voice.speak(text, onComplete: () {
+      if (mounted) setState(() => _speakingQ = false);
+    });
+  }
+
+  Future<void> _toggleVoiceRecite() async {
+    if (_listening) {
+      await _voice.stopListening();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    setState(() {
+      _listening = true;
+      _voiceStatus = 'تحدّث الآن بإجابتك بوضوح…';
+    });
+    final ok = await _voice.startListening(
+      onResult: (text, isFinal) {
+        if (!mounted) return;
+        setState(() {
+          _writtenCtrl.text = text;
+          if (isFinal) {
+            _listening = false;
+            _voiceStatus = 'تم التقاط إجابتك، اضغط تصحيح التسميع';
+          }
+        });
+      },
+    );
+    if (!ok && mounted) {
+      setState(() {
+        _listening = false;
+        _voiceStatus = 'تعذّر تشغيل الميكروفون؛ تأكد من منح الإذن';
+      });
+    }
   }
 
   @override
@@ -789,6 +854,21 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
     if (_lastQId != q.id) {
       _lastQId = q.id;
       _writtenCtrl.clear();
+      _tfPicked = null;
+      _voiceStatus = null;
+      if (_listening) {
+        _voice.stopListening();
+        _listening = false;
+      }
+      if (_speakingQ) {
+        _voice.stopSpeaking();
+        _speakingQ = false;
+      }
+      if (q.options.isEmpty && _answerMode == 0) {
+        _answerMode = 2;
+      } else if (q.options.isNotEmpty && _answerMode > 3) {
+        _answerMode = 0;
+      }
     }
 
     final total =
@@ -803,6 +883,32 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
     final picked = ctrl.pickedOpt[q.id];
     final hasNext =
         ctrl.currentIndex + 1 < ctrl.questions.length || ctrl.hasMore;
+
+    final modeTabs = <(int, String, IconData)>[
+      if (q.options.isNotEmpty) (0, 'اختيارات', Icons.checklist_rounded),
+      (1, 'صح وخطأ', Icons.rule_rounded),
+      (2, 'كتابة', Icons.keyboard_alt_outlined),
+      (3, 'تسميع صوتي', Icons.mic_rounded),
+    ];
+
+    // True/False statement derivation for MCQ questions
+    int tfProposedIdx = 0;
+    bool tfIsTrueStatement = true;
+    String tfStatement = '';
+    if (q.options.isNotEmpty) {
+      final safeCorrect = (q.correctIndex >= 0 && q.correctIndex < q.options.length)
+          ? q.correctIndex
+          : 0;
+      final showTrue = q.id.hashCode.isEven || q.options.length < 2;
+      if (showTrue) {
+        tfProposedIdx = safeCorrect;
+        tfIsTrueStatement = true;
+      } else {
+        tfProposedIdx = (safeCorrect + 1) % q.options.length;
+        tfIsTrueStatement = false;
+      }
+      tfStatement = q.options[tfProposedIdx];
+    }
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
@@ -877,6 +983,18 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                IconButton(
+                  tooltip: _speakingQ ? 'إيقاف القراءة' : 'استماع للسؤال',
+                  icon: Icon(
+                    _speakingQ
+                        ? Icons.stop_circle_rounded
+                        : Icons.volume_up_rounded,
+                    size: 22,
+                    color: _speakingQ ? c.no : c.primary,
+                  ),
+                  onPressed: () => _toggleSpeakQuestion(q.text),
+                  visualDensity: VisualDensity.compact,
+                ),
                 if (widget.canManage) ...[
                   IconButton(
                     tooltip: 'تعديل السؤال',
@@ -897,6 +1015,31 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                 ],
               ],
             ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: modeTabs.map((m) {
+                  final selected = _answerMode == m.$1;
+                  return Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: ChoiceChip(
+                      selected: selected,
+                      avatar: Icon(m.$3,
+                          size: 16,
+                          color: selected ? c.onPrimary : c.primary),
+                      label: Text(m.$2,
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w700)),
+                      visualDensity: VisualDensity.compact,
+                      onSelected: answered
+                          ? null
+                          : (_) => setState(() => _answerMode = m.$1),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
             const SizedBox(height: 12),
             Text(
               q.text,
@@ -907,7 +1050,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                   height: 1.5),
             ),
             const SizedBox(height: 14),
-            if (q.options.isNotEmpty) ...[
+            if (_answerMode == 0 && q.options.isNotEmpty) ...[
               ...q.options.asMap().entries.map((opt) {
                 final i = opt.key;
                 final isThisCorrect = answered && i == correctIdx;
@@ -960,6 +1103,202 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                   ),
                 );
               }),
+            ] else if (_answerMode == 1) ...[
+              if (tfStatement.isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: c.primarySoft.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.primary.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    'هل الإجابة الصحيحة هي: «$tfStatement»؟',
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: c.text),
+                  ),
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: (!answered && !ctrl.checking)
+                          ? () {
+                              setState(() => _tfPicked = true);
+                              if (q.options.isNotEmpty) {
+                                final submitIdx = tfIsTrueStatement
+                                    ? (correctIdx >= 0 ? correctIdx : tfProposedIdx)
+                                    : tfProposedIdx;
+                                ctrl.submitSoloMcq(q, submitIdx);
+                              } else {
+                                ctrl.submitSoloWritten(q, 'صح');
+                              }
+                            }
+                          : null,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        decoration: BoxDecoration(
+                          color: answered && _tfPicked == true
+                              ? (isCorrect ? c.okBg : c.noBg)
+                              : c.okBg.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: answered && _tfPicked == true
+                                ? (isCorrect ? c.ok : c.no)
+                                : c.ok.withValues(alpha: 0.5),
+                            width: 1.6,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(Icons.check_circle_rounded,
+                                color: c.ok, size: 28),
+                            const SizedBox(height: 4),
+                            Text('صح',
+                                style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.text)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: InkWell(
+                      onTap: (!answered && !ctrl.checking)
+                          ? () {
+                              setState(() => _tfPicked = false);
+                              if (q.options.isNotEmpty) {
+                                final wrongIdx = (correctIdx == 0 &&
+                                        q.options.length > 1)
+                                    ? 1
+                                    : 0;
+                                final submitIdx = !tfIsTrueStatement
+                                    ? (correctIdx >= 0 ? correctIdx : 0)
+                                    : wrongIdx;
+                                ctrl.submitSoloMcq(q, submitIdx);
+                              } else {
+                                ctrl.submitSoloWritten(q, 'خطأ');
+                              }
+                            }
+                          : null,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        decoration: BoxDecoration(
+                          color: answered && _tfPicked == false
+                              ? (isCorrect ? c.okBg : c.noBg)
+                              : c.noBg.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: answered && _tfPicked == false
+                                ? (isCorrect ? c.ok : c.no)
+                                : c.no.withValues(alpha: 0.5),
+                            width: 1.6,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(Icons.cancel_rounded, color: c.no, size: 28),
+                            const SizedBox(height: 4),
+                            Text('خطأ',
+                                style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w800,
+                                    color: c.text)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ] else if (_answerMode == 3) ...[
+              if (!answered) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _listening
+                        ? c.noBg.withValues(alpha: 0.5)
+                        : c.primarySoft.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                        color: (_listening ? c.no : c.primary)
+                            .withValues(alpha: 0.45)),
+                  ),
+                  child: Column(
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: ctrl.checking ? null : _toggleVoiceRecite,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _listening ? c.no : c.primary,
+                          minimumSize: const Size(double.infinity, 48),
+                        ),
+                        icon: Icon(
+                            _listening ? Icons.stop_rounded : Icons.mic_rounded),
+                        label: Text(_listening
+                            ? 'إيقاف التسجيل الصوتي'
+                            : 'اضغط للتسميع بصوتك 🎤'),
+                      ),
+                      if (_voiceStatus != null) ...[
+                        const SizedBox(height: 8),
+                        Text(_voiceStatus!,
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: c.muted,
+                                fontWeight: FontWeight.w600),
+                            textAlign: TextAlign.center),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _writtenCtrl,
+                  maxLines: 3,
+                  enabled: !ctrl.checking,
+                  decoration: const InputDecoration(
+                    labelText: 'نص التسميع الصوتي (يمكنك التعديل قبل التصحيح)',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: ctrl.checking
+                            ? null
+                            : () =>
+                                ctrl.submitSoloWritten(q, _writtenCtrl.text),
+                        icon: ctrl.checking
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.auto_awesome_rounded, size: 18),
+                        label: Text(
+                            ctrl.checking ? 'جارٍ التصحيح…' : 'تصحيح التسميع'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed:
+                          ctrl.checking ? null : () => ctrl.giveUpSolo(q),
+                      icon: const Icon(Icons.visibility_rounded, size: 18),
+                      label: const Text('الحل'),
+                    ),
+                  ],
+                ),
+              ],
             ] else ...[
               if (!answered) ...[
                 TextField(
@@ -967,7 +1306,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                   maxLines: 3,
                   enabled: !ctrl.checking,
                   decoration: const InputDecoration(
-                    labelText: 'اكتب إجابتك هنا للتصحيح الفوري…',
+                    labelText: 'اكتب إجابتك بالكيبورد هنا للتصحيح الفوري…',
                     alignLabelWithHint: true,
                   ),
                 ),
@@ -1003,7 +1342,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                 ),
               ],
             ],
-            if (ctrl.checking && q.options.isNotEmpty)
+            if (ctrl.checking && (_answerMode == 0 || _answerMode == 1))
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Center(child: CircularProgressIndicator()),
@@ -1066,13 +1405,9 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                                 strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(Icons.arrow_back_rounded, size: 18),
-                    label: Text(
-                      !answered
-                          ? 'أجب عن السؤال أولاً'
-                          : (hasNext
-                              ? 'السؤال التالي'
-                              : 'أكملت جميع الأسئلة المتاحة 🎉'),
-                    ),
+                    label: Text(ctrl.loadingMore
+                        ? 'جارٍ التحميل…'
+                        : (hasNext ? 'السؤال التالي' : 'انتهت الأسئلة')),
                   ),
                 ),
               ],

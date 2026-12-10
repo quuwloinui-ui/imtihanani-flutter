@@ -3,6 +3,7 @@
 class MinisterialQaItem {
   final String subject;
   final String chapter;
+  final String topic;
   final String year;
   final String round;
   final String question;
@@ -11,11 +12,37 @@ class MinisterialQaItem {
   const MinisterialQaItem({
     required this.subject,
     required this.chapter,
+    this.topic = 'أسئلة الفصل الوزارية',
     required this.year,
     this.round = 'الدور الأول',
     required this.question,
     required this.answer,
   });
+
+  static List<String> chaptersFor(String subject, [List<MinisterialQaItem> extra = const []]) {
+    final all = [...kMinisterialQuestions2027, ...extra];
+    final set = <String>{};
+    for (final q in all) {
+      if (subject == 'الكل' || q.subject == subject) {
+        if (q.chapter.trim().isNotEmpty) set.add(q.chapter.trim());
+      }
+    }
+    return set.toList();
+  }
+
+  static List<String> topicsFor(String subject, String chapter, [List<MinisterialQaItem> extra = const []]) {
+    final all = [...kMinisterialQuestions2027, ...extra];
+    final set = <String>{};
+    for (final q in all) {
+      final okSub = subject == 'الكل' || q.subject == subject;
+      final okCh = chapter == 'الكل' || q.chapter == chapter;
+      if (okSub && okCh) {
+        final tp = q.topic.trim().isNotEmpty ? q.topic.trim() : q.chapter.trim();
+        set.add(tp);
+      }
+    }
+    return set.toList();
+  }
 }
 
 const List<String> kMinisterialYears = [
@@ -307,5 +334,108 @@ const List<MinisterialQaItem> kMinisterialQuestions2027 = [
     question: 'ما أبرز ما يرشد إليه حديث «المؤمن القوي خير وأحب إلى الله من المؤمن الضعيف»؟',
     answer:
         '1. الحرص على ما ينفع في الدين والدنيا والاستعانة بالله.\n2. عدم العجز أو التخاذل.\n3. التسليم لقضاء الله وقدره مع الأخذ بالأسباب وترك كلمة (لو) عند المصائب.',
+  ),
+
+  // ================= إضافات مركز الفحص المصنّفة بالمواضيع (2015–2026) =================
+  MinisterialQaItem(
+    subject: 'الفيزياء',
+    chapter: 'الفصل الأول — المتسعات',
+    topic: 'ربط المتسعات (التوالي والتوازي)',
+    year: '2022',
+    round: 'الدور الأول',
+    question: 'ما الغرض من ربط المتسعات على التوازي؟ وما الذي يزداد في هذا الربط؟',
+    answer: 'الغرض: زيادة السعة المكافئة للمجموعة (Ceq = C1 + C2 + ...).
+الذي يزداد: السعة المكافئة والشحنة الكلية، بينما يبقى فرق الجهد متساوياً عبر كل متسعة.',
+  ),
+  MinisterialQaItem(
+    subject: 'الفيزياء',
+    chapter: 'الفصل الثاني — الحث الكهرومغناطيسي',
+    topic: 'الحث الذاتي والمتبادل',
+    year: '2019',
+    round: 'الدور الأول',
+    question: 'علامَ يعتمد معامل الحث الذاتي لملف (L)؟',
+    answer: '1. عدد لفات الملف (N).
+2. حجم الملف.
+3. الشكل الهندسي للملف.
+4. النفوذية المغناطيسية لمادة جوف الملف (μ).',
+  ),
+  MinisterialQaItem(
+    subject: 'الكيمياء',
+    chapter: 'الفصل الأول — الثرموداينمك',
+    topic: 'قانون هيس وعلاقة كبس',
+    year: '2024',
+    round: 'الدور الأول',
+    question: 'علل: لا تتفكك كربونات الكالسيوم بدرجات الحرارة الاعتيادية رغم أن ΔS لها موجبة؟',
+    answer: 'لأن عملية التفكك ماصة للحرارة (ΔH > 0)، ويكون الحد (ΔH) أكبر من الحد (T·ΔS) عند درجات الحرارة الاعتيادية، فتكون قيمة ΔG موجبة (+ΔG) أي غير تلقائية.',
+  ),
+  MinisterialQaItem(
+    subject: 'الكيمياء',
+    chapter: 'الفصل الثالث — الاتزان الأيوني',
+    topic: 'الأيون المشترك ومحاليل بفر',
+    year: '2023',
+    round: 'الدور الأول',
+    question: 'ما تأثير إضافة ملح خلات الصوديوم (CH3COONa) إلى محلول حامض الخليك على درجة التأين؟',
+    answer: 'تقل درجة تأين حامض الخليك بسبب تكوّن الأيون المشترك (CH3COO⁻) الذي يرجّح التفاعل العكسي حسب قاعدة لوشاتليه.',
+  ),
+  MinisterialQaItem(
+    subject: 'الرياضيات',
+    chapter: 'الفصل الأول — الأعداد المركبة',
+    topic: 'مبرهنة ديموافر ونتيجتها',
+    year: '2025',
+    round: 'الدور الأول',
+    question: 'ما هي خطوات إيجاد الجذور التربيعية أو التكعيبية للعدد المركب باستخدام نتيجة مبرهنة ديموافر؟',
+    answer: '1. كتابة العدد بالصيغة العادية (a + bi).
+2. إيجاد المقياس (r = √(a² + b²)) والسعة الأساسية (θ).
+3. كتابة الصيغة القطبية z = r(cosθ + i sinθ).
+4. تطبيق النتيجة: z^(1/n) = r^(1/n) [cos((θ + 2πk)/n) + i sin((θ + 2πk)/n)] حيث k = 0, 1, ..., n-1.',
+  ),
+  MinisterialQaItem(
+    subject: 'الرياضيات',
+    chapter: 'الفصل الرابع — التكامل',
+    topic: 'المساحة المحددة بالمنحنيات',
+    year: '2020',
+    round: 'الدور الأول',
+    question: 'ما الخطوة الأولى الإلزامية قبل حساب المساحة المحددة بين منحني دالة ومحور السينات على فترة [a, b]؟',
+    answer: 'نجعل الدالة تساوي صفراً f(x) = 0 لإيجاد قيم x، ثم نفحص أي منها ينتمي إلى الفترة المفتوحة (a, b) لتجزئة التكامل وأخذ القيمة المطلقة لكل جزء.',
+  ),
+  MinisterialQaItem(
+    subject: 'الأحياء',
+    chapter: 'الفصل الخامس — الوراثة',
+    topic: 'الوراثة المندلية والتضريب الاختباري',
+    year: '2024',
+    round: 'الدور الأول',
+    question: 'ما الهدف من التضريب الاختباري؟ وكيف يُجرى؟',
+    answer: 'الهدف: معرفة نقاوة الصفة السائدة (هل هي نقية أم هجينة).
+الطريقة: تضريب الفرد ذي الصفة السائدة المجهول النقاوة مع فرد يحمل الصفة المتنحية لتلك الصفة.',
+  ),
+  MinisterialQaItem(
+    subject: 'اللغة العربية',
+    chapter: 'قواعد اللغة العربية — الاستفهام',
+    topic: 'إعراب أسماء الزمان والمكان والحال',
+    year: '2023',
+    round: 'الدور الأول',
+    question: 'متى تُعرب (كيف) في محل نصب حال؟ ومتى تُعرب في محل رفع خبر مقدم؟',
+    answer: 'تُعرب في محل نصب حال إذا تلاها فعل تام أو فعل ناقص استوفى خبره.
+وتُعرب في محل رفع خبر مقدم وجوباً إذا تلاها اسم معرفة.',
+  ),
+  MinisterialQaItem(
+    subject: 'اللغة الإنكليزية',
+    chapter: 'Unit 1 — Grammar & Vocabulary',
+    topic: 'Past Simple & Past Continuous',
+    year: '2022',
+    round: 'الدور الأول',
+    question: 'كيف نربط جملتين باستخدام (while / as) و (when / and) في الوحدة الأولى؟',
+    answer: 'يأتي بعد (while / as) زمن الماضي المستمر (was/were + V-ing) والحدث الآخر ماضي بسيط.
+أما (when / and) فيأتي بعدها ماضي بسيط والحدث الآخر ماضي مستمر.',
+  ),
+  MinisterialQaItem(
+    subject: 'التربية الإسلامية',
+    chapter: 'أحكام التلاوة',
+    topic: 'الإظهار والإقلاب والإخفاء',
+    year: '2021',
+    round: 'الدور الأول',
+    question: 'ما حروف الإظهار الحلقي؟ وما حرف الإقلاب؟',
+    answer: 'حروف الإظهار الستة: (ء، هـ، ع، ح، غ، خ).
+حرف الإقلاب واحد فقط: الباء (ب)، حيث تُقلب النون الساكنة أو التنوين ميماً مخفاة بغنة.',
   ),
 ];

@@ -180,7 +180,7 @@ class SelfTestController extends ChangeNotifier {
     listening = true;
     _notify();
     await _speech.listen(
-      localeId: 'ar-IQ',
+      listenOptions: SpeechListenOptions(localeId: 'ar-IQ'),
       onResult: (res) {
         if (res.finalResult && res.recognizedWords.trim().isNotEmpty) {
           onVoiceAppend(res.recognizedWords.trim());

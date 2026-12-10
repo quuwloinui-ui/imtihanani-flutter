@@ -48,14 +48,14 @@ class AppThemeColors {
         end: Alignment.bottomLeft,
         colors: [
           primary,
-          const Color(0xFF0F766E),
-          const Color(0xFF137A63),
+          const Color(0xFF2563EB),
+          const Color(0xFF0EA5E9),
         ],
       );
 }
 
 class AppTheme {
-  static const Color defaultPrimary = Color(0xFF094D3E);
+  static const Color defaultPrimary = Color(0xFF1D63DC);
 
   static bool isValidHex(String? s) =>
       s != null && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(s);
@@ -95,9 +95,9 @@ class AppTheme {
 
   static AppThemeColors colorsFor(Brightness brightness, String? customHex) {
     final dark = brightness == Brightness.dark;
-    Color pr = dark ? const Color(0xFFE5B869) : defaultPrimary;
-    Color pt = dark ? const Color(0xFF071D17) : Colors.white;
-    Color ps = dark ? const Color.fromRGBO(229, 184, 105, 0.14) : const Color(0xFFE4F2EE);
+    Color pr = dark ? const Color(0xFF60A5FA) : defaultPrimary;
+    Color pt = dark ? const Color(0xFF0B1220) : Colors.white;
+    Color ps = dark ? const Color(0xFF1E293B) : const Color(0xFFEBF3FF);
 
     if (isValidHex(customHex)) {
       pr = hexToColor(customHex!);
@@ -117,46 +117,46 @@ class AppTheme {
 
     if (dark) {
       return AppThemeColors(
-        bg: const Color(0xFF051410),
-        surface: const Color(0xFF0B211B),
-        text: const Color(0xFFF6F2EA),
-        muted: const Color(0xFF92ADA4),
+        bg: const Color(0xFF0B1220),
+        surface: const Color(0xFF131D31),
+        text: const Color(0xFFF1F5F9),
+        muted: const Color(0xFF94A3B8),
         primary: pr,
         onPrimary: pt,
         primarySoft: ps,
-        border: const Color.fromRGBO(229, 184, 105, 0.18),
-        line: const Color(0xFF1A3A30),
-        error: const Color(0xFFFF8087),
+        border: const Color(0xFF1E2D45),
+        line: const Color(0xFF283A57),
+        error: const Color(0xFFF87171),
         ok: const Color(0xFF34D399),
         okBg: const Color.fromRGBO(52, 211, 153, 0.14),
-        warn: const Color(0xFFE5B869),
-        warnBg: const Color.fromRGBO(229, 184, 105, 0.14),
-        no: const Color(0xFFFF8087),
-        noBg: const Color.fromRGBO(255, 128, 135, 0.14),
-        gold: const Color(0xFFE5B869),
-        goldSoft: const Color.fromRGBO(229, 184, 105, 0.14),
+        warn: const Color(0xFFFBBF24),
+        warnBg: const Color.fromRGBO(251, 191, 36, 0.14),
+        no: const Color(0xFFF87171),
+        noBg: const Color.fromRGBO(248, 113, 113, 0.14),
+        gold: const Color(0xFFFBBF24),
+        goldSoft: const Color.fromRGBO(251, 191, 36, 0.14),
       );
     }
 
     return AppThemeColors(
-      bg: const Color(0xFFFAF7F2),
+      bg: const Color(0xFFF4F7FC),
       surface: Colors.white,
-      text: const Color(0xFF0B241E),
-      muted: const Color(0xFF5B6E68),
+      text: const Color(0xFF0F172A),
+      muted: const Color(0xFF64748B),
       primary: pr,
       onPrimary: pt,
       primarySoft: ps,
-      border: const Color(0xFFE8E0D2),
-      line: const Color(0xFFD5CCBC),
-      error: const Color(0xFFC0262D),
-      ok: const Color(0xFF094D3E),
-      okBg: const Color(0xFFE4F2EE),
-      warn: const Color(0xFFC58F36),
-      warnBg: const Color(0xFFFBF2E1),
-      no: const Color(0xFFC0262D),
-      noBg: const Color(0xFFFDE4E4),
-      gold: const Color(0xFFC58F36),
-      goldSoft: const Color(0xFFFBF2E1),
+      border: const Color(0xFFE2EAF5),
+      line: const Color(0xFFD4E0F0),
+      error: const Color(0xFFDC2626),
+      ok: const Color(0xFF059669),
+      okBg: const Color(0xFFECFDF5),
+      warn: const Color(0xFFD97706),
+      warnBg: const Color(0xFFFEF3C7),
+      no: const Color(0xFFDC2626),
+      noBg: const Color(0xFFFEE2E2),
+      gold: const Color(0xFFF59E0B),
+      goldSoft: const Color(0xFFFEF3C7),
     );
   }
 

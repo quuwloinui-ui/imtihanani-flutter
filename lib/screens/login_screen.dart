@@ -83,7 +83,7 @@ class _LoginScreenState extends State<LoginScreen>
       _error = null;
     });
     try {
-      await PrefsStorage.setString(
+      PrefsStorage.setString(
         DreamRadarProvider.pendingProfessionKey,
         _selectedProf.id,
       );
@@ -94,7 +94,7 @@ class _LoginScreenState extends State<LoginScreen>
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      if (mounted) setState(() => _error = 'تعذّر تسجيل الدخول بحساب Google');
+      if (mounted) setState(() => _error = 'تعذّر تسجيل الدخول بحساب Google: $e');
     } finally {
       if (mounted) setState(() => _loading = false);
     }

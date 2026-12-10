@@ -3,26 +3,65 @@
 const QLOCK = new Set();
 function sameCode(a, b) { return String(a || "").toLowerCase() === String(b || "").toLowerCase(); }
 function quizEndMs(q) { return Number(q.start || 0) + Math.max(1, Number(q.mins) || 15) * 60000; }
+function normArSimple(s) {
+  return String(s || "")
+    .normalize("NFKD")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
 function cleanAnswers(raw, qs) {
   const src = Array.isArray(raw) ? raw : [];
   return (qs || []).map((item, i) => {
     const v = src[i];
+    const tp = String(item.type || "mcq");
+    if (tp === "fill" || tp === "written") {
+      return typeof v === "string" ? v.trim().slice(0, 1200) : "";
+    }
     return Number.isInteger(v) && v >= 0 && v < (item.opts || []).length ? v : -1;
   });
 }
 function scoreQuiz(q, answers) {
   let score = 0;
   const review = (q.qs || []).map((item, i) => {
+    const tp = String(item.type || "mcq");
+    const pts = Number(item.pts || 10);
+    const exp = String(item.modelAnswer || item.exp || "");
+    if (tp === "fill" || tp === "written") {
+      const stu = normArSimple(answers[i]);
+      const target = normArSimple(exp || (Array.isArray(item.opts) ? item.opts[0] : ""));
+      if (!stu || !target) return { ans: Number(item.ans) || 0, exp, ok: false };
+      if (stu === target || target.includes(stu) && stu.length >= Math.max(3, target.length * 0.6)) {
+        score += pts;
+        return { ans: Number(item.ans) || 0, modelAnswer: exp, exp, ok: true };
+      }
+      const words = target.split(" ").filter((w) => w.length > 2);
+      const hit = words.filter((w) => stu.includes(w)).length;
+      const ratio = words.length ? hit / words.length : 0;
+      if (ratio >= 0.65) {
+        score += pts;
+        return { ans: Number(item.ans) || 0, modelAnswer: exp, exp, ok: true };
+      }
+      if (ratio >= 0.35) {
+        score += Math.round(pts / 2);
+        return { ans: Number(item.ans) || 0, modelAnswer: exp, exp, ok: false, half: true };
+      }
+      return { ans: Number(item.ans) || 0, exp, ok: false };
+    }
     const ok = answers[i] === Number(item.ans);
-    if (ok) score += Number(item.pts || 10);
-    return { ans: Number(item.ans) || 0, exp: String(item.exp || ""), ok };
+    if (ok) score += pts;
+    return { ans: Number(item.ans) || 0, exp, ok };
   });
   return { score, review };
 }
 // يخفي الإجابات الصحيحة عن غير المشرفين، ويخفي الأسئلة نفسها قبل موعد البدء
 function publicQuiz(q, nowMs, isMgr, myScore) {
   const started = nowMs >= Number(q.start || 0);
-  const qs = isMgr ? (q.qs || []) : started ? (q.qs || []).map((it) => ({ t: it.t, opts: it.opts || [], pts: Number(it.pts || 10), ch: it.ch })) : [];
+  const qs = isMgr ? (q.qs || []) : started ? (q.qs || []).map((it) => ({ t: it.t, type: it.type || "mcq", opts: it.opts || [], pts: Number(it.pts || 10), ch: it.ch })) : [];
   return { id: q.id, title: q.title, start: q.start, mins: q.mins, ended: !!q.ended, qs, myScore: myScore == null ? null : myScore };
 }
 
@@ -40,6 +79,8 @@ async function getAiProfile(env, code, deps) {
     bySubject: {},
     weakChapters: {},
     recentMistakes: [],
+    trialAiUsed: 0,
+    lastAiAskAt: 0,
     updatedAt: 0,
   };
 }
@@ -142,4 +183,190 @@ function buildStudentAiContext(prof, user) {
   }
   lines.push("استخدم هذه البيانات عند طلب الطالب تحليل أخطائه أو عمل خطة مراجعة مركزة أو اختباره في نقاط ضعفه.");
   return lines.join("\n");
+}
+
+// ===== محرك المنهج العراقي وضوابط مركز الفحص + توجيه أحدث نماذج Gemini =====
+const GEMINI_LATEST_TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_LATEST_REASONING_MODELS = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_LATEST_IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
+
+function getGeminiModelChain(env, isHeavyReasoning) {
+  const base = isHeavyReasoning ? GEMINI_LATEST_REASONING_MODELS : GEMINI_LATEST_TEXT_MODELS;
+  const custom = String((env && env.GEMINI_MODEL) || "").trim();
+  if (!custom) return base;
+  return [custom, ...base.filter((m) => m !== custom)];
+}
+
+async function callGeminiWithFallback(apiKey, payload, models) {
+  const list = Array.isArray(models) && models.length ? models : GEMINI_LATEST_TEXT_MODELS;
+  let lastJson = {};
+  let lastStatus = 500;
+  let lastModel = list[0];
+  for (const model of list) {
+    lastModel = model;
+    try {
+      const r = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+          body: JSON.stringify(payload),
+        }
+      );
+      lastStatus = r.status;
+      const j = await r.json().catch(() => ({}));
+      lastJson = j;
+      const hasContent = !!(j?.candidates?.[0]?.content?.parts?.some((pt) => pt && (pt.text || pt.inlineData)));
+      if (r.ok && hasContent) {
+        return { ok: true, status: r.status, json: j, modelUsed: model };
+      }
+      // إذا كان الخطأ بسبب عدم توفر النموذج أو الضغط (404/429/500/503/504) ننتقل تلقائياً للنموذج التالي
+      if (![400, 404, 429, 500, 502, 503, 504].includes(r.status) && hasContent) {
+        return { ok: false, status: r.status, json: j, modelUsed: model };
+      }
+    } catch (_) {}
+  }
+  return { ok: false, status: lastStatus, json: lastJson, modelUsed: lastModel };
+}
+
+function detectIraqiSubject(text) {
+  const t = String(text || "").toLowerCase();
+  if (/متسع|حث|كهرومغناطيس|تيار متناوب|رنين|فراداي|لنز|بصريات|كم|فوتون|أطياف|ليزر|نووية|ترانزستور|فولت|فاراد|هنري|أوم|فيزياء/.test(t)) return "الفيزياء";
+  if (/ثرموداينمك|هيس|كبس|انتروبي|انثالبي|اتزان كيميائي|لوشاتليه|ايون مشترك|بفر|ذوبانية|ksp|نيرنست|تناسقية|vbt|تهجين|تسحيح|عضوية|كحولات|ألكين|كيمياء|مولاري/.test(t)) return "الكيمياء";
+  if (/أعداد مركبة|ديموافر|قطوع|قطع ناقص|قطع زائد|قطع مكافئ|تفاضل|معدلات مرتبطة|رول|قيمة متوسطة|تقريب|نهايات|تكامل|معادلات تفاضلية|هندسة فضائية|مبرهنة|رياضيات|مشتقة/.test(t)) return "الرياضيات";
+  if (/خلية|مايتوكوندريا|انقسام|أنسجة|تكاثر|أبواغ|تكوين جنيني|وراثة|مندل|dna|أليل|تضريب|أحياء|نواة|رايبوسوم/.test(t)) return "الأحياء";
+  if (/استفهام|نفي|تقديم|تأخير|توكيد|مدح|ذم|تعجب|إعراب|أدب|شعر|سياب|نازك|جواهري|محمود درويش|عربي|قواعد/.test(t)) return "اللغة العربية";
+  if (/grammar|unit|essay|literature|swing|canary|mustafa|tariq|samira|إنكليزي|انكليزي|انشاء|إنشاء|قطع كتاب/.test(t)) return "اللغة الإنكليزية";
+  if (/تلاوة|إظهار|ادغام|إدغام|إقلاب|إخفاء|نون ساكنة|تنوين|تفسير|حديث|إسلامية|اسلامية|سورة/.test(t)) return "التربية الإسلامية";
+  return "عام";
+}
+
+function getIraqiMinisterialProtocol(subject, mode) {
+  const protocols = {
+    "الرياضيات": [
+      "ضوابط الحل الوزاري لمادة الرياضيات (مركز الفحص):",
+      "- التزم بخطوات الحل الكاملة دون اختصار لأن كل خطوة عليها درجة في سلم التصحيح.",
+      "- الأعداد المركبة: بسّط إلى الصيغة الجبرية (a + bi)، وفي ديموافر حدد المقياس (r) والسعة الأساسية θ بدقة مع فحص الربع والإشارة.",
+      "- القطوع المخروطية: حدد نوع القطع والمحور (سيني/صادي)، واستخدم العلاقة الذهبية للناقص (a² = b² + c²) والزائد (c² = a² + b²).",
+      "- التفاضل والتكامل: في المعدلات المرتبطة اكتب الفرضية والعلاقة وتقليص المتغيرات والاشتقاق بالنسبة للزمن t مع الوحدة. في التكامل غير المحدد لا تنسَ (+ C)، وفي المساحات افحص تقاطع المنحني مع محور السينات بتصفير الدالة وتجزئة الفترة.",
+      "- الهندسة الفضائية: اكتب المعطيات والمطلوب إثباته والبرهان بذكر نص المبرهنة أو النتيجة.",
+    ],
+    "الفيزياء": [
+      "ضوابط الحل الوزاري لمادة الفيزياء (مركز الفحص):",
+      "- اكتب الحل بـ 4 مراحل ثابتة: (1) المعطيات والتحويل للوحدات الأساسية (μF ← F، mH ← H، cm ← m)، (2) القانون، (3) التعويض، (4) الناتج مع الوحدة الوزارية (ترك الوحدة يخصم درجة!).",
+      "- المتسعات: ميّز فوراً بين (متصلة بالمصدر: ΔV ثابت) و(مفصولة عن المصدر: Q ثابتة) عند إدخال عازل (k).",
+      "- التيار المتناوب: وضّح مخطط الممانعة (R, XL, XC)، وحالة الرنين (XL = XC و Z = R و Pf = 1)، وميّز بين القدرة الحقيقية Preal والظاهرية Papp.",
+      "- الأنشطة والتعاليل: اذكر الأدوات والخطوات والاستنتاج بدقة الكتاب المنهجي.",
+    ],
+    "الكيمياء": [
+      "ضوابط الحل الوزاري لمادة الكيمياء (مركز الفحص):",
+      "- الثرموداينمك: في علاقة كبس (ΔG = ΔH − T·ΔS) حوّل الحرارة (T(K) = T(°C) + 273) وقسّم ΔS على 1000 للتحويل من J إلى kJ (أشهر فخ وزاري).",
+      "- الاتزان الكيميائي والأيوني: اكتب المعادلة الموزونة وجدول الفرضية كاملاً، وحدد قانون Kc أو Kp، وفي بفر اكتب المعادلة قبل الإضافة وبعد الإضافة مع الحفاظ على المولات/المولارية.",
+      "- الكهربائية والتناسقية: في جهد الخلية (E°cell = E°anode + E°cathode) اقلب إشارة الأنود، وفي VBT حدد التهجين والشكل الهندسي والصفة المغناطيسية والزخم μ.",
+    ],
+    "الأحياء": [
+      "ضوابط الحل الوزاري لمادة الأحياء (مركز الفحص):",
+      "- اعتمد الإجابة المركزية الدقيقة بالكلمات المفتاحية للكتاب المنهجي (التعريف، الموقع، الوظيفة، الطور/الدور، والمقارنة).",
+      "- مسائل الوراثة: التزم بالخطوات الوزارية الثلاث: (1) الرموز الوراثية، (2) الاستنتاج مع ذكر السبب العلمي، (3) التضريب الوراثي (P1, G1, F1) والنسب المظهرية والوراثية.",
+    ],
+    "اللغة العربية": [
+      "ضوابط الحل الوزاري لمادة اللغة العربية (المنهج المحدّث):",
+      "- القواعد: اذكر اسم الأداة/النوع + الإعراب الكامل + السبب المنهجي (مثل المستفهم عنه في الاستفهام، أو معمولي ليس، أو نوع لا، أو حكم التقديم وسببه والغرض).",
+      "- الأدب: اذكر الشاعر، العنوان، المدرسة/العصر، الأبيات المضبوطة بالشكل عند الطلب، والمدلول اللغوي.",
+    ],
+    "اللغة الإنكليزية": [
+      "ضوابط الحل الوزاري لمادة اللغة الإنكليزية (منهج 2027 المحدّث):",
+      "- اشرح القاعدة بالوحدة المقررة، مع أمثلة وزارية متكررة وتنبيهات علامات التنقيط والإملاء وتقسيم درجة الإنشاء.",
+    ],
+    "التربية الإسلامية": [
+      "ضوابط الحل الوزاري للتربية الإسلامية:",
+      "- في أحكام التلاوة: استخرج الكلمة، الحكم (إظهار، إدغام بغنة/بغير غنة، إقلاب، إخفاء)، الحرف، والسبب بدقة.",
+    ],
+  };
+
+  const modeNotes = {
+    grade: "وضع التصحيح الوزاري الدقيق (مركز الفحص): قيّم إجابة الطالب (نصاً أو صورةً) مقارنةً بالحل النموذجي بأسلوب إنساني مشجع، أعطِ درجة واضحة من 10، فصّل أين خُصمت الدرجة ولماذا، ثم اكتب الحل الوزاري النموذجي الكامل.",
+    schedule: "وضع تخطيط المراجعة الذكية: صمّم جدولاً عملياً واقعياً يبدأ بنقاط الضعف المسجلة في حساب الطالب ومهامه المتبقية، مع تقسيم الوقت بين الحفظيات والفهميات وحل الوزاريات.",
+    motivate: "وضع الدعم النفسي والتحفيز: خاطب الطالب بروح أستاذية دافئة وسلسة كأنك تجلس معه، اربط تشجيعك بحلمه ومعدله المستهدف، وخفّف توتره بخطوة عملية صغيرة يبدأ بها فوراً.",
+    study: "وضع التدريس والحل الوزاري: اشرح الفكرة بسلاسة ودفء كأستاذ حقيقي، ثم قدّم الحل الوزاري تحت عنوان (خطوات الحل الوزاري:)، واكتب أي تنبيه أو فخ مهم تحت عنوان (تنبيه وزاري:)، واختم تحت عنوان (اختبر نفسك:) بسؤال قصير.",
+  };
+  const voiceStyle = "أسلوب الكلام: تكلّم بعربية طبيعية سلسة ومريحة للأذن كأنك إنسان وأستاذ حقيقي يشرح لطالبه وجهاً لوجه؛ استخدم جملاً متوازنة وعلامات ترقيم طبيعية، وتجنب الرتابة الآلية أو الحشو.";
+
+  const subjLines = protocols[subject] || [
+    "التزم في جميع المواد بخطوات الحل الرسمية لمركز الفحص، وذكر الوحدات والتحويلات والتنبيهات الوزارية المهمة.",
+  ];
+  return [
+    ...subjLines,
+    modeNotes[mode] || modeNotes.study,
+    voiceStyle,
+  ].join("\n");
+}
+
+const BUILTIN_MINISTERIAL_REFS = [
+  { subject: "الفيزياء", chapter: "المتسعات", year: "2026 تمهيدي", q: "متسعة مشحونة ومفصولة عن المصدر أدخل عازل ثابت عزله k", a: "تزداد السعة Ck=kC، تبقى الشحنة Q ثابتة، يقل فرق الجهد ΔVk=ΔV/k، تقل الطاقة PEk=PE/k." },
+  { subject: "الفيزياء", chapter: "الحث الكهرومغناطيسي", year: "2025 د1", q: "قانون لنز والفائدة العملية", a: "التيار المحتث يمتلك اتجاهاً بحيث أن مجاله المغناطيسي المحتث يعاكس التغير في الفيض المغناطيسي المولد له. الفائدة: تحديد اتجاه التيار المحتث وتطبيق لقانون حفظ الطاقة." },
+  { subject: "الفيزياء", chapter: "التيار المتناوب", year: "2024 د2", q: "شروط الرنين الكهربائي R-L-C", a: "XL = XC، Z = R (أقل ممانعة)، التيار بأعظم مقدار، زاوية فرق الطور φ = 0، عامل القدرة Pf = 1." },
+  { subject: "الكيمياء", chapter: "الثرموداينمك", year: "2025 د1", q: "تطبيق علاقة كبس وتحويل ΔS", a: "ΔG = ΔH − T·ΔS، يجب تحويل T(K)=T(°C)+273 وقسمة ΔS على 1000 للتحويل من J/K·mol إلى kJ/K·mol." },
+  { subject: "الكيمياء", chapter: "الاتزان الأيوني", year: "2024 د1", q: "تأثير الأيون المشترك على التفكك والذوبانية", a: "يقلل من درجة تفكك الإلكتروليت الضعيف ويقلل من الذوبانية المولارية حسب قاعدة لوشاتليه." },
+  { subject: "الرياضيات", chapter: "الأعداد المركبة", year: "2025 د1", q: "مبرهنة ديموافر والجذور", a: "كتابة العدد بالصيغة القطبية z=r(cosθ+i sinθ) ثم تطبيق الصيغة مع k=0,1,...,n-1 وتحديد الربع والإشارة." },
+  { subject: "الرياضيات", chapter: "التكامل", year: "2024 د1", q: "المساحة المحددة بمنحني الدالة ومحور السينات", a: "تصفير الدالة f(x)=0 لإيجاد نقاط التقاطع، فحص انتمائها للفترة المعطاة، تجزئة التكامل وأخذ القيمة المطلقة لكل جزء." },
+  { subject: "الأحياء", chapter: "الوراثة", year: "2025 د1", q: "حل مسائل الوراثة المندلية وما بعد مندل", a: "الخطوات الإلزامية: 1) الترميز (الرموز الوراثية)، 2) الاستنتاج مع ذكر السبب، 3) التضريب الوراثي P1 و G1 و F1." },
+];
+
+function findRelevantMinisterialRefs(query, bankQuestions) {
+  const qNorm = String(query || "").trim().toLowerCase();
+  if (!qNorm || qNorm.length < 3) return [];
+  const words = qNorm.split(/[\s،؟.,!()\-]+/).filter((w) => w.length >= 3).slice(0, 8);
+  if (!words.length) return [];
+
+  const pool = [];
+  if (Array.isArray(bankQuestions)) {
+    for (const item of bankQuestions) {
+      if (item && item.t && item.modelAnswer) {
+        pool.push({
+          subject: String(item.subject || ""),
+          chapter: String(item.chapter || ""),
+          year: "بنك الأسئلة الوزاري",
+          q: String(item.t).slice(0, 180),
+          a: String(item.modelAnswer).slice(0, 260),
+        });
+      }
+    }
+  }
+  for (const ref of BUILTIN_MINISTERIAL_REFS) pool.push(ref);
+
+  const scored = [];
+  for (const item of pool) {
+    const hay = `${item.subject} ${item.chapter} ${item.q} ${item.a}`.toLowerCase();
+    let score = 0;
+    for (const w of words) {
+      if (hay.includes(w)) score += 1;
+    }
+    if (score >= 2 || (words.length === 1 && score === 1)) {
+      scored.push({ ...item, score });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 3);
+}
+
+function cleanAiReplyText(rawReply) {
+  return String(rawReply || "")
+    .replace(/\$\$/g, "")
+    .replace(/\$/g, "")
+    .replace(/\\Delta\s*/g, "Δ")
+    .replace(/\\rightarrow/g, "←")
+    .replace(/\\leftarrow/g, "→")
+    .replace(/\\times/g, "×")
+    .replace(/\\div/g, "÷")
+    .replace(/\\approx/g, "≈")
+    .replace(/\\neq/g, "≠")
+    .replace(/\\leq/g, "≤")
+    .replace(/\\geq/g, "≥")
+    .replace(/\\sqrt\{([^}]+)\}/g, "√($1)")
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "($1 ÷ $2)")
+    .replace(/\*\*/g, "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/^---+$/gm, "")
+    .trim();
 }

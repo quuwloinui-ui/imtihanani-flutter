@@ -37,3 +37,11 @@ jobs:
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
             --dart-define=ONESIGNAL_APP_ID="$ONESIGNAL_APP_ID" \
             --dart-define=APP_VERSION="${{ github.ref_name }}"
+          mkdir -p build/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa && zip -qr ../../imtihanani-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imtihanani-ios-unsigned
+          path: imtihanani-ios-unsigned.ipa
+          retention-days: 30

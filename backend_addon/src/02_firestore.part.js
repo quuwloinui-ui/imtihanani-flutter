@@ -76,7 +76,7 @@ async function fupd(env, col, id, obj) {
   const r = await F(env, "PATCH", "/" + col + "/" + eid(id) + "?" + qs, { fields: encF(obj) });
   if (!r.ok) throw new Error("db upd " + r.status + " " + (await r.text()).slice(0, 120));
 }
-async function fdel(env, col, id) { await F(env, "DELETE", "/" + col + "/" + eid(id)); }
+async function fdel(env, col, id) { const r = await F(env, "DELETE", "/" + col + "/" + eid(id)); if (!r.ok && r.status !== 404) throw new Error("db del " + r.status + " " + (await r.text()).slice(0, 120)); }
 async function fcreate(env, col, id, obj) {
   const r = await F(env, "POST", "/" + col + "?documentId=" + eid(id), { fields: encF(obj) });
   return r.ok;

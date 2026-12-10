@@ -1,11 +1,11 @@
 {
-    "name": "imtihanani",
-    "short_name": "imtihanani",
+    "name": "امتحاناني — السادس الإعدادي",
+    "short_name": "امتحاناني",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#06150E",
+    "theme_color": "#0F3D28",
+    "description": "منصة السادس الإعدادي المتكاملة في العراق",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
