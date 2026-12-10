@@ -47,7 +47,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           context.read<StudentExamsProvider>().load(auth);
-          context.read<DreamRadarProvider>().loadForUser(auth.user?.code ?? 'guest');
+          context.read<DreamRadarProvider>().ensureLoaded(auth.user?.code ?? 'guest');
           _loadAiProfile();
         }
       });
@@ -77,7 +77,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         .take(3)
         .map((t) => '${t.subject}: ${t.title}')
         .join(' | ');
-    return 'اللقب/الهدف: ${dream.selectedProfession.title} | '
+    return 'اللقب/الهدف: ${dream.selectedProfession.professionName} | '
         'الكلية المستهدفة: ${dream.selectedCollege.name} | '
         'المعدل المتوقع: ${dream.predictedAverage.toStringAsFixed(1)}% من ${dream.targetAverage.toStringAsFixed(1)}% | '
         'الاقتراب من الحلم: ${dream.readinessPercent.toStringAsFixed(0)}% | '
@@ -87,7 +87,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   void _speakDreamBriefing(DreamRadarProvider dream, String userName) {
     final pending = dream.weeklyTasks.where((t) => !t.done).toList();
-    final profTitle = dream.selectedProfession.title;
+    final profTitle = dream.selectedProfession.professionName;
     final ready = dream.readinessPercent.toStringAsFixed(0);
     final gap = dream.gapToTarget;
     final gapText = gap <= 0

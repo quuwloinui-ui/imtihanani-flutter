@@ -820,7 +820,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                 StatusTag('⚡ تحدي فردي · س$currentNum من $total',
                     tone: TagTone.primary),
                 const Spacer(),
-                StatusTag('🔥 ${ctrl.streak}', tone: TagTone.gold),
+                StatusTag('🔥 ${ctrl.streak}', tone: TagTone.orange),
                 const SizedBox(width: 6),
                 StatusTag('✓ ${ctrl.sessionCorrect}/${ctrl.sessionAnswered}',
                     tone: TagTone.green),
