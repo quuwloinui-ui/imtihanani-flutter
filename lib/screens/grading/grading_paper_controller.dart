@@ -181,7 +181,7 @@ class GradingPaperController extends ChangeNotifier {
     listening = true;
     _notify();
     await _speech.listen(
-      listenOptions: SpeechListenOptions(localeId: 'ar-IQ'),
+      localeId: 'ar-IQ',
       onResult: (result) {
         if (result.finalResult && result.recognizedWords.trim().isNotEmpty) {
           appendToComment(result.recognizedWords.trim());
