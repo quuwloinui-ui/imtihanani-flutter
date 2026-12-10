@@ -104,9 +104,7 @@ class AiVoiceService {
       if (!_sttAvailable) return false;
       isListening.value = true;
       await _stt.listen(
-        localeId: 'ar_IQ',
-        listenMode: ListenMode.dictation,
-        partialResults: true,
+        listenOptions: SpeechListenOptions(localeId: 'ar-IQ'),
         onResult: (res) {
           if (_disposed) return;
           onResult(res.recognizedWords, res.finalResult);

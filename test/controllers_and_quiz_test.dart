@@ -237,6 +237,11 @@ void main() {
             'modelAnswer': 'توليد قوة دافعة كهربائية محتثة.',
           }
         ]
+      }
+      ..postResponses['bank/check'] = {
+        'correct': false,
+        'score': 0,
+        'feedback': 'توليد قوة دافعة كهربائية محتثة.',
       };
 
     final auth = await _signedInAuth(gw);
@@ -247,6 +252,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('عرّف الحث الكهرومغناطيسي'), findsOneWidget);
+    await tester.tap(find.text('الحل'));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('توليد قوة دافعة كهربائية محتثة.'), findsOneWidget);
   });
 
