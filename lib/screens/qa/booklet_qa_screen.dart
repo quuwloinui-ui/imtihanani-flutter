@@ -97,8 +97,7 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('حذف السؤال؟'),
         content: Text(
-          'سيتم حذف هذا السؤال نهائياً من بنك ${q.subject}:
-"${q.text}"',
+          'سيتم حذف هذا السؤال نهائياً من بنك ${q.subject}:\n\"${q.text}\"',
           maxLines: 4,
           overflow: TextOverflow.ellipsis,
         ),
