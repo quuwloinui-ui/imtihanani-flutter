@@ -19,7 +19,7 @@ class MinisterialScreen extends StatefulWidget {
 class _MinisterialScreenState extends State<MinisterialScreen> {
   int _tabIndex = 0; // 0: الأسئلة الوزارية، 1: مولد ورقة الامتحان
 
-  // ===== Tab 1: الأسئلة الوزارية (سؤال واحد في كل مرة) =====
+  // ===== Tab 1: الأسئلة الوزارية (سؤال واحد في كل مرة من أرشيف مركز الفحص المدمج) =====
   String _subject = AppConstants.iraqi6thSubjects.first;
   String _chapter = 'الكل';
   String _topic = 'الكل';
@@ -27,8 +27,6 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   String _round = 'الكل';
   int _currentIndex = 0;
   bool _showSolution = false;
-  bool _loadingRemote = false;
-  final List<MinisterialQaItem> _extraItems = [];
 
   // التسميع الصوتي
   final AiVoiceService _voice = AiVoiceService();
@@ -43,11 +41,10 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   String _genExamType = 'فصلي';
   final Set<String> _selectedChapters = {};
   final Set<String> _selectedTopics = {};
-  int _questionCount = 6;
-  int _answerCount = 5;
+  int _questionCount = 5;
+  int _answerCount = 4;
   int _pointsPerQuestion = 20;
   String _durationLabel = 'ثلاث ساعات';
-  bool _generatingPaper = false;
   List<MinisterialQaItem> _generatedPaper = [];
   bool _showPaperAnswers = false;
 
@@ -57,19 +54,16 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
     super.dispose();
   }
 
-  List<MinisterialQaItem> get _allPool => [
-        ..._extraItems,
-        ...kMinisterialQuestions2027,
-      ];
+  List<MinisterialQaItem> get _allPool => kMinisterialQuestions2027;
 
   List<String> get _chaptersForSubject => [
         'الكل',
-        ...MinisterialQaItem.chaptersFor(_subject, _extraItems),
+        ...MinisterialQaItem.chaptersFor(_subject),
       ];
 
   List<String> get _topicsForChapter => [
         'الكل',
-        ...MinisterialQaItem.topicsFor(_subject, _chapter, _extraItems),
+        ...MinisterialQaItem.topicsFor(_subject, _chapter),
       ];
 
   List<MinisterialQaItem> get _filteredQuestions {
@@ -81,68 +75,6 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
       if (_round != 'الكل' && q.round != _round) return false;
       return true;
     }).toList();
-  }
-
-  Future<void> _fetchMoreFromCenter() async {
-    if (_loadingRemote) return;
-    setState(() => _loadingRemote = true);
-    try {
-      final yr = _year == 'الكل' ? '2025' : _year;
-      final rnd = _round == 'الكل' ? 'الدور الأول' : _round;
-      final chHint = _chapter == 'الكل' ? '' : ' في ($_chapter)';
-      final tpHint = _topic == 'الكل' ? '' : ' لموضوع ($_topic)';
-      final res = await AiRepository.instance.ask({
-        'subject': _subject,
-        'mode': 'study',
-        'message':
-            'أعطني 3 أسئلة وزارية حقيقية من مركز الفحص العراقي لمادة ($_subject)$chHint$tpHint لسنة ($yr) ($rnd) مع الحل النموذجي.\n'
-            'التزم بهذا التنسيق لكل سؤال:\n'
-            'سؤال: [نص السؤال]\n'
-            'الفصل: [اسم الفصل]\n'
-            'الموضوع: [اسم الموضوع]\n'
-            'جواب: [الجواب النموذجي]\n---',
-      });
-      final reply = (res['reply'] ?? '').toString().trim();
-      final parsed = <MinisterialQaItem>[];
-      for (final block in reply.split(RegExp(r'-{3,}'))) {
-        final b = block.trim();
-        if (b.isEmpty) continue;
-        final qM = RegExp(r'سؤال\s*:\s*(.+?)(?=\n(?:الفصل|الموضوع|جواب)\s*:|$)', dotAll: true).firstMatch(b);
-        final cM = RegExp(r'الفصل\s*:\s*(.+?)(?=\n(?:الموضوع|جواب)\s*:|$)', dotAll: true).firstMatch(b);
-        final tM = RegExp(r'الموضوع\s*:\s*(.+?)(?=\n(?:جواب)\s*:|$)', dotAll: true).firstMatch(b);
-        final aM = RegExp(r'جواب\s*:\s*(.+)', dotAll: true).firstMatch(b);
-        final qt = qM?.group(1)?.trim() ?? '';
-        final at = aM?.group(1)?.trim() ?? '';
-        if (qt.isNotEmpty && at.isNotEmpty) {
-          parsed.add(MinisterialQaItem(
-            subject: _subject,
-            chapter: cM?.group(1)?.trim().isNotEmpty == true ? cM!.group(1)!.trim() : (_chapter == 'الكل' ? 'مركز الفحص' : _chapter),
-            topic: tM?.group(1)?.trim().isNotEmpty == true ? tM!.group(1)!.trim() : (_topic == 'الكل' ? 'عام' : _topic),
-            year: yr,
-            round: rnd,
-            question: qt,
-            answer: at,
-          ));
-        }
-      }
-      if (!mounted) return;
-      if (parsed.isNotEmpty) {
-        setState(() {
-          _extraItems.insertAll(0, parsed);
-          _currentIndex = 0;
-          _showSolution = false;
-          _reciteResult = null;
-          _spokenText = '';
-        });
-        showAppToast(context, 'تم جلب ${parsed.length} أسئلة وزارية من مركز الفحص ✓');
-      } else {
-        showAppToast(context, 'لم يتم العثور على أسئلة إضافية مطابقة', isError: true);
-      }
-    } catch (e) {
-      if (mounted) showAppToast(context, e.toString(), isError: true);
-    } finally {
-      if (mounted) setState(() => _loadingRemote = false);
-    }
   }
 
   Future<void> _toggleRecite(MinisterialQaItem item) async {
@@ -193,7 +125,6 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      // تقييم محلي احتياطي سريع
       final modWords = item.answer.split(RegExp(r'\s+')).where((w) => w.length > 2).toList();
       final hit = modWords.where((w) => spoken.contains(w)).length;
       final ratio = modWords.isEmpty ? 0.0 : hit / modWords.length;
@@ -212,66 +143,36 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
     }
   }
 
-  Future<void> _generateExamPaper() async {
-    if (_generatingPaper) return;
-    setState(() {
-      _generatingPaper = true;
-      _showPaperAnswers = false;
-    });
-    try {
-      final pool = _allPool.where((q) {
-        if (q.subject != _genSubject) return false;
-        if (_selectedChapters.isNotEmpty && !_selectedChapters.contains(q.chapter)) return false;
-        if (_selectedTopics.isNotEmpty && !_selectedTopics.contains(q.topic)) return false;
-        return true;
-      }).toList();
+  void _generateExamPaper() {
+    final primaryPool = _allPool.where((q) {
+      if (q.subject != _genSubject) return false;
+      if (_selectedChapters.isNotEmpty && !_selectedChapters.contains(q.chapter)) return false;
+      if (_selectedTopics.isNotEmpty && !_selectedTopics.contains(q.topic)) return false;
+      return true;
+    }).toList();
 
-      if (pool.length < _questionCount) {
-        try {
-          final chText = _selectedChapters.isEmpty ? 'كل الفصول' : _selectedChapters.join('، ');
-          final tpText = _selectedTopics.isEmpty ? '' : ' (المواضيع: ${_selectedTopics.join('، ')})';
-          final need = _questionCount - pool.length;
-          final res = await AiRepository.instance.ask({
-            'subject': _genSubject,
-            'mode': 'study',
-            'message':
-                'أعطني $need أسئلة وزارية من مركز الفحص لمادة ($_genSubject - $_genBranch) للفصول: $chText$tpText بنمط امتحان ($_genExamType) مع الحل النموذجي.\n'
-                'التنسيق:\nسؤال: [النص]\nالفصل: [الفصل]\nجواب: [الحل النموذجي]\n---',
-          });
-          final reply = (res['reply'] ?? '').toString();
-          for (final block in reply.split(RegExp(r'-{3,}'))) {
-            final b = block.trim();
-            if (b.isEmpty) continue;
-            final qM = RegExp(r'سؤال\s*:\s*(.+?)(?=\n(?:الفصل|جواب)\s*:|$)', dotAll: true).firstMatch(b);
-            final cM = RegExp(r'الفصل\s*:\s*(.+?)(?=\n(?:جواب)\s*:|$)', dotAll: true).firstMatch(b);
-            final aM = RegExp(r'جواب\s*:\s*(.+)', dotAll: true).firstMatch(b);
-            final qt = qM?.group(1)?.trim() ?? '';
-            final at = aM?.group(1)?.trim() ?? '';
-            if (qt.isNotEmpty && at.isNotEmpty) {
-              pool.add(MinisterialQaItem(
-                subject: _genSubject,
-                chapter: cM?.group(1)?.trim() ?? 'مركز الفحص',
-                year: '2025',
-                round: 'وزاري',
-                question: qt,
-                answer: at,
-              ));
-            }
-          }
-        } catch (_) {}
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _generatedPaper = pool.take(_questionCount).toList();
-        _generatingPaper = false;
-      });
-    } catch (e) {
-      if (mounted) {
-        setState(() => _generatingPaper = false);
-        showAppToast(context, e.toString(), isError: true);
+    final pool = [...primaryPool];
+    if (pool.length < _questionCount) {
+      for (final q in _allPool) {
+        if (q.subject == _genSubject && !pool.contains(q)) {
+          pool.add(q);
+          if (pool.length >= _questionCount) break;
+        }
       }
     }
+
+    if (pool.isEmpty) {
+      showAppToast(context, 'لا توجد أسئلة مطابقة لهذه المادة حالياً', isError: true);
+      return;
+    }
+
+    setState(() {
+      _showPaperAnswers = false;
+      _generatedPaper = pool.take(_questionCount).toList();
+      if (_answerCount > _generatedPaper.length) {
+        _answerCount = _generatedPaper.length;
+      }
+    });
   }
 
   @override
@@ -367,11 +268,30 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'مركز الفحص — المنهج العراقي (2015–2026)',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: c.text),
+                Row(
+                  children: [
+                    Icon(Icons.verified_rounded, size: 18, color: c.primary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'نسخ مركز الفحص المدمجة (2015–2026)',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: c.text),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: c.primarySoft,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '${items.length} سؤال',
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c.primary),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: _subject,
                   decoration: const InputDecoration(labelText: 'المادة', isDense: true),
@@ -466,14 +386,6 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _loadingRemote ? null : _fetchMoreFromCenter,
-                  icon: _loadingRemote
-                      ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.cloud_download_rounded, size: 17),
-                  label: Text(_loadingRemote ? 'جارٍ الجلب من مركز الفحص…' : 'جلب أسئلة إضافية لهذا الموضوع'),
-                ),
               ],
             ),
           ),
@@ -483,10 +395,26 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(20),
-              child: Text(
-                'لا توجد أسئلة مطابقة لهذا الفلتر حالياً. اضغط «جلب أسئلة إضافية لهذا الموضوع» أو غيّر الفلتر.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: c.muted),
+              child: Column(
+                children: [
+                  Text(
+                    'لا توجد أسئلة مطابقة لهذا الفلتر حالياً. جرّب اختيار «الكل» في السنة أو الدور.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: c.muted),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      _chapter = 'الكل';
+                      _topic = 'الكل';
+                      _year = 'الكل';
+                      _round = 'الكل';
+                      _currentIndex = 0;
+                    }),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('إعادة ضبط الفلاتر'),
+                  ),
+                ],
               ),
             ),
           )
@@ -690,7 +618,7 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   }
 
   Widget _buildExamPaperGenerator(AppThemeColors c) {
-    final chapters = MinisterialQaItem.chaptersFor(_genSubject, _extraItems);
+    final chapters = MinisterialQaItem.chaptersFor(_genSubject);
     final topics = <String>{};
     for (final q in _allPool) {
       if (q.subject == _genSubject && (_selectedChapters.isEmpty || _selectedChapters.contains(q.chapter))) {
@@ -709,8 +637,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'ورقة امتحان بنمط الوزاري الحقيقي',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: c.text),
+                  'ورقة امتحان بنمط الوزاري الحقيقي (من الأرشيف المدمج)',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: c.text),
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -759,7 +687,7 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'اختر الفصول (فصل، فصلين، ثلاث فصول أو أكثر):',
+                  'اختر الفصول:',
                   style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.muted),
                 ),
                 const SizedBox(height: 6),
@@ -816,7 +744,7 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                             icon: const Icon(Icons.remove_circle_outline),
                           ),
                           IconButton(
-                            onPressed: _questionCount < 10 ? () => setState(() => _questionCount++) : null,
+                            onPressed: _questionCount < 8 ? () => setState(() => _questionCount++) : null,
                             icon: const Icon(Icons.add_circle_outline),
                           ),
                         ],
@@ -862,11 +790,9 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                 ),
                 const SizedBox(height: 12),
                 ElevatedButton.icon(
-                  onPressed: _generatingPaper ? null : _generateExamPaper,
-                  icon: _generatingPaper
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.auto_awesome_rounded),
-                  label: Text(_generatingPaper ? 'جارٍ توليد ورقة الامتحان…' : 'أنشئ ورقة الامتحان الآن'),
+                  onPressed: _generateExamPaper,
+                  icon: const Icon(Icons.auto_awesome_rounded),
+                  label: const Text('أنشئ ورقة الامتحان الآن'),
                 ),
               ],
             ),
@@ -895,7 +821,6 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ترويسة ورقة الامتحان الرسمية
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -903,7 +828,7 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('الدراسة: الإعدادية', style: const TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    const Text('الدراسة: الإعدادية', style: TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
                     Text('المادة: $_genSubject', style: const TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
                     Text('الصف: السادس الإعدادي / $_genBranch', style: const TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
                   ],

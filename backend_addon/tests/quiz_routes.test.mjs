@@ -359,11 +359,11 @@ test("/api/ai/ask uses latest Gemini 4 models with automatic fallback and minist
   }
 });
 
-test("/api/ai/ask enforces 2 questions for trial students and 1 question/min for active students", async () => {
+test("/api/ai/ask enforces 1 question/min for free accounts and 2 questions/min for subscribed accounts", async () => {
   const ctx = makeEnv();
   ctx.env.GEMINI_API_KEY = "test-key";
   const now = Date.now();
-  ctx.db.set("usr/trial_u", { code: "trial_u", role: "student", name: "طالب تجربة", trialEnd: now + 3600000 });
+  ctx.db.set("usr/trial_u", { code: "trial_u", role: "student", name: "طالب مجاني", trialEnd: now + 3600000 });
   ctx.db.set("usr/active_u", { code: "active_u", role: "student", name: "طالب مشترك", subEnd: now + 86400000 });
 
   const origFetch = globalThis.fetch;
@@ -376,31 +376,98 @@ test("/api/ai/ask enforces 2 questions for trial students and 1 question/min for
   try {
     const askRun = runner(ctx, "/api/ai/ask");
 
-    // 1. Trial student: 2 questions allowed, 3rd blocked with 429
+    // 1. Free/trial student: 1 question/min allowed, 2nd within 60s blocked with 429
     const t1 = await askRun({ A: student("trial_u"), body: { message: "سؤال 1" } });
     assert.equal(t1.status, 200);
-    assert.equal(t1.body.trialRemaining, 1);
 
     const t2 = await askRun({ A: student("trial_u"), body: { message: "سؤال 2" } });
-    assert.equal(t2.status, 200);
-    assert.equal(t2.body.trialRemaining, 0);
+    assert.equal(t2.status, 429);
+    assert.equal(t2.body.rateLimited, true);
+    assert.ok(t2.body.retryAfterSec >= 1);
 
-    const t3 = await askRun({ A: student("trial_u"), body: { message: "سؤال 3" } });
-    assert.equal(t3.status, 429);
-    assert.equal(t3.body.trialLimitReached, true);
-
-    // 2. Active student: 1st question succeeds, immediate 2nd within 1 minute returns 429
+    // 2. Subscribed student: 2 questions/min allowed, 3rd within 60s returns 429
     const a1 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 1" } });
     assert.equal(a1.status, 200);
-    assert.equal(a1.body.trialRemaining, null);
 
     const a2 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 2" } });
-    assert.equal(a2.status, 429);
-    assert.equal(a2.body.rateLimited, true);
-    assert.ok(a2.body.retryAfterSec >= 1);
+    assert.equal(a2.status, 200);
+
+    const a3 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 3" } });
+    assert.equal(a3.status, 429);
+    assert.equal(a3.body.rateLimited, true);
+    assert.ok(a3.body.retryAfterSec >= 1);
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("admin login enforces strict 3 attempts every 10 minutes per device IP", async () => {
+  const loginSrcMatch = src.match(/async function login\(env, req, b\) \{[\s\S]*?^\}/m);
+  assert.ok(loginSrcMatch, "login function not found");
+  const buckets = new Map();
+  const ipRate = (k, lim, win) => {
+    const now = Date.now();
+    const arr = (buckets.get(k) || []).filter((t) => now - t < win);
+    if (arr.length >= lim) return false;
+    arr.push(now);
+    buckets.set(k, arr);
+    return true;
+  };
+  const rlStore = new Map();
+  const loginFn = new AsyncFunction(
+    "deps",
+    "const { ipRate, bad, lc, teq, pwHash, norm, fget, finc, fdel, failKey, blocked, fail, FAILS, passVer, mkToken, sessionResponse, pub, botName, SESSION_MS, RL_WIN, rlId, rlBlocked, rlFail, rlClear } = deps;\n" +
+      loginSrcMatch[0] +
+      "\nreturn login;"
+  );
+  const fails = new Map();
+  const deps = {
+    ipRate,
+    bad: (m, s = 400) => ({ status: s, error: m }),
+    lc: (v) => String(v || "").trim().toLowerCase(),
+    teq: (a, b) => a === b,
+    pwHash: async () => "h",
+    norm: (v) => String(v || "").trim(),
+    fget: async () => null,
+    finc: async () => {},
+    fdel: async () => {},
+    failKey: (req, code) => (req.headers.get("CF-Connecting-IP") || "x") + "|" + code,
+    blocked: (k, max) => (fails.get(k) || 0) >= max,
+    fail: (k) => fails.set(k, (fails.get(k) || 0) + 1),
+    FAILS: fails,
+    passVer: async () => "1",
+    mkToken: async () => "tok",
+    sessionResponse: (d) => ({ status: 200, body: d }),
+    pub: (u) => u,
+    botName: async () => "bot",
+    SESSION_MS: 3600000,
+    RL_WIN: 600000,
+    rlId: async (k) => k,
+    rlBlocked: async (_e, lims) => lims.some((l) => (rlStore.get(l.k) || 0) >= l.max),
+    rlFail: async (_e, lims) => { for (const l of lims) rlStore.set(l.k, (rlStore.get(l.k) || 0) + 1); },
+    rlClear: async () => {},
+  };
+  const login = await loginFn(deps);
+  const mkReq = (ip) => ({ headers: { get: (h) => (h === "CF-Connecting-IP" ? ip : "") } });
+  const env = { OWNER_PASS: "secret123" };
+
+  // 5 consecutive successful logins from the same IP must all succeed
+  for (let i = 0; i < 5; i++) {
+    const ok = await login(env, mkReq("9.9.9.9"), { c: "owner", n: "secret123" });
+    assert.equal(ok.status, 200);
+  }
+
+  for (let i = 0; i < 3; i++) {
+    const r = await login(env, mkReq("1.2.3.4"), { c: "owner", n: "wrong" });
+    assert.equal(r.status, 401);
+  }
+  // 4th attempt from same IP after 3 failures is blocked with 429
+  const blockedRes = await login(env, mkReq("1.2.3.4"), { c: "owner", n: "secret123" });
+  assert.equal(blockedRes.status, 429);
+
+  // Different device IP is still allowed
+  const otherIpRes = await login(env, mkReq("5.6.7.8"), { c: "owner", n: "secret123" });
+  assert.equal(otherIpRes.status, 200);
 });
 
 

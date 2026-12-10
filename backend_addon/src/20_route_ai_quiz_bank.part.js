@@ -82,37 +82,23 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     studentProf = await getAiProfile(env, A.c, { memo, fget }).catch(() => null);
     const uDoc = await memo("usr_ai|" + A.c, 300000, () => fget(env, "usr", A.c, ["n", "dreamTitle", "trialEnd", "subEnd", "exp"]).catch(() => null));
     const nowMs = Date.now();
-    isTrialStudent = !!uDoc && !(Number(uDoc.subEnd || 0) > nowMs) && !(uDoc.trialEnd === undefined && uDoc.subEnd === undefined && Number(uDoc.exp || 0) > nowMs) && Number(uDoc.trialEnd || 0) > nowMs;
-    if (isTrialStudent) {
-      const trialUsed = Number((studentProf && studentProf.trialAiUsed) || 0);
-      if (trialUsed >= 2) {
-        return J({
-          error: "انتهت أسئلتك المجانية في المدة التجريبية (سؤالان فقط). فعّل اشتراكك الحقيقي للاستمتاع بالمساعد الذكي بمعدل سؤال كل دقيقة!",
-          reply: "انتهت أسئلتك المجانية في المدة التجريبية (سؤالان فقط). فعّل اشتراكك الحقيقي للاستمتاع بالمساعد الذكي بمعدل سؤال كل دقيقة!",
-          trialLimitReached: true,
-          trialRemaining: 0,
-        }, 429);
-      }
-    } else {
-      const lastAt = Number((studentProf && studentProf.lastAiAskAt) || 0);
-      const elapsed = nowMs - lastAt;
-      if (lastAt > 0 && elapsed < 60000) {
-        const waitSec = Math.max(1, Math.ceil((60000 - elapsed) / 1000));
-        return J({
-          error: `يمكنك إرسال سؤال واحد كل دقيقة؛ انتظر ${waitSec} ثانية ثم أعد المحاولة.`,
-          reply: `يمكنك إرسال سؤال واحد كل دقيقة؛ انتظر ${waitSec} ثانية ثم أعد المحاولة.`,
-          rateLimited: true,
-          retryAfterSec: waitSec,
-        }, 429);
-      }
-      if (!ipRate("ai_min|" + A.c, 1, 60000)) {
-        return J({
-          error: "يمكنك إرسال سؤال واحد كل دقيقة؛ انتظر قليلاً ثم أعد المحاولة.",
-          reply: "يمكنك إرسال سؤال واحد كل دقيقة؛ انتظر قليلاً ثم أعد المحاولة.",
-          rateLimited: true,
-          retryAfterSec: 60,
-        }, 429);
-      }
+    isTrialStudent = !uDoc || (!(Number(uDoc.subEnd || 0) > nowMs) && !(uDoc.trialEnd === undefined && uDoc.subEnd === undefined && Number(uDoc.exp || 0) > nowMs));
+    const maxPerMin = isTrialStudent ? 1 : 2;
+    const recentTs = Array.isArray(studentProf?.aiMinTs)
+      ? studentProf.aiMinTs.filter((t) => nowMs - Number(t || 0) < 60000)
+      : (Number(studentProf?.lastAiAskAt || 0) > 0 && nowMs - Number(studentProf.lastAiAskAt) < 60000 ? [Number(studentProf.lastAiAskAt)] : []);
+    if (recentTs.length >= maxPerMin || !ipRate("ai_min|" + A.c, maxPerMin, 60000)) {
+      const oldest = recentTs.length ? Math.min(...recentTs.map(Number)) : nowMs;
+      const waitSec = Math.max(1, Math.ceil((60000 - (nowMs - oldest)) / 1000));
+      const msgLim = isTrialStudent
+        ? `للحسابات المجانية: سؤال واحد كل دقيقة؛ انتظر ${waitSec} ثانية.`
+        : `للمشتركين: سؤالان كل دقيقة؛ انتظر ${waitSec} ثانية.`;
+      return J({
+        error: msgLim,
+        reply: msgLim,
+        rateLimited: true,
+        retryAfterSec: waitSec,
+      }, 429);
     }
     if (studentProf) sysPromptLines.push(buildStudentAiContext(studentProf, uDoc || { n: A.n }));
     const dreamCtx = String(body.dreamContext || "").trim().slice(0, 800);
@@ -173,11 +159,11 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   }
   let trialRemaining = null;
   if (A.r === "student" && aiRes.ok && studentProf) {
-    studentProf.lastAiAskAt = Date.now();
-    if (isTrialStudent) {
-      studentProf.trialAiUsed = Number(studentProf.trialAiUsed || 0) + 1;
-      trialRemaining = Math.max(0, 2 - studentProf.trialAiUsed);
-    }
+    const tsNow = Date.now();
+    studentProf.lastAiAskAt = tsNow;
+    const prevTs = Array.isArray(studentProf.aiMinTs) ? studentProf.aiMinTs.filter((t) => tsNow - Number(t || 0) < 60000) : [];
+    prevTs.push(tsNow);
+    studentProf.aiMinTs = prevTs.slice(-4);
     await fset(env, "ai_prof", A.c, studentProf).catch(() => {});
     bust("aiprof|" + A.c);
   }

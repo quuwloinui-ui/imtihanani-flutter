@@ -1,23 +1,22 @@
-import '../../core/l10n/app_strings.dart';
-import '../../core/network/api_client.dart';
-import '../../core/network/api_gateway.dart';
-import '../../repositories/ai_repository.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+
+import '../../core/network/api_client.dart';
 import '../../core/theme/theme_provider.dart';
+import '../../core/utils/app_log.dart';
 import '../../core/utils/image_helper.dart';
-import '../../models/quiz_model.dart';
 import '../../models/exam_model.dart';
+import '../../models/quiz_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/dream_radar_provider.dart';
 import '../../providers/student_exams_provider.dart';
+import '../../repositories/ai_repository.dart';
 import '../../services/ai_voice_service.dart';
 import '../../widgets/status_tag.dart';
-import '../../core/utils/app_log.dart';
 
 class AiAssistantScreen extends StatefulWidget {
   const AiAssistantScreen({super.key});
@@ -35,12 +34,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Uint8List? _pendingImageBytes;
   String _activeMode = 'study';
 
-  bool _generateImageMode = false;
-  Map<String, dynamic>? _aiProfile;
-  int? _trialRemaining;
   final AiVoiceService _voice = AiVoiceService();
-  bool _autoSpeak = true;
-  bool _liveVoiceMode = false;
+  bool _autoSpeak = false;
 
   @override
   void initState() {
@@ -51,15 +46,16 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           context.read<StudentExamsProvider>().load(auth);
-          context.read<DreamRadarProvider>().ensureLoaded(auth.user?.code ?? 'guest');
-          _loadAiProfile();
+          context
+              .read<DreamRadarProvider>()
+              .ensureLoaded(auth.user?.code ?? 'guest');
         }
       });
     }
     _messages.add(
       AiChatMessage(
         text:
-            'أهلاً بك${name.isNotEmpty ? " يا $name" : ""}! 🎓\nأنا المساعد الذكي المحدّث بمحرك Gemini 4 والمخصّص بالكامل لمنهج السادس الإعدادي في العراق — دفعة 2027 وضوابط مركز الفحص.\n\nأساعدك في:\n• شرح وحل المسائل الوزارية بخط واضح ومرتب\n• تشخيص أخطائك وتحليل إجاباتك خطوة بخطوة\n• توليد صور ومخططات توضيحية للمنهج',
+            'أهلاً${name.isNotEmpty ? " يا $name" : ""}! 👋\nاكتب سؤالك في أي مادة من مواد السادس الإعدادي أو أرفق صورة للحل والتصحيح.',
         isUser: false,
         at: DateTime.now(),
       ),
@@ -75,51 +71,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   }
 
   String _buildDreamContext(DreamRadarProvider dream) {
-    final pending = dream.weeklyTasks.where((t) => !t.done).toList();
-    final doneCount = dream.weeklyTasks.length - pending.length;
-    final tasksStr = pending
-        .take(3)
-        .map((t) => '${t.subject}: ${t.title}')
-        .join(' | ');
-    return 'اللقب/الهدف: ${dream.selectedProfession.professionName} | '
-        'الكلية المستهدفة: ${dream.selectedCollege.name} | '
-        'المعدل المتوقع: ${dream.predictedAverage.toStringAsFixed(1)}% من ${dream.targetAverage.toStringAsFixed(1)}% | '
-        'الاقتراب من الحلم: ${dream.readinessPercent.toStringAsFixed(0)}% | '
-        'المهام المنجزة: $doneCount من ${dream.weeklyTasks.length}'
-        '${tasksStr.isNotEmpty ? " | مهام متبقية: $tasksStr" : ""}';
-  }
-
-  void _speakDreamBriefing(DreamRadarProvider dream, String userName) {
-    final pending = dream.weeklyTasks.where((t) => !t.done).toList();
-    final profTitle = dream.selectedProfession.professionName;
-    final ready = dream.readinessPercent.toStringAsFixed(0);
-    final gap = dream.gapToTarget;
-    final gapText = gap <= 0
-        ? 'أنت حالياً محقق لمعدل ${dream.selectedCollege.name}، حافظ على مستواك!'
-        : 'تحتاج فقط ${gap.toStringAsFixed(1)} درجة للوصول إلى ${dream.selectedCollege.name}.';
-    final taskText = pending.isEmpty
-        ? 'أنجزت كل مهامك الأسبوعية بنجاح!'
-        : 'لديك ${pending.length} مهام متبقية، أهمها: ${pending.first.title} في ${pending.first.subject}.';
-    final answered = _aiProfile?['totalAnswered'] ?? 0;
-    final acc = _aiProfile?['accuracy'] ?? 0;
-    final brief =
-        'أهلاً يا $profTitle $userName. نسبة اقترابك من حلمك هي $ready بالمئة. $gapText '
-        'حللت حتى الآن $answered سؤال بدقة $acc بالمئة. $taskText';
-    _voice.speak(brief);
-  }
-
-  Future<void> _toggleLiveVoice() async {
-    final next = !_liveVoiceMode;
-    setState(() {
-      _liveVoiceMode = next;
-      if (next) _autoSpeak = true;
-    });
-    if (!next) {
-      await _voice.stopSpeaking();
-      await _voice.stopListening();
-      return;
-    }
-    await _toggleMic();
+    return 'الهدف: ${dream.selectedCollege.name} | '
+        'المعدل المتوقع: ${dream.predictedAverage.toStringAsFixed(1)}% من ${dream.targetAverage.toStringAsFixed(1)}%';
   }
 
   Future<void> _toggleMic() async {
@@ -147,21 +100,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     }
   }
 
-  Future<void> _loadAiProfile() async {
-    try {
-      final res = await AiRepository.instance.profile();
-      if (!mounted) return;
-      if (res['profile'] is Map) {
-        final prof = Map<String, dynamic>.from(res['profile']);
-        final used = (prof['trialAiUsed'] as num?)?.toInt();
-        setState(() {
-          _aiProfile = prof;
-          if (used != null) _trialRemaining = (2 - used).clamp(0, 2);
-        });
-      }
-    } catch (_) {}
-  }
-
   Future<void> _pickImage() async {
     final file = await _picker.pickImage(source: ImageSource.gallery);
     if (file == null || !mounted) return;
@@ -185,6 +123,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
     final mode = modeOverride ?? _activeMode;
     setState(() {
+      if (modeOverride != null) _activeMode = modeOverride;
       _messages.add(AiChatMessage(
         text: text.isEmpty ? '📷 صورة للحل أو التصحيح' : text,
         isUser: true,
@@ -210,14 +149,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         'mode': mode,
         'history': history,
         if (imgBytes != null) 'img': base64Encode(imgBytes),
-        if (_generateImageMode) 'generateImage': true,
         if (mounted && context.read<AuthProvider>().user?.role == 'student')
           'dreamContext': _buildDreamContext(context.read<DreamRadarProvider>()),
       });
       reply = (res['reply'] ?? '').toString().trim();
-      if (res['trialRemaining'] is num && mounted) {
-        setState(() => _trialRemaining = (res['trialRemaining'] as num).toInt());
-      }
       final genB64 = (res['generatedImage'] ?? '').toString().trim();
       if (genB64.isNotEmpty) {
         try {
@@ -230,9 +165,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     } on ApiException catch (e) {
       if (e.statusCode == 429) {
         reply = e.message;
-        if (e.message.contains('التجريبية') && mounted) {
-          setState(() => _trialRemaining = 0);
-        }
       } else {
         reply = _localFallback(text, mode);
       }
@@ -243,40 +175,28 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
     if (!mounted) return;
     setState(() {
-      _messages.add(AiChatMessage(text: reply, isUser: false, at: DateTime.now(), generatedImageBytes: genImgBytes));
-      _generateImageMode = false;
+      _messages.add(AiChatMessage(
+        text: reply,
+        isUser: false,
+        at: DateTime.now(),
+        generatedImageBytes: genImgBytes,
+      ));
       _thinking = false;
     });
     _scrollToBottom();
-    if (_autoSpeak || _liveVoiceMode) {
-      _voice.speak(
-        reply,
-        onComplete: () {
-          if (mounted && _liveVoiceMode && !_thinking) {
-            _toggleMic();
-          }
-        },
-      );
+    if (_autoSpeak) {
+      _voice.speak(reply);
     }
   }
 
   String _localFallback(String q, String mode) {
-    if (mode == 'motivate' ||
-        q.contains('حفز') ||
-        q.contains('تعب') ||
-        q.contains('خوف')) {
-      return 'أنت بطل يا طالب السادس! 💪✨\nتعب اليوم هو راحة وفرحة يوم النتائج بإذن الله. لا تقارن نفسك بأحد، ركّز فقط على إنجاز صفحة واحدة أو فصل واحد اليوم، والخطوات الصغيرة المتواصلة هي التي تصنع المعدلات العالية. استعن بالله وابدأ الآن!';
-    }
-    if (mode == 'schedule' || q.contains('جدول')) {
-      return 'نموذج جدول مقترح للسادس إعدادي (العراق) 📅:\n• 6:00 – 8:00 ص: مادة حفظية/مركّزة (أحياء أو أدب/إنكليزي)\n• 9:00 – 12:00 ظ: مادة علمية (رياضيات أو كيمياء/فيزياء)\n• استراحة وغداء (12:00 – 2:30)\n• 2:30 – 5:00 م: حل وزاريات ومسائل المادة العلمية الثانية\n• 6:30 – 8:30 م: مراجعة ما دُرِس اليوم + قراءة إسلامية/قواعد\n• 9:00 م: نوم مبكر لاستعادة التركيز.\n(أضف مفتاح `GEMINI_API_KEY` في الخادم ليصمم لك المساعد جدولاً مخصصاً حسب ساعاتك وموادك!).';
+    if (mode == 'motivate' || q.contains('حفز') || q.contains('تعب')) {
+      return 'أنت قدّها يا بطل السادس! 💪\nركّز اليوم على خطوة واحدة واضحة، وكل ساعة دراسة الآن تقرّبك من معدلك وحلمك بإذن الله.';
     }
     if (mode == 'grade' || q.contains('صحح')) {
-      return 'لتصحيح اختبارك آلياً وإعطائك الدرجة الوزارية والتفصيل، اكتب إجابتك أو صوّر الورقة 📷 وتأكد من تفعيل `GEMINI_API_KEY` على الخادم.';
+      return 'اكتب إجابتك أو أرفق صورة الورقة وسأصححها لك مباشرة مع توضيح تقسيم الدرجة.';
     }
-    if (q.contains('تسليم') || q.contains('رفع') || q.contains('مشكلة')) {
-      return 'لحل مشاكل التسليم:\n1. تأكد من فتح الامتحان عندما يكون «مفتوح الآن».\n2. استخدم «+ من المعرض» أو «📸 الكاميرا» لرفع كل صفحة.\n3. إن تعثرت صورة اضغط «إعادة»، ثم «إنهاء التسليم» بعد اكتمال العدّاد.';
-    }
-    return 'لتفعيل الذكاء الاصطناعي الكامل لمنهج السادس إعدادي العراقي (شرح + تصحيح صور + جداول مخصصة)، تأكد من إضافة `GEMINI_API_KEY` في إعدادات Cloudflare Worker.';
+    return 'تأكد من اتصالك بالإنترنت وأعد إرسال سؤالك وسأشرحه لك بأسلوب مبسط وواضح.';
   }
 
   void _scrollToBottom() {
@@ -284,7 +204,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       if (_scrollCtrl.hasClients) {
         _scrollCtrl.animateTo(
           _scrollCtrl.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOut,
         );
       }
@@ -296,7 +216,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final c = context.watch<ThemeProvider>().colors(context);
     final auth = context.watch<AuthProvider>();
     final examsProv = context.watch<StudentExamsProvider>();
-    final dream = context.watch<DreamRadarProvider>();
     final nowMs = auth.nowMs();
     final hasOpenExam = auth.user?.role == 'student' &&
         examsProv.exams.any((e) =>
@@ -313,30 +232,28 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('😅', style: TextStyle(fontSize: 52)),
+                  const Text('😅', style: TextStyle(fontSize: 48)),
                   const SizedBox(height: 12),
                   Text(
                     'خلص امتحان وتعال 😅',
                     style: TextStyle(
-                        fontSize: 22,
+                        fontSize: 20,
                         fontWeight: FontWeight.w800,
                         color: c.text),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'يُمنع استخدام المساعد الذكي أثناء وجود امتحان مفتوح لم تسلّمه بعد.\n'
-                    'بمجرد أن تنتهي من تسليم امتحانك سأكون جاهزاً فوراً لعمل جدول ذكي وطمأنتك ومساعدتك!',
-                    style:
-                        TextStyle(fontSize: 13.5, color: c.muted, height: 1.5),
+                    'يتوقف المساعد الذكي مؤقتاً أثناء وجود امتحان مفتوح لم تسلّمه بعد.',
+                    style: TextStyle(fontSize: 13.5, color: c.muted, height: 1.5),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   OutlinedButton.icon(
                     onPressed: () =>
                         context.read<StudentExamsProvider>().load(auth),
                     icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('تحديث بعد تسليم الامتحان'),
+                    label: const Text('تحديث بعد التسليم'),
                   ),
                 ],
               ),
@@ -346,43 +263,43 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       );
     }
 
+    final isSubscribed = auth.user?.subStatus == 'active';
+
     return Column(
       children: [
+        // شريط علوي بسيط ومريح
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 6),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              Icon(Icons.auto_awesome_rounded, color: c.primary, size: 20),
+              const SizedBox(width: 8),
               Expanded(
-                child: Text('✦ المساعد الصوتي الذكي',
-                    style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.text)),
-              ),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  backgroundColor: _liveVoiceMode ? c.noBg : c.primarySoft,
-                ),
-                onPressed: _toggleLiveVoice,
-                icon: Icon(
-                  _liveVoiceMode ? Icons.graphic_eq_rounded : Icons.record_voice_over_rounded,
-                  size: 17,
-                  color: _liveVoiceMode ? c.no : c.primary,
-                ),
-                label: Text(
-                  _liveVoiceMode ? 'إيقاف الصوت' : 'محادثة صوتية',
+                child: Text(
+                  'المساعد الذكي',
                   style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: _liveVoiceMode ? c.no : c.primary,
+                      fontSize: 16, fontWeight: FontWeight.w800, color: c.text),
+                ),
+              ),
+              if (auth.user?.role == 'student')
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: c.primarySoft,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    isSubscribed ? 'مشترك: 2 سؤال/د' : 'مجاني: 1 سؤال/د',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: c.primary,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 4),
               IconButton(
-                tooltip: _autoSpeak ? 'إيقاف النطق التلقائي' : 'تفعيل النطق التلقائي',
+                tooltip: _autoSpeak ? 'إيقاف النطق التلقائي' : 'نطق الردود تلقائياً',
                 onPressed: () {
                   setState(() => _autoSpeak = !_autoSpeak);
                   if (!_autoSpeak) _voice.stopSpeaking();
@@ -390,229 +307,72 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 icon: Icon(
                   _autoSpeak ? Icons.volume_up_rounded : Icons.volume_off_rounded,
                   color: _autoSpeak ? c.primary : c.muted,
-                  size: 21,
+                  size: 20,
                 ),
               ),
-              TextButton.icon(
+              IconButton(
+                tooltip: 'محادثة جديدة',
                 onPressed: () {
                   _voice.stopSpeaking();
                   setState(() {
                     _messages.removeRange(1, _messages.length);
                   });
                 },
-                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                label: const Text('جديد'),
+                icon: Icon(Icons.refresh_rounded, color: c.muted, size: 20),
               ),
             ],
           ),
         ),
-        if (auth.user?.role == 'student')
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: c.primarySoft,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: c.primary.withValues(alpha: 0.25)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.psychology_rounded,
-                          size: 18, color: c.primary),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'حلمك: ${dream.selectedCollege.name} (${dream.readinessPercent.toStringAsFixed(0)}%) · المهام المتبقية: ${dream.weeklyTasks.where((t) => !t.done).length}',
-                          style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: c.text),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: _voice.isSpeaking,
-                        builder: (_, speaking, __) => TextButton.icon(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: () => speaking
-                              ? _voice.stopSpeaking()
-                              : _speakDreamBriefing(
-                                  dream, auth.user?.name ?? ''),
-                          icon: Icon(
-                            speaking
-                                ? Icons.stop_circle_rounded
-                                : Icons.record_voice_over_rounded,
-                            size: 17,
-                            color: c.primary,
-                          ),
-                          label: Text(
-                            speaking ? 'إيقاف' : 'اسمع تقريرك',
-                            style: TextStyle(fontSize: 11.5, color: c.primary),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: (dream.readinessPercent / 100.0).clamp(0.0, 1.0),
-                      minHeight: 5,
-                      backgroundColor: c.surface,
-                      color: c.primary,
-                    ),
-                  ),
-                  if (_aiProfile != null &&
-                      ((_aiProfile!['totalAnswered'] as num?) ?? 0) > 0) ...[
-                    const SizedBox(height: 5),
-                    Text(
-                      'بنك س&ج: ${_aiProfile!['totalAnswered']} سؤال · دقة ${_aiProfile!['accuracy']}% · سلسلة ${_aiProfile!['bestStreak']} 🔥',
-                      style: TextStyle(fontSize: 11, color: c.muted),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        ActionChip(
-                          avatar: Icon(Icons.track_changes_rounded,
-                              size: 16, color: c.primary),
-                          label: const Text('تقدمي وحلمي',
-                              style: TextStyle(fontSize: 12)),
-                          onPressed: () => _send(
-                            'أخبرني بتقدمي الحالي ومهامي المتبقية وكم اقتربت من حلمي وماذا أفعل اليوم',
-                            'study',
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ActionChip(
-                          avatar: Icon(Icons.analytics_rounded,
-                              size: 16, color: c.primary),
-                          label: const Text('تحليل أخطائي',
-                              style: TextStyle(fontSize: 12)),
-                          onPressed: () => _send(
-                            'حلّل أخطائي المسجلة في بنك الأسئلة واشرح لي سبب كل خطأ وكيف أتجنبه',
-                            'grade',
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ActionChip(
-                          avatar: Icon(Icons.event_note_rounded,
-                              size: 16, color: c.primary),
-                          label: const Text('خطة مراجعة لنقاط الضعف',
-                              style: TextStyle(fontSize: 12)),
-                          onPressed: () => _send(
-                            'اعتماداً على نقاط ضعفي المسجلة في حسابي، صمّم لي خطة مراجعة مركزة ومختصرة',
-                            'schedule',
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ActionChip(
-                          avatar: Icon(Icons.bolt_rounded,
-                              size: 16, color: c.primary),
-                          label: const Text('اختبرني بنقاط ضعفي',
-                              style: TextStyle(fontSize: 12)),
-                          onPressed: () => _send(
-                            'اسألني سؤالاً وزارياً تجريبياً من أضعف فصل عندي لتقويتي فيه',
-                            'study',
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        ActionChip(
-                          avatar: Icon(Icons.fact_check_rounded,
-                              size: 16, color: c.primary),
-                          label: const Text('صحّح حلي الوزاري',
-                              style: TextStyle(fontSize: 12)),
-                          onPressed: () => _send(
-                            'أريدك أن تصحّح لي حلي وفق ضوابط مركز الفحص وتبيّن لي أين تُخصم الدرجات',
-                            'grade',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+
+        // 3 خيارات بسيطة للوضع
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(
             children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final item in const [
-                        ('study', 'شرح مبسط', Icons.auto_stories_rounded),
-                        ('grade', 'تصحيح وزاري', Icons.fact_check_rounded),
-                        ('schedule', 'خطة مراجعة', Icons.event_note_rounded),
-                        ('motivate', 'تحفيز', Icons.favorite_rounded),
-                      ]) ...[
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 6),
-                          child: ChoiceChip(
-                            avatar: Icon(
-                              item.$3,
-                              size: 15,
-                              color: _activeMode == item.$1 ? c.onPrimary : c.primary,
-                            ),
-                            label: Text(
-                              item.$2,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: _activeMode == item.$1 ? c.onPrimary : c.text,
-                              ),
-                            ),
-                            selected: _activeMode == item.$1,
-                            selectedColor: c.primary,
-                            backgroundColor: c.surface,
-                            visualDensity: VisualDensity.compact,
-                            onSelected: (_) => setState(() => _activeMode = item.$1),
+              for (final item in const [
+                ('study', 'شرح مبسط'),
+                ('grade', 'تصحيح حل'),
+                ('motivate', 'تحفيز'),
+              ]) ...[
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setState(() => _activeMode = item.$1),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: _activeMode == item.$1 ? c.primary : c.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _activeMode == item.$1 ? c.primary : c.border,
                           ),
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              if (auth.user?.role == 'student')
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: c.primarySoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    auth.user?.subStatus == 'trial'
-                        ? 'التجريبية: ${_trialRemaining ?? 2}/2'
-                        : 'سؤال/دقيقة',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: c.primary,
+                        child: Text(
+                          item.$2,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color:
+                                _activeMode == item.$1 ? c.onPrimary : c.text,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              ],
             ],
           ),
         ),
+
+        // مساحة الدردشة النظيفة
         Expanded(
           child: ListView.builder(
             controller: _scrollCtrl,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             itemCount: _messages.length + (_thinking ? 1 : 0),
             itemBuilder: (context, i) {
               if (_thinking && i == _messages.length) {
@@ -627,107 +387,152 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: c.border),
                     ),
-                    child: Text('يفكّر المساعد… ⏳',
-                        style: TextStyle(color: c.muted)),
+                    child: Text('جارٍ الكتابة…',
+                        style: TextStyle(color: c.muted, fontSize: 13.5)),
                   ),
                 );
               }
               final m = _messages[i];
-              return Align(
-                alignment: m.isUser
-                    ? AlignmentDirectional.centerStart
-                    : AlignmentDirectional.centerEnd,
-                child: GestureDetector(
-                  onLongPress: () {
-                    Clipboard.setData(ClipboardData(text: m.text));
-                    showAppToast(context, 'تم نسخ الرد');
-                  },
-                  child: Container(
-                    constraints: BoxConstraints(
-                      maxWidth: MediaQuery.of(context).size.width * 0.82,
-                    ),
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: m.isUser ? c.primary : c.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: m.isUser ? null : Border.all(color: c.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (m.imageBytes != null) ...[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.memory(m.imageBytes!,
-                                height: 160, fit: BoxFit.cover),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        if (m.generatedImageBytes != null) ...[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.memory(m.generatedImageBytes!,
-                                width: double.infinity, fit: BoxFit.cover),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        if (m.isUser)
-                          SelectableText(
-                            m.text,
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              color: c.onPrimary,
-                              height: 1.65,
-                            ),
-                          )
-                        else
-                          _AiReplyCards(text: m.text, c: c),
-                        if (!m.isUser) ...[
-                          const SizedBox(height: 4),
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: InkWell(
-                              onTap: () => _voice.speak(m.text),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.volume_up_rounded,
-                                        size: 15, color: c.primary),
-                                    const SizedBox(width: 4),
-                                    Text('استمع',
-                                        style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: c.primary)),
-                                  ],
+              final showQuickStarters = !m.isUser && i == 0 && _messages.length == 1;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: m.isUser
+                        ? AlignmentDirectional.centerStart
+                        : AlignmentDirectional.centerEnd,
+                    child: GestureDetector(
+                      onLongPress: () {
+                        Clipboard.setData(ClipboardData(text: m.text));
+                        showAppToast(context, 'تم نسخ النص');
+                      },
+                      child: Container(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.of(context).size.width * 0.84,
+                        ),
+                        margin: const EdgeInsets.symmetric(vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 11),
+                        decoration: BoxDecoration(
+                          color: m.isUser ? c.primary : c.surface,
+                          borderRadius: BorderRadius.circular(18),
+                          border:
+                              m.isUser ? null : Border.all(color: c.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (m.imageBytes != null) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.memory(m.imageBytes!,
+                                    height: 150, fit: BoxFit.cover),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            if (m.generatedImageBytes != null) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.memory(m.generatedImageBytes!,
+                                    width: double.infinity, fit: BoxFit.cover),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            if (m.isUser)
+                              SelectableText(
+                                m.text,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  color: c.onPrimary,
+                                  height: 1.6,
+                                ),
+                              )
+                            else
+                              _AiReplyCards(text: m.text, c: c),
+                            if (!m.isUser && i > 0) ...[
+                              const SizedBox(height: 4),
+                              Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: InkWell(
+                                  onTap: () => _voice.speak(m.text),
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.volume_up_rounded,
+                                            size: 14, color: c.primary),
+                                        const SizedBox(width: 4),
+                                        Text('استمع',
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                                color: c.primary)),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                        ],
-                      ],
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  if (showQuickStarters) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ActionChip(
+                          label: const Text('اشرح لي موضوعاً',
+                              style: TextStyle(fontSize: 12.5)),
+                          onPressed: () => _send(
+                            'اشرح لي أهم نقاط الفصل الأول في الفيزياء بأسلوب مبسط.',
+                            'study',
+                          ),
+                        ),
+                        ActionChip(
+                          label: const Text('صحّح إجابتي',
+                              style: TextStyle(fontSize: 12.5)),
+                          onPressed: () => _send(
+                            'أريدك أن تصحّح لي إجابتي خطوة بخطوة حسب ضوابط مركز الفحص.',
+                            'grade',
+                          ),
+                        ),
+                        ActionChip(
+                          label: const Text('حفّزني للدراسة',
+                              style: TextStyle(fontSize: 12.5)),
+                          onPressed: () => _send(
+                            'أحتاج كلمة تشجيعية تساعدني على الاستمرار في الدراسة اليوم.',
+                            'motivate',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               );
             },
           ),
         ),
+
+        // شريط الإدخال البسيط
         Container(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-          color: c.bg,
+          decoration: BoxDecoration(
+            color: c.bg,
+            border: Border(top: BorderSide(color: c.border.withValues(alpha: 0.6))),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_pendingImageBytes != null)
                 Container(
-                  margin: const EdgeInsets.only(bottom: 6),
+                  margin: const EdgeInsets.only(bottom: 8),
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
@@ -739,11 +544,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(6),
                         child: Image.memory(_pendingImageBytes!,
-                            width: 38, height: 38, fit: BoxFit.cover),
+                            width: 36, height: 36, fit: BoxFit.cover),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text('صورة جاهزة للإرسال (حل أو تصحيح)',
+                        child: Text('صورة جاهزة للإرسال',
                             style: TextStyle(color: c.primary, fontSize: 12.5)),
                       ),
                       IconButton(
@@ -758,16 +563,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 children: [
                   IconButton(
                     onPressed: _pickImage,
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
-                    tooltip: 'إرفاق صورة سؤال أو إجابة لتحليلها وتشخيص الأخطاء',
-                  ),
-                  IconButton(
-                    onPressed: () => setState(() => _generateImageMode = !_generateImageMode),
-                    icon: Icon(
-                      Icons.brush_rounded,
-                      color: _generateImageMode ? c.gold : c.muted,
-                    ),
-                    tooltip: 'توليد صورة أو مخطط توضيحي',
+                    icon: Icon(Icons.add_photo_alternate_outlined, color: c.primary),
+                    tooltip: 'إرفاق صورة',
                   ),
                   Expanded(
                     child: TextField(
@@ -775,11 +572,19 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       maxLines: 3,
                       minLines: 1,
                       decoration: InputDecoration(
-                        hintText: _generateImageMode
-                            ? 'صف الصورة أو المخطط المطلوب توليده…'
-                            : 'اسأل في منهج 2027 أو أرفق إجابتك لتحليلها…',
+                        hintText: 'اكتب سؤالك هنا…',
+                        filled: true,
+                        fillColor: c.surface,
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide(color: c.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide(color: c.border),
+                        ),
                       ),
                       onSubmitted: (_) => _send(),
                     ),
@@ -789,16 +594,20 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     valueListenable: _voice.isListening,
                     builder: (_, listening, __) => IconButton(
                       onPressed: _thinking ? null : _toggleMic,
-                      tooltip: listening ? 'إيقاف التسجيل وإرسال' : 'تحدث بالصوت',
+                      tooltip: listening ? 'إيقاف وإرسال' : 'تحدث بالصوت',
                       icon: Icon(
                         listening ? Icons.mic_rounded : Icons.mic_none_rounded,
                         color: listening ? c.no : c.primary,
                       ),
                     ),
                   ),
-                  ElevatedButton(
+                  IconButton.filled(
                     onPressed: _thinking ? null : () => _send(),
-                    child: const Text(AppStrings.send),
+                    style: IconButton.styleFrom(
+                      backgroundColor: c.primary,
+                      foregroundColor: c.onPrimary,
+                    ),
+                    icon: const Icon(Icons.send_rounded, size: 20),
                   ),
                 ],
               ),
@@ -809,7 +618,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     );
   }
 }
-
 
 class _AiReplyCards extends StatelessWidget {
   final String text;
@@ -843,58 +651,27 @@ class _AiReplyCards extends StatelessWidget {
   }
 
   Widget _buildBlockCard(String block) {
-    final lower = block;
-    final isWarning = lower.contains('تنبيه وزاري') ||
-        lower.contains('فخ وزاري') ||
-        lower.contains('انتبه') ||
-        lower.contains('خصم الدرج');
-    final isSteps = lower.contains('خطوات الحل') ||
-        lower.contains('الحل الوزاري') ||
+    final isWarning = block.contains('تنبيه وزاري') ||
+        block.contains('فخ وزاري') ||
+        block.contains('خصم الدرج');
+    final isSteps = block.contains('خطوات الحل') ||
+        block.contains('الحل الوزاري') ||
         RegExp(r'^1[\.\)]\s', multiLine: true).hasMatch(block);
-    final isQuiz = lower.contains('اختبر نفسك') || lower.contains('سؤال سريع');
-    final isFormula = !isSteps &&
-        !isWarning &&
-        !isQuiz &&
-        block.contains('=') &&
-        (block.contains('Δ') ||
-            block.contains('÷') ||
-            block.contains('×') ||
-            block.contains('²') ||
-            block.contains('³'));
 
-    if (!isWarning && !isSteps && !isQuiz && !isFormula) {
+    if (!isWarning && !isSteps) {
       return SelectableText(
         block,
         style: TextStyle(fontSize: 14.5, color: c.text, height: 1.7),
       );
     }
 
-    Color bg = c.primarySoft.withValues(alpha: 0.45);
-    Color accent = c.primary;
-    IconData icon = Icons.auto_stories_rounded;
-    String? badge;
-
-    if (isWarning) {
-      bg = c.gold.withValues(alpha: 0.12);
-      accent = c.gold;
-      icon = Icons.tips_and_updates_rounded;
-      badge = 'تنبيه وزاري';
-    } else if (isQuiz) {
-      bg = c.primarySoft.withValues(alpha: 0.65);
-      accent = c.primary;
-      icon = Icons.quiz_rounded;
-      badge = 'اختبر نفسك';
-    } else if (isFormula) {
-      bg = c.bg;
-      accent = c.primary;
-      icon = Icons.functions_rounded;
-      badge = 'القانون / المعادلة';
-    } else if (isSteps) {
-      bg = c.primarySoft.withValues(alpha: 0.35);
-      accent = c.primary;
-      icon = Icons.fact_check_rounded;
-      badge = 'خطوات الحل';
-    }
+    final Color bg = isWarning
+        ? c.gold.withValues(alpha: 0.12)
+        : c.primarySoft.withValues(alpha: 0.45);
+    final Color accent = isWarning ? c.gold : c.primary;
+    final IconData icon =
+        isWarning ? Icons.tips_and_updates_rounded : Icons.fact_check_rounded;
+    final String badge = isWarning ? 'تنبيه وزاري' : 'خطوات الحل';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
@@ -906,31 +683,28 @@ class _AiReplyCards extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (badge != null) ...[
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 15, color: accent),
-                const SizedBox(width: 5),
-                Text(
-                  badge,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: accent,
-                  ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: accent),
+              const SizedBox(width: 5),
+              Text(
+                badge,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: accent,
                 ),
-              ],
-            ),
-            const SizedBox(height: 5),
-          ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
           SelectableText(
             block,
             style: TextStyle(
               fontSize: 14,
               color: c.text,
               height: 1.65,
-              fontWeight: isFormula ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
         ],

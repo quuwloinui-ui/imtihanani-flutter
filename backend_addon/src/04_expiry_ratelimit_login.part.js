@@ -57,16 +57,13 @@ async function rlClear(env, lims) { // عند نجاح الدخول نصفّر �
 }
 
 async function login(env, req, b) {
+  const ip = (req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "x").split(",")[0].trim() || "x";
   const code = lc(b.c);
   const pw = String(b.n || "");
   if (!code || !pw) return bad("أدخل الكود والاسم");
-  const ip = req.headers.get("CF-Connecting-IP") || "x";
-  // يسمح بدفعة دخول مدرسية من شبكة واحدة، مع بقاء حدود المحاولات الفاشلة لكل IP وكود.
-  if (!ipRate("login|" + ip, 2500, 60000)) return bad("طلبات كثيرة، حاول بعد قليل", 429);
-  const isTop = code === "owner" || code === "admin";
-  // حدّ لكل كود من أي IP: 15 للطلاب والمعلمين، و50 للمالك/المدير (حتى لا يُقفل حسابهم بسهولة)
-  const lims = [{ k: failKey(req, code), max: 6 }, { k: "ip|" + ip, max: 30 }, { k: "code|" + code, max: isTop ? 50 : 15 }];
-  if (await rlBlocked(env, lims)) return bad("محاولات كثيرة، حاول بعد 10 دقائق", 429);
+  // قيد صارم على المحاولات الخاطئة فقط: 3 محاولات خاطئة كل 10 دقائق لكل جهاز/IP (الدخول الصحيح لا يُقيّد)
+  const lims = [{ k: failKey(req, code), max: 3 }, { k: "adm_ip|" + ip, max: 3 }, { k: "code|" + code, max: 6 }];
+  if (await rlBlocked(env, lims)) return bad("تجاوزت الحد المسموح للمحاولات الخاطئة (3 محاولات كل 10 دقائق). حاول بعد 10 دقائق.", 429);
   /** @type {any} */
   let user = null;
   const secrets = { owner: env.OWNER_PASS, admin: env.ADMIN_PASS };
