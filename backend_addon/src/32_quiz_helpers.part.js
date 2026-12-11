@@ -204,27 +204,37 @@ async function callGeminiWithFallback(apiKey, payload, models) {
   let lastModel = list[0];
   for (const model of list) {
     lastModel = model;
+    const cbKey = "gemini:" + model;
+    if (typeof cbCanRun === "function" && !cbCanRun(cbKey)) continue;
     try {
-      const r = await fetch(
+      const _fetch = typeof fetchWithTimeout === "function" ? fetchWithTimeout : (u, i) => fetch(u, i);
+      const r = await _fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify(payload),
-        }
+        },
+        25000
       );
       lastStatus = r.status;
       const j = await r.json().catch(() => ({}));
       lastJson = j;
       const hasContent = !!(j?.candidates?.[0]?.content?.parts?.some((pt) => pt && (pt.text || pt.inlineData)));
       if (r.ok && hasContent) {
+        if (typeof cbSuccess === "function") cbSuccess(cbKey);
         return { ok: true, status: r.status, json: j, modelUsed: model };
+      }
+      if (r.status === 429 || r.status >= 500) {
+        if (typeof cbFailure === "function") cbFailure(cbKey, "HTTP " + r.status, 3, 20000);
       }
       // إذا كان الخطأ بسبب عدم توفر النموذج أو الضغط (404/429/500/503/504) ننتقل تلقائياً للنموذج التالي
       if (![400, 404, 429, 500, 502, 503, 504].includes(r.status) && hasContent) {
         return { ok: false, status: r.status, json: j, modelUsed: model };
       }
-    } catch (_) {}
+    } catch (e) {
+      if (typeof cbFailure === "function") cbFailure(cbKey, e && e.message, 3, 20000);
+    }
   }
   return { ok: false, status: lastStatus, json: lastJson, modelUsed: lastModel };
 }

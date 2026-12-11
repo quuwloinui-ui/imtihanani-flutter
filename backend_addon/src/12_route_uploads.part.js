@@ -38,6 +38,7 @@
     return J({ ok: r.ok });
   }
   if (p === "/api/upload" && req.method === "POST" && A.r === "student") {
+    if (!ipRate("upl|" + A.c, 40, 60000)) return bad("طلبات رفع كثيرة، انتظر قليلاً", 429);
     const e = String(url.searchParams.get("e") || ""), k = lc(url.searchParams.get("k"));
     if (!e || k.length < 8 || k.length > 40) return bad("طلب غير صالح");
     if ((Number(req.headers.get("content-length")) || 0) > MAXB + 2000) return bad("الصورة كبيرة جداً", 413);
@@ -62,6 +63,7 @@
     return J({ ok: true, n: st.uq.size });
   }
   if (p === "/api/replace" && req.method === "POST" && A.r === "student") { // استبدال صورة مرفوعة بصورة أخرى حتى نهاية وقت الامتحان فقط
+    if (!ipRate("rpl|" + A.c, 25, 60000)) return bad("طلبات استبدال كثيرة، انتظر قليلاً", 429);
     const e = String(url.searchParams.get("e") || ""), k = lc(url.searchParams.get("k")), i = parseInt(url.searchParams.get("i"), 10);
     if (!e || k.length < 8 || k.length > 40 || !(i >= 0)) return bad("طلب غير صالح");
     if ((Number(req.headers.get("content-length")) || 0) > MAXB + 2000) return bad("الصورة كبيرة جداً", 413);

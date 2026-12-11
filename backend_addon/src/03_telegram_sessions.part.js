@@ -1,14 +1,24 @@
 // @ts-check
 // ---------- Telegram ----------
 async function tg(env, method, body) {
-  const go = () => fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
-  let r = await go();
-  if (r.status === 429) { // حد تليكرام: ننتظر المدة التي يطلبها (حتى 5 ثوانٍ) ونعيد مرة واحدة
-    let ra = 1; try { ra = Number((await r.clone().json()).parameters.retry_after) || 1; } catch (e) { /* ignore */ }
-    await new Promise((s) => setTimeout(s, Math.min(ra, 5) * 1000 + Math.random() * 500));
-    r = await go();
+  if (!cbCanRun("telegram")) {
+    return new Response(JSON.stringify({ ok: false, description: "telegram circuit open" }), { status: 503, headers: { "content-type": "application/json" } });
   }
-  return r;
+  const go = () => fetchWithTimeout("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }, 8000);
+  try {
+    let r = await go();
+    if (r.status === 429) { // حد تليكرام: ننتظر المدة التي يطلبها (حتى 5 ثوانٍ) ونعيد مرة واحدة
+      let ra = 1; try { ra = Number((await r.clone().json()).parameters.retry_after) || 1; } catch (e) { /* ignore */ }
+      await new Promise((s) => setTimeout(s, Math.min(ra, 5) * 1000 + Math.random() * 500));
+      r = await go();
+    }
+    if (r.status >= 500) cbFailure("telegram", "HTTP " + r.status, 5, 30000);
+    else cbSuccess("telegram");
+    return r;
+  } catch (e) {
+    cbFailure("telegram", e && e.message, 5, 30000);
+    throw e;
+  }
 }
 async function botName(env) {
   if (env.BOT_USERNAME) return String(env.BOT_USERNAME).replace(/^@/, "");

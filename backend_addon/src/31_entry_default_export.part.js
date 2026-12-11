@@ -23,7 +23,19 @@ export default {
         const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سياسة الخصوصية — امتحاناني</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:32px auto;padding:0 16px;line-height:1.8;color:#1e293b}h1{color:#0b132b}h2{margin-top:24px;color:#1e40af}</style></head><body><h1>سياسة الخصوصية — منصة امتحاناني</h1><p>تحترم منصة <strong>امتحاناني</strong> خصوصية الطلاب والكادر التعليمي. تُستخدم البيانات المدخلة (الاسم، كود الدخول، المحافظة، وأوراق الإجابة) حصراً لإدارة الامتحانات، التصحيح، عرض النتائج، والتواصل التعليمي داخل المنصة.</p><h2>الأذونات المستخدمة</h2><ul><li><strong>الكاميرا والصور:</strong> لتصوير أو اختيار صفحات الإجابة ورفعها للامتحان.</li><li><strong>الميكروفون والتعرف على الكلام:</strong> للإملاء الصوتي في ملاحظات المصحح والاختبار الذاتي.</li><li><strong>الإشعارات:</strong> للتنبيه بمواعيد الامتحانات وصدور النتائج.</li></ul><h2>أمان البيانات وحذفها</h2><p>تُحفظ الجلسات عبر اتصال HTTPS مشفر ولا تُباع أو تُشارك البيانات مع أي أطراف إعلانية. لطلب حذف الحساب أو البيانات، تواصل مع إدارة المنصة عبر القنوات الرسمية داخل التطبيق.</p></body></html>`;
         return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600" } });
       }
-      if (p.startsWith("/api/")) return await api(env, request, url);
+      if (p.startsWith("/api/")) {
+        const reqId = (crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : genCode(12));
+        const t0 = Date.now();
+        const res = await withIdempotency(request, () => api(env, request, url));
+        const dur = Date.now() - t0;
+        const out = new Response(res.body, res);
+        out.headers.set("x-request-id", reqId);
+        out.headers.set("server-timing", "total;dur=" + dur);
+        if (res.status >= 500 || dur > 1500) {
+          console.log(JSON.stringify({ level: res.status >= 500 ? "error" : "warn", type: "http_obs", reqId, method: request.method, path: p, status: res.status, durationMs: dur }));
+        }
+        return out;
+      }
     } catch (e) {
       console.error(e.message);
       if (/ 429( |$)|RESOURCE_EXHAUSTED|Quota exceeded/i.test(String(e.message))) return bad("تم استنفاد حصة قاعدة البيانات مؤقتاً. حاول بعد قليل.", 503);

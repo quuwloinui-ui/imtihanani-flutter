@@ -82,6 +82,85 @@ function bodyShapeOk(b, maxDepth = 10, maxNodes = 200000) {
   };
   return walk(b, 1);
 }
+
+// ---------- Circuit Breaker + Fetch Timeout (حماية الخدمات الخارجية) ----------
+const CB = new Map(); // name -> { state: "closed"|"open"|"half_open", fails: number, until: number, lastErr: string }
+function cbCanRun(name) {
+  const c = CB.get(name);
+  if (!c || c.state === "closed") return true;
+  if (c.state === "open") {
+    if (Date.now() >= c.until) { c.state = "half_open"; return true; }
+    return false;
+  }
+  return true; // half_open: اسمح بمحاولة فحص
+}
+function cbSuccess(name) {
+  if (CB.has(name)) CB.delete(name);
+}
+function cbFailure(name, errMsg, threshold = 5, cooldownMs = 30000) {
+  if (CB.size > 200) { const first = CB.keys().next().value; if (first) CB.delete(first); }
+  const c = CB.get(name) || { state: "closed", fails: 0, until: 0, lastErr: "" };
+  c.fails = (c.state === "half_open" ? threshold : c.fails + 1);
+  c.lastErr = String(errMsg || "error").slice(0, 120);
+  if (c.fails >= threshold) {
+    c.state = "open";
+    c.until = Date.now() + cooldownMs;
+  }
+  CB.set(name, c);
+}
+function cbSnapshot() {
+  const out = {};
+  const now = Date.now();
+  for (const [k, v] of CB) {
+    out[k] = { state: v.state === "open" && now >= v.until ? "half_open" : v.state, fails: v.fails, retryInMs: v.state === "open" ? Math.max(0, v.until - now) : 0, lastErr: v.lastErr };
+  }
+  return out;
+}
+async function fetchWithTimeout(url, init, timeoutMs = 10000) {
+  const ac = new AbortController();
+  const tid = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...(init || {}), signal: ac.signal });
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+// ---------- Idempotency-Key (منع التكرار لعمليات الكتابة POST) ----------
+const IDEMP = new Map(); // key -> { status, body, ct, exp }
+const IDEMP_INF = new Map(); // key -> Promise<{ status, body, ct }>
+async function withIdempotency(req, fn) {
+  if (req.method !== "POST") return fn();
+  const rawKey = String(req.headers.get("idempotency-key") || "").trim();
+  if (!rawKey || rawKey.length < 8 || rawKey.length > 128) return fn();
+  const url = new URL(req.url);
+  const scope = (req.headers.get("cookie") || req.headers.get("CF-Connecting-IP") || "anon").slice(-24);
+  const ck = url.pathname + "|" + scope + "|" + rawKey;
+  const hit = IDEMP.get(ck);
+  if (hit && hit.exp > Date.now()) {
+    return new Response(hit.body, { status: hit.status, headers: { "content-type": hit.ct, "cache-control": "no-store", "x-idempotent-replay": "true" } });
+  }
+  if (IDEMP_INF.has(ck)) {
+    const resData = await IDEMP_INF.get(ck);
+    return new Response(resData.body, { status: resData.status, headers: { "content-type": resData.ct, "cache-control": "no-store", "x-idempotent-replay": "true" } });
+  }
+  const pr = (async () => {
+    const r = await fn();
+    const body = await r.text();
+    const ct = r.headers.get("content-type") || "application/json";
+    if (r.status >= 200 && r.status < 300) {
+      if (IDEMP.size > 2000) {
+        const now = Date.now();
+        for (const [x, y] of IDEMP) if (y.exp < now) IDEMP.delete(x);
+      }
+      IDEMP.set(ck, { status: r.status, body, ct, exp: Date.now() + 60000 });
+    }
+    return { status: r.status, body, ct, origHeaders: r.headers };
+  })().finally(() => { IDEMP_INF.delete(ck); });
+  IDEMP_INF.set(ck, pr);
+  const d = await pr;
+  return new Response(d.body, { status: d.status, headers: d.origHeaders });
+}
 // @ts-check
 // ---------- Firestore value encoding ----------
 function enc(v) {
@@ -243,14 +322,24 @@ async function putPage(env, exam, code, k, buf) {
 // @ts-check
 // ---------- Telegram ----------
 async function tg(env, method, body) {
-  const go = () => fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
-  let r = await go();
-  if (r.status === 429) { // حد تليكرام: ننتظر المدة التي يطلبها (حتى 5 ثوانٍ) ونعيد مرة واحدة
-    let ra = 1; try { ra = Number((await r.clone().json()).parameters.retry_after) || 1; } catch (e) { /* ignore */ }
-    await new Promise((s) => setTimeout(s, Math.min(ra, 5) * 1000 + Math.random() * 500));
-    r = await go();
+  if (!cbCanRun("telegram")) {
+    return new Response(JSON.stringify({ ok: false, description: "telegram circuit open" }), { status: 503, headers: { "content-type": "application/json" } });
   }
-  return r;
+  const go = () => fetchWithTimeout("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }, 8000);
+  try {
+    let r = await go();
+    if (r.status === 429) { // حد تليكرام: ننتظر المدة التي يطلبها (حتى 5 ثوانٍ) ونعيد مرة واحدة
+      let ra = 1; try { ra = Number((await r.clone().json()).parameters.retry_after) || 1; } catch (e) { /* ignore */ }
+      await new Promise((s) => setTimeout(s, Math.min(ra, 5) * 1000 + Math.random() * 500));
+      r = await go();
+    }
+    if (r.status >= 500) cbFailure("telegram", "HTTP " + r.status, 5, 30000);
+    else cbSuccess("telegram");
+    return r;
+  } catch (e) {
+    cbFailure("telegram", e && e.message, 5, 30000);
+    throw e;
+  }
 }
 async function botName(env) {
   if (env.BOT_USERNAME) return String(env.BOT_USERNAME).replace(/^@/, "");
@@ -577,8 +666,6 @@ async function roomAcc(env, A, room) {
   return (await myGroupIds(env, A)).includes(gid) ? { w: true } : null;
 }
 const roomOK = async (env, A, room) => !!(await roomAcc(env, A, room));
-const CRL = new Map();
-function chatRate(c) { const n = Date.now(), a = (CRL.get(c) || []).filter((x) => n - x < 60000); if (a.length >= 20) { CRL.set(c, a); return false; } a.push(n); CRL.set(c, a); if (CRL.size > 3000) CRL.clear(); return true; }
 // تحديث وثيقة موجودة فقط (لا تُنشأ من جديد إن حُذفت) مع تحويلات مصفوفات ذرّية اختيارية
 const wUpd = (col, id, obj, tr) => (root) => ({ update: { name: root + col + "/" + eid(id), fields: encF(obj) }, updateMask: { fieldPaths: Object.keys(obj) }, currentDocument: { exists: true }, ...(tr ? { updateTransforms: tr } : {}) });
 async function notifyGrade(env, u, ex, total, scores, comment) {
@@ -856,6 +943,7 @@ async function api(env, req, url) {
     return J({ ok: r.ok });
   }
   if (p === "/api/upload" && req.method === "POST" && A.r === "student") {
+    if (!ipRate("upl|" + A.c, 40, 60000)) return bad("طلبات رفع كثيرة، انتظر قليلاً", 429);
     const e = String(url.searchParams.get("e") || ""), k = lc(url.searchParams.get("k"));
     if (!e || k.length < 8 || k.length > 40) return bad("طلب غير صالح");
     if ((Number(req.headers.get("content-length")) || 0) > MAXB + 2000) return bad("الصورة كبيرة جداً", 413);
@@ -880,6 +968,7 @@ async function api(env, req, url) {
     return J({ ok: true, n: st.uq.size });
   }
   if (p === "/api/replace" && req.method === "POST" && A.r === "student") { // استبدال صورة مرفوعة بصورة أخرى حتى نهاية وقت الامتحان فقط
+    if (!ipRate("rpl|" + A.c, 25, 60000)) return bad("طلبات استبدال كثيرة، انتظر قليلاً", 429);
     const e = String(url.searchParams.get("e") || ""), k = lc(url.searchParams.get("k")), i = parseInt(url.searchParams.get("i"), 10);
     if (!e || k.length < 8 || k.length > 40 || !(i >= 0)) return bad("طلب غير صالح");
     if ((Number(req.headers.get("content-length")) || 0) > MAXB + 2000) return bad("الصورة كبيرة جداً", 413);
@@ -1211,7 +1300,6 @@ async function api(env, req, url) {
     const acc = await roomAcc(env, A, room);
     if (!acc) return bad("غير مسموح", 403);
     if (!acc.w) return bad("هذه المجموعة للقراءة فقط", 403);
-    if (!chatRate(A.c)) return bad("أرسلت رسائل كثيرة، انتظر قليلاً", 429);
     let img = "";
     if (d) {
       if (d.length < 100 || d.length > 900000 || !d.startsWith("/9j/") || !/^[A-Za-z0-9+/=]+$/.test(d)) return bad("الصورة غير صالحة أو كبيرة");
@@ -3031,9 +3119,15 @@ async function health(env) {
   const r = { time: new Date().toISOString(), secrets: {} };
   for (const k of ["BOT_TOKEN", "WEBHOOK_SECRET", "FIREBASE_KEY", "SESSION_SECRET", "OWNER_PASS", "ADMIN_PASS", "ASSIST_PASS"]) r.secrets[k] = !!env[k];
   r.storage = env.R2 ? "r2" : "firestore (للتجارب فقط — اربط R2 للاستخدام الفعلي)";
+  const tFs = Date.now();
   try { await fset(env, "_test", "ping", { t: new Date().toISOString() }); r.firestore = "ok"; } catch (e) { r.firestore = "error: " + String(e.message).slice(0, 120); }
+  r.firestoreMs = Date.now() - tFs;
+  const tTg = Date.now();
   try { const x = await (await tg(env, "getMe")).json(); r.telegram = x.ok ? "ok" : "error: " + String(x.description).slice(0, 80); } catch (e) { r.telegram = "error"; }
+  r.telegramMs = Date.now() - tTg;
   try { const x = await (await tg(env, "getWebhookInfo")).json(); r.webhook = x.ok ? x.result.url || "(none)" : "error"; } catch (e) { r.webhook = "error"; }
+  r.cache = { memSize: MEM.size, infSize: INF.size, erruSize: ERRU.size, idempSize: IDEMP.size };
+  r.circuits = cbSnapshot();
   return r;
 }
 
@@ -3062,7 +3156,19 @@ export default {
         const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>سياسة الخصوصية — امتحاناني</title><style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:32px auto;padding:0 16px;line-height:1.8;color:#1e293b}h1{color:#0b132b}h2{margin-top:24px;color:#1e40af}</style></head><body><h1>سياسة الخصوصية — منصة امتحاناني</h1><p>تحترم منصة <strong>امتحاناني</strong> خصوصية الطلاب والكادر التعليمي. تُستخدم البيانات المدخلة (الاسم، كود الدخول، المحافظة، وأوراق الإجابة) حصراً لإدارة الامتحانات، التصحيح، عرض النتائج، والتواصل التعليمي داخل المنصة.</p><h2>الأذونات المستخدمة</h2><ul><li><strong>الكاميرا والصور:</strong> لتصوير أو اختيار صفحات الإجابة ورفعها للامتحان.</li><li><strong>الميكروفون والتعرف على الكلام:</strong> للإملاء الصوتي في ملاحظات المصحح والاختبار الذاتي.</li><li><strong>الإشعارات:</strong> للتنبيه بمواعيد الامتحانات وصدور النتائج.</li></ul><h2>أمان البيانات وحذفها</h2><p>تُحفظ الجلسات عبر اتصال HTTPS مشفر ولا تُباع أو تُشارك البيانات مع أي أطراف إعلانية. لطلب حذف الحساب أو البيانات، تواصل مع إدارة المنصة عبر القنوات الرسمية داخل التطبيق.</p></body></html>`;
         return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600" } });
       }
-      if (p.startsWith("/api/")) return await api(env, request, url);
+      if (p.startsWith("/api/")) {
+        const reqId = (crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : genCode(12));
+        const t0 = Date.now();
+        const res = await withIdempotency(request, () => api(env, request, url));
+        const dur = Date.now() - t0;
+        const out = new Response(res.body, res);
+        out.headers.set("x-request-id", reqId);
+        out.headers.set("server-timing", "total;dur=" + dur);
+        if (res.status >= 500 || dur > 1500) {
+          console.log(JSON.stringify({ level: res.status >= 500 ? "error" : "warn", type: "http_obs", reqId, method: request.method, path: p, status: res.status, durationMs: dur }));
+        }
+        return out;
+      }
     } catch (e) {
       console.error(e.message);
       if (/ 429( |$)|RESOURCE_EXHAUSTED|Quota exceeded/i.test(String(e.message))) return bad("تم استنفاد حصة قاعدة البيانات مؤقتاً. حاول بعد قليل.", 503);
@@ -3277,27 +3383,37 @@ async function callGeminiWithFallback(apiKey, payload, models) {
   let lastModel = list[0];
   for (const model of list) {
     lastModel = model;
+    const cbKey = "gemini:" + model;
+    if (typeof cbCanRun === "function" && !cbCanRun(cbKey)) continue;
     try {
-      const r = await fetch(
+      const _fetch = typeof fetchWithTimeout === "function" ? fetchWithTimeout : (u, i) => fetch(u, i);
+      const r = await _fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
         {
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify(payload),
-        }
+        },
+        25000
       );
       lastStatus = r.status;
       const j = await r.json().catch(() => ({}));
       lastJson = j;
       const hasContent = !!(j?.candidates?.[0]?.content?.parts?.some((pt) => pt && (pt.text || pt.inlineData)));
       if (r.ok && hasContent) {
+        if (typeof cbSuccess === "function") cbSuccess(cbKey);
         return { ok: true, status: r.status, json: j, modelUsed: model };
+      }
+      if (r.status === 429 || r.status >= 500) {
+        if (typeof cbFailure === "function") cbFailure(cbKey, "HTTP " + r.status, 3, 20000);
       }
       // إذا كان الخطأ بسبب عدم توفر النموذج أو الضغط (404/429/500/503/504) ننتقل تلقائياً للنموذج التالي
       if (![400, 404, 429, 500, 502, 503, 504].includes(r.status) && hasContent) {
         return { ok: false, status: r.status, json: j, modelUsed: model };
       }
-    } catch (_) {}
+    } catch (e) {
+      if (typeof cbFailure === "function") cbFailure(cbKey, e && e.message, 3, 20000);
+    }
   }
   return { ok: false, status: lastStatus, json: lastJson, modelUsed: lastModel };
 }

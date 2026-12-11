@@ -45,8 +45,6 @@ async function roomAcc(env, A, room) {
   return (await myGroupIds(env, A)).includes(gid) ? { w: true } : null;
 }
 const roomOK = async (env, A, room) => !!(await roomAcc(env, A, room));
-const CRL = new Map();
-function chatRate(c) { const n = Date.now(), a = (CRL.get(c) || []).filter((x) => n - x < 60000); if (a.length >= 20) { CRL.set(c, a); return false; } a.push(n); CRL.set(c, a); if (CRL.size > 3000) CRL.clear(); return true; }
 // تحديث وثيقة موجودة فقط (لا تُنشأ من جديد إن حُذفت) مع تحويلات مصفوفات ذرّية اختيارية
 const wUpd = (col, id, obj, tr) => (root) => ({ update: { name: root + col + "/" + eid(id), fields: encF(obj) }, updateMask: { fieldPaths: Object.keys(obj) }, currentDocument: { exists: true }, ...(tr ? { updateTransforms: tr } : {}) });
 async function notifyGrade(env, u, ex, total, scores, comment) {

@@ -71,3 +71,82 @@ function bodyShapeOk(b, maxDepth = 10, maxNodes = 200000) {
   };
   return walk(b, 1);
 }
+
+// ---------- Circuit Breaker + Fetch Timeout (حماية الخدمات الخارجية) ----------
+const CB = new Map(); // name -> { state: "closed"|"open"|"half_open", fails: number, until: number, lastErr: string }
+function cbCanRun(name) {
+  const c = CB.get(name);
+  if (!c || c.state === "closed") return true;
+  if (c.state === "open") {
+    if (Date.now() >= c.until) { c.state = "half_open"; return true; }
+    return false;
+  }
+  return true; // half_open: اسمح بمحاولة فحص
+}
+function cbSuccess(name) {
+  if (CB.has(name)) CB.delete(name);
+}
+function cbFailure(name, errMsg, threshold = 5, cooldownMs = 30000) {
+  if (CB.size > 200) { const first = CB.keys().next().value; if (first) CB.delete(first); }
+  const c = CB.get(name) || { state: "closed", fails: 0, until: 0, lastErr: "" };
+  c.fails = (c.state === "half_open" ? threshold : c.fails + 1);
+  c.lastErr = String(errMsg || "error").slice(0, 120);
+  if (c.fails >= threshold) {
+    c.state = "open";
+    c.until = Date.now() + cooldownMs;
+  }
+  CB.set(name, c);
+}
+function cbSnapshot() {
+  const out = {};
+  const now = Date.now();
+  for (const [k, v] of CB) {
+    out[k] = { state: v.state === "open" && now >= v.until ? "half_open" : v.state, fails: v.fails, retryInMs: v.state === "open" ? Math.max(0, v.until - now) : 0, lastErr: v.lastErr };
+  }
+  return out;
+}
+async function fetchWithTimeout(url, init, timeoutMs = 10000) {
+  const ac = new AbortController();
+  const tid = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...(init || {}), signal: ac.signal });
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+// ---------- Idempotency-Key (منع التكرار لعمليات الكتابة POST) ----------
+const IDEMP = new Map(); // key -> { status, body, ct, exp }
+const IDEMP_INF = new Map(); // key -> Promise<{ status, body, ct }>
+async function withIdempotency(req, fn) {
+  if (req.method !== "POST") return fn();
+  const rawKey = String(req.headers.get("idempotency-key") || "").trim();
+  if (!rawKey || rawKey.length < 8 || rawKey.length > 128) return fn();
+  const url = new URL(req.url);
+  const scope = (req.headers.get("cookie") || req.headers.get("CF-Connecting-IP") || "anon").slice(-24);
+  const ck = url.pathname + "|" + scope + "|" + rawKey;
+  const hit = IDEMP.get(ck);
+  if (hit && hit.exp > Date.now()) {
+    return new Response(hit.body, { status: hit.status, headers: { "content-type": hit.ct, "cache-control": "no-store", "x-idempotent-replay": "true" } });
+  }
+  if (IDEMP_INF.has(ck)) {
+    const resData = await IDEMP_INF.get(ck);
+    return new Response(resData.body, { status: resData.status, headers: { "content-type": resData.ct, "cache-control": "no-store", "x-idempotent-replay": "true" } });
+  }
+  const pr = (async () => {
+    const r = await fn();
+    const body = await r.text();
+    const ct = r.headers.get("content-type") || "application/json";
+    if (r.status >= 200 && r.status < 300) {
+      if (IDEMP.size > 2000) {
+        const now = Date.now();
+        for (const [x, y] of IDEMP) if (y.exp < now) IDEMP.delete(x);
+      }
+      IDEMP.set(ck, { status: r.status, body, ct, exp: Date.now() + 60000 });
+    }
+    return { status: r.status, body, ct, origHeaders: r.headers };
+  })().finally(() => { IDEMP_INF.delete(ck); });
+  IDEMP_INF.set(ck, pr);
+  const d = await pr;
+  return new Response(d.body, { status: d.status, headers: d.origHeaders });
+}

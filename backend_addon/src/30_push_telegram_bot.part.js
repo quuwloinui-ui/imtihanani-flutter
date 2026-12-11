@@ -87,9 +87,15 @@ async function health(env) {
   const r = { time: new Date().toISOString(), secrets: {} };
   for (const k of ["BOT_TOKEN", "WEBHOOK_SECRET", "FIREBASE_KEY", "SESSION_SECRET", "OWNER_PASS", "ADMIN_PASS", "ASSIST_PASS"]) r.secrets[k] = !!env[k];
   r.storage = env.R2 ? "r2" : "firestore (للتجارب فقط — اربط R2 للاستخدام الفعلي)";
+  const tFs = Date.now();
   try { await fset(env, "_test", "ping", { t: new Date().toISOString() }); r.firestore = "ok"; } catch (e) { r.firestore = "error: " + String(e.message).slice(0, 120); }
+  r.firestoreMs = Date.now() - tFs;
+  const tTg = Date.now();
   try { const x = await (await tg(env, "getMe")).json(); r.telegram = x.ok ? "ok" : "error: " + String(x.description).slice(0, 80); } catch (e) { r.telegram = "error"; }
+  r.telegramMs = Date.now() - tTg;
   try { const x = await (await tg(env, "getWebhookInfo")).json(); r.webhook = x.ok ? x.result.url || "(none)" : "error"; } catch (e) { r.webhook = "error"; }
+  r.cache = { memSize: MEM.size, infSize: INF.size, erruSize: ERRU.size, idempSize: IDEMP.size };
+  r.circuits = cbSnapshot();
   return r;
 }
 
