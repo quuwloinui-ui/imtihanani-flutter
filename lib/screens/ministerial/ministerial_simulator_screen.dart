@@ -213,7 +213,7 @@ class _MinisterialSimulatorScreenState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DropdownButtonFormField<String>(
-                    initialValue: _subject,
+                    value: _subject,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'المادة'),
                     items: LocalBankExporter.allSevenSubjects
@@ -230,7 +230,7 @@ class _MinisterialSimulatorScreenState
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
-                    initialValue: _chapter,
+                    value: _chapter,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'الفصل / المنهج'),
                     items: chapters
@@ -328,7 +328,7 @@ class _MinisterialSimulatorScreenState
                   Row(
                     children: [
                       StatusTag('سؤال ${i + 1} (20 درجة)',
-                          tone: skipped ? TagTone.muted : TagTone.primary),
+                          tone: skipped ? TagTone.neutral : TagTone.primary),
                       const Spacer(),
                       if (!_submitted)
                         TextButton.icon(
@@ -346,11 +346,11 @@ class _MinisterialSimulatorScreenState
                           label: Text(skipped ? 'إلغاء الترك' : 'ترك هذا السؤال'),
                         )
                       else if (skipped)
-                        const StatusTag('متروك (تُرك)', tone: TagTone.warn)
+                        const StatusTag('متروك (تُرك)', tone: TagTone.orange)
                       else
                         StatusTag(
                           _scores[i] > 0 ? '20 / 20 ✓' : '0 / 20 ✗',
-                          tone: _scores[i] > 0 ? TagTone.ok : TagTone.red,
+                          tone: _scores[i] > 0 ? TagTone.green : TagTone.red,
                         ),
                     ],
                   ),

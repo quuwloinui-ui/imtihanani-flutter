@@ -793,7 +793,7 @@ class _CustomOnlineQuizBuilderCardState
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            initialValue: _subject,
+            value: _subject,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'المادة'),
             items: LocalBankExporter.allSevenSubjects
@@ -860,7 +860,7 @@ class _CustomOnlineQuizBuilderCardState
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<String>(
-            initialValue: _mode,
+            value: _mode,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'نمط الأسئلة (الأنماط الأربعة)'),
             items: _modes

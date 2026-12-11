@@ -75,10 +75,10 @@ class _SubjectNotesScreenState extends State<SubjectNotesScreen> {
   TagTone _categoryTone(String cat) {
     return switch (cat) {
       'قانون مهم' => TagTone.primary,
-      'قاعدة ذهبية' => TagTone.ok,
-      'تنبيه وزاري' => TagTone.warn,
-      'خلاصة' => TagTone.info,
-      _ => TagTone.muted,
+      'قاعدة ذهبية' => TagTone.green,
+      'تنبيه وزاري' => TagTone.orange,
+      'خلاصة' => TagTone.primary,
+      _ => TagTone.neutral,
     };
   }
 

@@ -190,7 +190,7 @@ class _MistakeNotebookScreenState extends State<MistakeNotebookScreen> {
                         StatusTag(m.subject, tone: TagTone.primary),
                         const SizedBox(width: 6),
                         StatusTag('إتقان ${m.streak}/2',
-                            tone: m.streak > 0 ? TagTone.ok : TagTone.warn),
+                            tone: m.streak > 0 ? TagTone.green : TagTone.orange),
                         const Spacer(),
                         IconButton(
                           tooltip: 'تم الإتقان (حذف)',

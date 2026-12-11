@@ -37,7 +37,7 @@ class SelfTestController extends ChangeNotifier {
   bool checking = false;
   ({bool correct, int score, String feedback})? result;
   int totalPoints = 0;
-  int qRemainingSec = selectedMinutes * 60;
+  int qRemainingSec = 1800;
   Timer? _qTimer;
   bool _disposed = false;
 

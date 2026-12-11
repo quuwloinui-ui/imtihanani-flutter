@@ -83,8 +83,8 @@ class _SpacedReviewScreenState extends State<SpacedReviewScreen> {
                 spacing: 8,
                 children: [
                   StatusTag('صعبة: $hardCount', tone: TagTone.red),
-                  StatusTag('متوسطة: $medCount', tone: TagTone.warn),
-                  StatusTag('متقنة: $mastCount', tone: TagTone.ok),
+                  StatusTag('متوسطة: $medCount', tone: TagTone.orange),
+                  StatusTag('متقنة: $mastCount', tone: TagTone.green),
                 ],
               ),
             ],
@@ -129,8 +129,8 @@ class _SpacedReviewScreenState extends State<SpacedReviewScreen> {
                           tone: state.level == 'hard'
                               ? TagTone.red
                               : (state.level == 'medium'
-                                  ? TagTone.warn
-                                  : TagTone.ok),
+                                  ? TagTone.orange
+                                  : TagTone.green),
                         ),
                     ],
                   ),

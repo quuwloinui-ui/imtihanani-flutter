@@ -136,7 +136,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                               ),
                               StatusTag(
                                 isOpen ? 'مفتوحة ✓' : '$curVal / ${b.target}',
-                                tone: isOpen ? TagTone.ok : TagTone.muted,
+                                tone: isOpen ? TagTone.green : TagTone.neutral,
                               ),
                             ],
                           ),

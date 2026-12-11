@@ -1016,7 +1016,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
               children: [
                 StatusTag(
                   _soloIsBreak ? 'وقت الاستراحة ☕' : 'وقت التركيز 🔥',
-                  tone: _soloIsBreak ? TagTone.ok : TagTone.primary,
+                  tone: _soloIsBreak ? TagTone.green : TagTone.primary,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -1161,7 +1161,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      initialValue: _soloSubject,
+                      value: _soloSubject,
                       decoration: const InputDecoration(
                         contentPadding:
                             EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1278,7 +1278,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                             ),
                             StatusTag(
                               '$sMinد / $bMinد',
-                              tone: active ? TagTone.primary : TagTone.muted,
+                              tone: active ? TagTone.primary : TagTone.neutral,
                             ),
                           ],
                         ),

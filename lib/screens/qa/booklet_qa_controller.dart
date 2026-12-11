@@ -164,7 +164,7 @@ class BookletQaController extends ChangeNotifier {
     if (checking || isQuestionAnswered(q.id)) return;
     pickedOpt[q.id] = optionIndex;
     if (LocalBankExporter.isLocalQuestionId(q.id)) {
-      _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: trimmed));
+      _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, choice: optionIndex));
       _notify();
       return;
     }

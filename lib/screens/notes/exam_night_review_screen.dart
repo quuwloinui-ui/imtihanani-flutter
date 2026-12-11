@@ -129,7 +129,7 @@ class _ExamNightReviewScreenState extends State<ExamNightReviewScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DropdownButtonFormField<String>(
-                    initialValue: _subject,
+                    value: _subject,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'اختر المادة'),
                     items: kSevenSubjects
