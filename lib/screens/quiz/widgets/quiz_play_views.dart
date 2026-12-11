@@ -128,8 +128,10 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                     onChanged: controller.setTextAnswer,
                     decoration: InputDecoration(
                       labelText: q.type == 'fill'
-                          ? 'اكتب الكلمة أو العبارة المناسبة للفراغ…'
-                          : 'اكتب إجابتك المقالية الكاملة هنا…',
+                          ? 'اكتب الناتج النهائي أو الكلمة المناسبة…'
+                          : 'اكتب الناتج النهائي فقط (للمسائل الرياضية) أو إجابتك…',
+                      helperText: 'في الأسئلة الرياضية والحسابية يكفي كتابة الناتج النهائي فقط — وسيظهر الحل الكامل بعد التسليم.',
+                      helperMaxLines: 2,
                       alignLabelWithHint: true,
                     ),
                   )
@@ -522,10 +524,13 @@ List<Widget> _buildReviewWidgets(
                         ),
                     ],
                     if (review[i].modelAnswer.isNotEmpty)
-                      Text(
-                        'الإجابة النموذجية: ${review[i].modelAnswer}',
-                        style: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w600),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: SelectableText(
+                          'الحل الكامل والنموذجي:\n${review[i].modelAnswer}',
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600, height: 1.5),
+                        ),
                       )
                     else if (review[i].correctIndex >= 0 &&
                         review[i].correctIndex < qs[i].options.length)
@@ -534,12 +539,13 @@ List<Widget> _buildReviewWidgets(
                         style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w600),
                       ),
-                    if (review[i].explanation.isNotEmpty)
+                    if (review[i].explanation.isNotEmpty &&
+                        review[i].explanation.trim() != review[i].modelAnswer.trim())
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(review[i].explanation,
+                        child: SelectableText(review[i].explanation,
                             style:
-                                TextStyle(color: colors.muted, fontSize: 12)),
+                                TextStyle(color: colors.muted, fontSize: 12, height: 1.5)),
                       ),
                   ],
                 ),

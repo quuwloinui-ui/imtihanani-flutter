@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/data/local_bank_exporter.dart';
 import '../../models/quiz_model.dart';
 import '../../repositories/quiz_repository.dart';
 import '../../services/srs_service.dart';
@@ -162,6 +163,11 @@ class BookletQaController extends ChangeNotifier {
   Future<void> submitSoloMcq(BankQuestionModel q, int optionIndex) async {
     if (checking || isQuestionAnswered(q.id)) return;
     pickedOpt[q.id] = optionIndex;
+    if (LocalBankExporter.isLocalQuestionId(q.id)) {
+      _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: trimmed));
+      _notify();
+      return;
+    }
     checking = true;
     _notify();
     try {
@@ -220,6 +226,11 @@ class BookletQaController extends ChangeNotifier {
 
   Future<void> giveUpSolo(BankQuestionModel q) async {
     if (checking || isQuestionAnswered(q.id)) return;
+    if (LocalBankExporter.isLocalQuestionId(q.id)) {
+      _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, giveUp: true));
+      _notify();
+      return;
+    }
     checking = true;
     _notify();
     try {
@@ -319,8 +330,9 @@ class BookletQaController extends ChangeNotifier {
     loading = true;
     currentIndex = 0;
     _notify();
+    Map<String, dynamic> res = {};
     try {
-      final res = await _repository.qaBank(
+      res = await _repository.qaBank(
         subject: selectedSubject == 'الكل' ? null : selectedSubject,
         chapter: selectedChapter == 'الكل' ? null : selectedChapter,
         query: search.isEmpty ? null : search,
@@ -328,22 +340,36 @@ class BookletQaController extends ChangeNotifier {
         limit: soloMode ? 15 : 40,
         paged: true,
       );
-      if (_disposed) return;
-      await _srs.ensureLoaded();
-      final loadedList = ((res['questions'] as List?) ?? [])
-          .whereType<Map>()
-          .map((e) => BankQuestionModel.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-      questions = _srs.prioritize(loadedList, dueOnly: srsDueOnly);
-      _applyMeta(res);
-      loading = false;
-      _notify();
-    } catch (e) {
-      if (_disposed) return;
-      loading = false;
-      _notify();
-      onMessage(e.toString(), isError: true);
+    } catch (_) {
+      res = {};
     }
+    if (_disposed) return;
+    await _srs.ensureLoaded();
+    final cloudList = ((res['questions'] as List?) ?? [])
+        .whereType<Map>()
+        .map((e) => BankQuestionModel.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    final existingTexts = cloudList.map((q) => q.text.trim()).toSet();
+    final localList = LocalBankExporter.filterBankQuestions(
+      subject: selectedSubject,
+      chapter: selectedChapter,
+      query: search,
+    ).where((q) => !existingTexts.contains(q.text.trim())).toList();
+    final combined = [...cloudList, ...localList];
+    questions = _srs.prioritize(combined, dueOnly: srsDueOnly);
+    _applyMeta(res);
+    final localCounts = LocalBankExporter.countsBySubject();
+    for (final entry in localCounts.entries) {
+      countsBySubject[entry.key] = (countsBySubject[entry.key] ?? 0) + entry.value;
+    }
+    final localChapters = LocalBankExporter.chaptersForSubject(
+      selectedSubject == 'الكل' ? null : selectedSubject,
+    );
+    final mergedChapters = <String>{...serverChapters, ...localChapters};
+    serverChapters = mergedChapters.toList();
+    totalFiltered = questions.length;
+    loading = false;
+    _notify();
   }
 
   Future<void> loadMore() async {

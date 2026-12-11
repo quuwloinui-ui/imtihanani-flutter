@@ -148,7 +148,7 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'يتم التسجيل وتوليد الرمز بالاسم الثلاثي من المالك، ويتغيّر الرمز شهرياً عند كل تفعيل على نفس حساب Google الخاص بك.',
+                      'يتم التسجيل وتوليد الرمز باسمك أو اسمك المستعار من المالك، ويتغيّر الرمز شهرياً عند كل تفعيل على نفس حساب Google الخاص بك.',
                       style: TextStyle(fontSize: 13.5, color: c.muted, height: 1.5),
                     ),
                     const SizedBox(height: 14),

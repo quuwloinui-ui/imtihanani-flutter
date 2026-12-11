@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/data/local_bank_exporter.dart';
+import '../../core/storage/achievements_service.dart';
+import '../../core/storage/study_streak_service.dart';
+import '../../core/storage/mistake_notebook_service.dart';
 import '../../core/utils/app_log.dart';
 import '../../models/quiz_model.dart';
 import '../../providers/auth_provider.dart';
@@ -161,6 +165,35 @@ class QuizPlayController extends ChangeNotifier {
         submitting = false;
         _notify();
         if (ch != null && ch.winnerCode == myCode) {
+          onCelebrate();
+        }
+      } else if (LocalBankExporter.isLocalQuizId(quiz.id)) {
+        final localRes = LocalBankExporter.gradeLocalOnlineQuiz(quiz, answers);
+        finalScore = localRes.score;
+        review = localRes.review;
+        for (var i = 0; i < quiz.questions.length && i < review.length; i++) {
+          final q = quiz.questions[i];
+          if (review[i].ok) {
+            await MistakeNotebookService.recordCorrect(q.text);
+          } else {
+            await MistakeNotebookService.recordMistake(
+              subject: quiz.subject,
+              chapter: quiz.title,
+              question: q.text,
+              modelAnswer: review[i].modelAnswer,
+              userAnswer: (answers[i] ?? '').toString(),
+            );
+          }
+        }
+        await StudyStreakService.recordActivity(questions: answeredCount);
+        await AchievementsService.incrementMetric('quizzes_done');
+        if (quiz.maxPoints > 0 && finalScore >= quiz.maxPoints) {
+          await AchievementsService.incrementMetric('perfect_quizzes');
+        }
+        finished = true;
+        submitting = false;
+        _notify();
+        if (quiz.maxPoints > 0 && finalScore / quiz.maxPoints >= 0.7) {
           onCelebrate();
         }
       } else {

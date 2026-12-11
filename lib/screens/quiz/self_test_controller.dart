@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../../core/data/local_bank_exporter.dart';
+import '../../core/storage/mistake_notebook_service.dart';
+import '../../core/storage/study_streak_service.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/utils/app_log.dart';
 import '../../models/quiz_model.dart';
@@ -19,7 +22,8 @@ class SelfTestController extends ChangeNotifier {
   final void Function(String words) onVoiceAppend;
   final QuizRepository _repository;
 
-  static const int questionSeconds = 300;
+  static const int questionSeconds = 1800;
+  int selectedMinutes = 30;
 
   bool loading = true;
   List<BankQuestionModel> all = [];
@@ -33,7 +37,7 @@ class SelfTestController extends ChangeNotifier {
   bool checking = false;
   ({bool correct, int score, String feedback})? result;
   int totalPoints = 0;
-  int qRemainingSec = questionSeconds;
+  int qRemainingSec = selectedMinutes * 60;
   Timer? _qTimer;
   bool _disposed = false;
 
@@ -60,21 +64,23 @@ class SelfTestController extends ChangeNotifier {
   Future<void> loadBank() async {
     loading = true;
     _notify();
+    List<BankQuestionModel> cloud = [];
     try {
       final res = await _repository.bank();
       if (_disposed) return;
-      all = ((res['questions'] as List?) ?? [])
+      cloud = ((res['questions'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => BankQuestionModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-      loading = false;
-      _notify();
-    } catch (e) {
-      if (_disposed) return;
-      loading = false;
-      _notify();
-      onError(e.toString());
-    }
+    } catch (_) {}
+    if (_disposed) return;
+    final seen = cloud.map((q) => q.text.trim()).toSet();
+    final local = LocalBankExporter.allBankQuestions()
+        .where((q) => !seen.contains(q.text.trim()))
+        .toList();
+    all = [...cloud, ...local];
+    loading = false;
+    _notify();
   }
 
   Map<String, List<BankQuestionModel>> get groupedSubjects {
@@ -99,6 +105,12 @@ class SelfTestController extends ChangeNotifier {
   void clearSubject() {
     _qTimer?.cancel();
     selectedSubject = null;
+    _notify();
+  }
+
+  void setTimerMinutes(int mins) {
+    selectedMinutes = mins.clamp(1, 30);
+    startQuestionTimer();
     _notify();
   }
 
@@ -153,6 +165,17 @@ class SelfTestController extends ChangeNotifier {
   }) async {
     _qTimer?.cancel();
     var bookletAns = 'غير متوفرة';
+    if (LocalBankExporter.isLocalQuestionId(q.id)) {
+      bookletAns = q.modelAnswer.isNotEmpty ? q.modelAnswer : bookletAns;
+      if (_disposed) return;
+      result = (
+        correct: false,
+        score: 0,
+        feedback: (timedOut ? 'انتهى وقت الاختبار ($selectedMinutes دقيقة).\n\n' : '') + bookletAns,
+      );
+      _notify();
+      return;
+    }
     try {
       final res =
           await _repository.checkBankAnswer({'id': q.id, 'giveUp': true});
@@ -227,6 +250,31 @@ class SelfTestController extends ChangeNotifier {
     final ans = writtenAnswer.trim();
     if (ans.isEmpty) {
       onError('اكتب إجابتك أو سجّلها صوتياً أولاً');
+      return;
+    }
+    if (LocalBankExporter.isLocalQuestionId(q.id)) {
+      final res = LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: ans);
+      final sc = (res['score'] as num?)?.toInt() ?? 0;
+      final ok = res['correct'] == true;
+      await StudyStreakService.recordActivity(questions: 1);
+      if (ok) {
+        await MistakeNotebookService.recordCorrect(q.text);
+      } else {
+        await MistakeNotebookService.recordMistake(
+          subject: q.subject,
+          chapter: q.chapter,
+          question: q.text,
+          modelAnswer: q.modelAnswer,
+          userAnswer: ans,
+        );
+      }
+      totalPoints += sc;
+      result = (
+        correct: ok,
+        score: sc,
+        feedback: (res['feedback'] ?? q.modelAnswer).toString(),
+      );
+      _notify();
       return;
     }
     checking = true;

@@ -72,22 +72,29 @@ class AppHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  name.isEmpty ? 'أهلاً بك' : name,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: c.text,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
                 Row(
                   children: [
                     Flexible(
                       child: Text(
-                        name.isEmpty ? 'أهلاً بك' : name,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: c.text,
-                        ),
+                        sub,
+                        style: TextStyle(fontSize: 12, color: c.muted),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (user != null && user.role == 'student') ...[
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       InkWell(
                         borderRadius: BorderRadius.circular(99),
                         onTap: () => AppNav.push(
@@ -125,13 +132,6 @@ class AppHeader extends StatelessWidget {
                       ),
                     ],
                   ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  sub,
-                  style: TextStyle(fontSize: 12, color: c.muted),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),

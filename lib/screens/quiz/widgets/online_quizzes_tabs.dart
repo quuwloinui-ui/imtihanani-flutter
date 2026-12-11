@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/data/local_bank_exporter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/quiz_model.dart';
@@ -428,6 +429,11 @@ class OnlineQuizzesTabs extends StatelessWidget {
 
   Widget _quizzes() =>
       ListView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 28), children: [
+        _CustomOnlineQuizBuilderCard(
+          colors: colors,
+          onStartQuiz: onPlayQuiz,
+        ),
+        const SizedBox(height: 12),
         if (isManager) ...[
           ElevatedButton.icon(
               onPressed: onCreateQuiz,
@@ -691,5 +697,248 @@ class OnlineQuizzesTabs extends StatelessWidget {
                               color: colors.primary))));
             }),
         ]);
+  }
+}
+
+
+class _CustomOnlineQuizBuilderCard extends StatefulWidget {
+  const _CustomOnlineQuizBuilderCard({
+    required this.colors,
+    required this.onStartQuiz,
+  });
+
+  final AppThemeColors colors;
+  final Future<void> Function(OnlineQuizModel) onStartQuiz;
+
+  @override
+  State<_CustomOnlineQuizBuilderCard> createState() =>
+      _CustomOnlineQuizBuilderCardState();
+}
+
+class _CustomOnlineQuizBuilderCardState
+    extends State<_CustomOnlineQuizBuilderCard> {
+  String _subject = LocalBankExporter.allSevenSubjects.first;
+  bool _fullChapter = true;
+  final Set<String> _selectedTopics = {};
+  String _mode = 'mixed';
+  int _mins = 15;
+  int _questionCount = 15;
+
+  static const _durations = [5, 10, 15, 30];
+  static const _counts = [10, 15, 30];
+
+  static const _modes = <(String, String)>[
+    ('mixed', 'الأنماط الأربعة (مختلط)'),
+    ('mcq', 'اختيار من متعدد'),
+    ('tf', 'صح / خطأ'),
+    ('fill', 'ملء الفراغ / ناتج مباشر'),
+    ('written', 'مقالي / كتابي'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.colors;
+    final allTopics = LocalBankExporter.chaptersForSubject(_subject);
+    _selectedTopics.removeWhere((t) => !allTopics.contains(t));
+
+    final availableCount = _fullChapter
+        ? LocalBankExporter.filterBankQuestions(subject: _subject).length
+        : _selectedTopics.fold<int>(
+            0,
+            (sum, t) =>
+                sum +
+                LocalBankExporter.filterBankQuestions(
+                  subject: _subject,
+                  chapter: t,
+                ).length,
+          );
+    final effectiveCount =
+        availableCount < _questionCount ? availableCount : _questionCount;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [c.primarySoft, c.surface],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.primary.withValues(alpha: 0.35), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.tune_rounded, color: c.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'اختبار أونلاين مخصّص',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15,
+                    color: c.text,
+                  ),
+                ),
+              ),
+              StatusTag('متاح $availableCount سؤال', tone: TagTone.primary),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'اختر المادة والموضوع أو عدة مواضيع أو الفصل كاملاً، وحدّد الوقت (5–30 دقيقة) وعدد الأسئلة (10، 15، 30). في المسائل الرياضية يكفي الناتج فقط وسيظهر الحل كاملاً.',
+            style: TextStyle(fontSize: 12, color: c.muted),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _subject,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'المادة'),
+            items: LocalBankExporter.allSevenSubjects
+                .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                .toList(),
+            onChanged: (v) {
+              if (v != null) {
+                setState(() {
+                  _subject = v;
+                  _fullChapter = true;
+                  _selectedTopics.clear();
+                });
+              }
+            },
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'الموضوع / المواضيع / الفصل كاملاً:',
+            style: TextStyle(
+                fontWeight: FontWeight.w800, fontSize: 12.5, color: c.text),
+          ),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 160),
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+              ChoiceChip(
+                label: const Text('الفصل كاملاً (كل المواضيع)',
+                    style: TextStyle(fontSize: 12)),
+                selected: _fullChapter,
+                onSelected: (_) {
+                  setState(() {
+                    _fullChapter = true;
+                    _selectedTopics.clear();
+                  });
+                },
+              ),
+              ...allTopics.map((topic) {
+                final sel = !_fullChapter && _selectedTopics.contains(topic);
+                return FilterChip(
+                  label: Text(topic, style: const TextStyle(fontSize: 11.5)),
+                  selected: sel,
+                  onSelected: (checked) {
+                    setState(() {
+                      _fullChapter = false;
+                      if (checked) {
+                        _selectedTopics.add(topic);
+                      } else {
+                        _selectedTopics.remove(topic);
+                        if (_selectedTopics.isEmpty) {
+                          _fullChapter = true;
+                        }
+                      }
+                    });
+                  },
+                );
+              }),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _mode,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'نمط الأسئلة (الأنماط الأربعة)'),
+            items: _modes
+                .map((m) => DropdownMenuItem(value: m.$1, child: Text(m.$2)))
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setState(() => _mode = v);
+            },
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'عدد الأسئلة:',
+            style: TextStyle(
+                fontWeight: FontWeight.w800, fontSize: 12.5, color: c.text),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: _counts
+                .map((cnt) => Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: ChoiceChip(
+                          label: Center(
+                            child: Text('$cnt سؤال',
+                                style: const TextStyle(fontSize: 12)),
+                          ),
+                          selected: _questionCount == cnt,
+                          onSelected: (_) =>
+                              setState(() => _questionCount = cnt),
+                        ),
+                      ),
+                    ))
+                .toList(),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'الوقت:',
+            style: TextStyle(
+                fontWeight: FontWeight.w800, fontSize: 12.5, color: c.text),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: _durations
+                .map((d) => Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: ChoiceChip(
+                          label: Center(
+                            child: Text('$d د',
+                                style: const TextStyle(fontSize: 12)),
+                          ),
+                          selected: _mins == d,
+                          onSelected: (_) => setState(() => _mins = d),
+                        ),
+                      ),
+                    ))
+                .toList(),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+            onPressed: availableCount == 0
+                ? null
+                : () {
+                    final quiz = LocalBankExporter.buildCustomOnlineQuiz(
+                      subject: _subject,
+                      chapters: _selectedTopics.toList(),
+                      fullChapter: _fullChapter,
+                      durationMins: _mins,
+                      questionCount: _questionCount,
+                      mode: _mode,
+                    );
+                    widget.onStartQuiz(quiz);
+                  },
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: Text('ابدأ الاختبار ($effectiveCount سؤال · $_mins دقيقة)'),
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -176,9 +176,8 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
 
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
-    final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-    if (words < 3) {
-      setState(() => _error = 'يرجى إدخال اسمك الثلاثي الكامل (3 كلمات على الأقل)');
+    if (name.length < 2) {
+      setState(() => _error = 'يرجى إدخال اسمك أو اسمك المستعار (حرفين على الأقل)');
       return;
     }
     setState(() {
@@ -244,7 +243,7 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
                 ],
               ),
               Text(
-                'أدخل اسمك الثلاثي الحقيقي (بدل اسم حساب Google) واختر صورتك أو أفاتاراً يمثلك.',
+                'أدخل اسمك الحقيقي أو اسمك المستعار الذي تحب أن يظهر في التطبيق، واختر صورتك أو أفاتاراً يمثلك.',
                 style: TextStyle(fontSize: 12.5, color: c.muted, height: 1.45),
               ),
               const SizedBox(height: 16),
@@ -303,8 +302,8 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
               TextField(
                 controller: _nameCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'الاسم الثلاثي الكامل',
-                  hintText: 'مثال: مصطفى علي حسين',
+                  labelText: 'الاسم أو الاسم المستعار',
+                  hintText: 'مثال: مصطفى أو بطل السادس',
                   prefixIcon: Icon(Icons.badge_outlined),
                 ),
               ),

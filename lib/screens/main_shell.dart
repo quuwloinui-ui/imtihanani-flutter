@@ -21,6 +21,13 @@ import 'ai/ai_assistant_screen.dart';
 import 'chat/chat_screen.dart';
 import 'grading/grading_exams_screen.dart';
 import 'ministerial/ministerial_screen.dart';
+import 'ministerial/ministerial_simulator_screen.dart';
+import 'mistakes/mistake_notebook_screen.dart';
+import 'notes/spaced_review_screen.dart';
+import 'notes/exam_night_review_screen.dart';
+import 'notes/subject_notes_screen.dart';
+import 'achievements/achievements_screen.dart';
+import 'student/dream_radar_screen.dart';
 import 'qa/booklet_qa_screen.dart';
 import 'quiz/online_quizzes_screen.dart';
 import 'schedule/study_schedule_screen.dart';
@@ -116,7 +123,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   String? _parentTabOf(String t, String role) {
-    if (role == 'student' && ['ex', 'qa', 'qz', 'sch'].contains(t)) return 'home';
+    if (role == 'student' && ['ex', 'qa', 'qz', 'sch', 'notes', 'mistakes', 'min_sim', 'sr_notes', 'dream', 'badges', 'night_rev'].contains(t)) return 'home';
     if (['st', 'gp', 'tm'].contains(t)) return 'st';
     if (['ax', 'gr', 'mr'].contains(t)) return 'ax';
     if ((t == 'qz' || t == 'min' || t == 'sr') && AppConstants.isManager(role)) return 'ax';
@@ -130,7 +137,14 @@ class _MainShellState extends State<MainShell> {
       'ex' => 'الامتحانات',
       'min' => 'الوزاريات ومولد الأسئلة',
       'qa' => 'بنك الأسئلة والملازم',
-      'sr' => 'غرفة الدراسة أونلاين',
+      'notes' => 'ملاحظات المواد',
+      'mistakes' => 'دفتر الأخطاء الذكي',
+      'min_sim' => 'محاكي الوزاري (من 100)',
+      'sr_notes' => 'خطة الإنقاذ والتكرار المتباعد',
+      'dream' => 'رادار المعدّل والكلية',
+      'badges' => 'شارات الإنجازات',
+      'night_rev' => 'مراجعة ليلة الامتحان',
+      'sr' => 'غرفة الدراسة',
       'sch' => 'نظّم جدولي',
       'qz' => 'المسابقات الأونلاين',
       'ai' => 'المساعد الذكي',
@@ -377,6 +391,13 @@ class _MainShellState extends State<MainShell> {
           cur == 'sch' ||
           cur == 'qz' ||
           cur == 'ai' ||
+          cur == 'notes' ||
+          cur == 'mistakes' ||
+          cur == 'min_sim' ||
+          cur == 'sr_notes' ||
+          cur == 'dream' ||
+          cur == 'badges' ||
+          cur == 'night_rev' ||
           cur == 'st_try' ||
           cur == 'ch') {
         return const SubscriptionLockScreen();
@@ -388,6 +409,13 @@ class _MainShellState extends State<MainShell> {
       'ex' => const StudentExamsScreen(),
       'min' => const MinisterialScreen(),
       'qa' => const BookletQaScreen(),
+      'notes' => const SubjectNotesScreen(),
+      'mistakes' => const MistakeNotebookScreen(),
+      'min_sim' => const MinisterialSimulatorScreen(),
+      'sr_notes' => const SpacedReviewScreen(),
+      'dream' => const DreamRadarScreen(),
+      'badges' => const AchievementsScreen(),
+      'night_rev' => const ExamNightReviewScreen(),
       'sr' => const StudyRoomScreen(),
       'sch' => const StudyScheduleScreen(),
       'qz' => const OnlineQuizzesScreen(),

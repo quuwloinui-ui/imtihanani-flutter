@@ -92,7 +92,7 @@ class AccountView extends StatelessWidget {
                                 style: const TextStyle(
                                     fontSize: 17, fontWeight: FontWeight.w800)),
                             const SizedBox(height: 2),
-                            Text('الاسم الثلاثي والبروفايل الشخصي',
+                            Text('الاسم والبروفايل الشخصي',
                                 style: TextStyle(fontSize: 12, color: c.muted)),
                           ],
                         ),

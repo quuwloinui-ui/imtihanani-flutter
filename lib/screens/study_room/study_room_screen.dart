@@ -4,7 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/data/subject_notes_2027.dart';
+import '../../core/storage/achievements_service.dart';
+import '../../core/storage/study_streak_service.dart';
+import '../../widgets/celebration_overlay.dart';
 import '../../core/theme/app_theme.dart';
+import '../notes/subject_notes_screen.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/quiz_repository.dart';
@@ -35,13 +40,125 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
 
   Map<String, dynamic>? _activeRoom;
 
+  // ─── وضع الدراسة الفردية (ادرس وحدك) ───
+  bool _soloTab = true;
+  int _selectedMethodIdx = 0;
+  int _customStudyMins = 35;
+  int _customBreakMins = 7;
+  bool _soloRunning = false;
+  bool _soloIsBreak = false;
+  int _soloRemainingSec = 25 * 60;
+  int _soloCompletedSessions = 0;
+  int _soloTotalMinutes = 0;
+  String _soloSubject = kSevenSubjects.first;
+
+  static const List<Map<String, dynamic>> _studyMethods = [
+    {
+      'id': 'pomo_25',
+      'title': 'بومودورو 25 / 5',
+      'badge': 'الأكثر شيوعاً',
+      'study': 25,
+      'break': 5,
+      'desc': '25 دقيقة تركيز تام تعقبها 5 دقائق استراحة لتجديد النشاط الذهني.',
+      'steps': [
+        'اختر موضوعاً واحداً محدداً من المادة.',
+        'أبعد الهاتف أو ضعه على الصامت لمدة 25 دقيقة.',
+        'عند الرنين خذ 5 دقائق راحة بعيداً عن الشاشة.',
+      ],
+    },
+    {
+      'id': 'pomo_50',
+      'title': 'بومودورو عميق 50 / 10',
+      'badge': 'تركيز عميق',
+      'study': 50,
+      'break': 10,
+      'desc': '50 دقيقة دراسة عميقة لمسائل الرياضيات والفيزياء والكيمياء + 10 دقائق استراحة.',
+      'steps': [
+        'مثالي لحل المسائل الوزارية الطويلة والملازم المركزة.',
+        'استمر 50 دقيقة متواصلة دون تشتت.',
+        'استرح 10 دقائق لتحافظ على كفاءة الاستيعاب.',
+      ],
+    },
+    {
+      'id': 'balanced_45',
+      'title': 'جلسة 45 / 15',
+      'badge': 'متوازن',
+      'study': 45,
+      'break': 15,
+      'desc': '45 دقيقة دراسة متواصلة مع 15 دقيقة استراحة كافية لتناول وجبة خفيفة.',
+      'steps': [
+        'قسّم الفصل إلى وحدتين وأنجز وحدة في كل جلسة.',
+        'استغل الـ 15 دقيقة في الحركة وتجديد الهواء.',
+      ],
+    },
+    {
+      'id': 'active_recall',
+      'title': 'الاسترجاع النشط (Active Recall)',
+      'badge': 'حفظ وفهم',
+      'study': 30,
+      'break': 5,
+      'desc': '30 دقيقة تعتمد على استدعاء المعلومة من الذاكرة بدل القراءة السلبية فقط.',
+      'steps': [
+        'اقرأ الصفحة ثم أغلق الملزمة واسأل نفسك: ماذا فهمت؟',
+        'اكتب القوانين أو التعاليل غيباً ثم قارنها بالأصل.',
+        'ركّز في المراجعة على الأخطاء التي نسيتها.',
+      ],
+    },
+    {
+      'id': 'feynman',
+      'title': 'تقنية فاينمان (Feynman)',
+      'badge': 'فهم عميق',
+      'study': 20,
+      'break': 5,
+      'desc': '20 دقيقة تشرح فيها الفكرة بأبسط لغة ممكنة وكأنك تشرحها لطالب آخر.',
+      'steps': [
+        'اكتب عنوان المفهوم في ورقة بيضاء.',
+        'اشرحه بصوتك أو كتابةً بأسلوب بسيط دون تعقيد.',
+        'كل نقطة تتعثر فيها ارجع للملزمة وأغلق الفجوة فوراً.',
+      ],
+    },
+    {
+      'id': 'spaced',
+      'title': 'التكرار المتباعد (Spaced Repetition)',
+      'badge': 'تثبيت طويل',
+      'study': 25,
+      'break': 5,
+      'desc': '25 دقيقة لمراجعة الملاحظات والبطاقات الصعبة على فترات متباعدة.',
+      'steps': [
+        'راجع ملاحظات اليوم بعد ساعة، ثم غداً، ثم بعد 3 أيام.',
+        'ضع علامة على الملاحظات الصعبة لتتكرر أكثر.',
+      ],
+    },
+    {
+      'id': 'custom',
+      'title': 'مؤقت مخصص (حسب رغبتك)',
+      'badge': 'مرن',
+      'study': 35,
+      'break': 7,
+      'desc': 'اختر عدد دقائق الدراسة والاستراحة التي تناسب مستواك وطاقتك الآن.',
+      'steps': [
+        'حدّد مدة التركيز ومدة الراحة من الأسفل.',
+        'التزم بالمؤقت حتى نهايته لرفع انضباطك.',
+      ],
+    },
+  ];
+
   @override
   void initState() {
     super.initState();
     _loadAll();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      setState(() => _nowMs = DateTime.now().millisecondsSinceEpoch);
+      setState(() {
+        _nowMs = DateTime.now().millisecondsSinceEpoch;
+        if (_soloRunning) {
+          if (_soloRemainingSec > 1) {
+            _soloRemainingSec--;
+          } else {
+            _onSoloPhaseCompleted();
+          }
+        }
+      });
     });
   }
 
@@ -52,6 +169,75 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
     _friendIdCtrl.dispose();
     _roomTitleCtrl.dispose();
     super.dispose();
+  }
+
+  int _currentStudyMinutes() {
+    final m = _studyMethods[_selectedMethodIdx];
+    return m['id'] == 'custom' ? _customStudyMins : (m['study'] as int);
+  }
+
+  int _currentBreakMinutes() {
+    final m = _studyMethods[_selectedMethodIdx];
+    return m['id'] == 'custom' ? _customBreakMins : (m['break'] as int);
+  }
+
+  void _selectStudyMethod(int idx) {
+    setState(() {
+      _selectedMethodIdx = idx;
+      _soloRunning = false;
+      _soloIsBreak = false;
+      _soloRemainingSec = _currentStudyMinutes() * 60;
+    });
+  }
+
+  void _resetSoloTimer() {
+    setState(() {
+      _soloRunning = false;
+      _soloRemainingSec =
+          (_soloIsBreak ? _currentBreakMinutes() : _currentStudyMinutes()) * 60;
+    });
+  }
+
+  void _toggleSoloPhase() {
+    setState(() {
+      _soloRunning = false;
+      _soloIsBreak = !_soloIsBreak;
+      _soloRemainingSec =
+          (_soloIsBreak ? _currentBreakMinutes() : _currentStudyMinutes()) * 60;
+    });
+  }
+
+  void _onSoloPhaseCompleted() {
+    if (!_soloIsBreak) {
+      final minsDone = _currentStudyMinutes();
+      _soloCompletedSessions++;
+      _soloTotalMinutes += minsDone;
+      _soloIsBreak = true;
+      _soloRemainingSec = _currentBreakMinutes() * 60;
+      _soloRunning = false;
+      showAppToast(context,
+          'أحسنت! أنهيت جلسة تركيز ($minsDone د) — حان وقت الاستراحة ☕');
+      Future.microtask(() async {
+        await StudyStreakService.recordActivity(minutes: minsDone);
+        final b1 = await AchievementsService.incrementMetric('solo_sessions');
+        final b2 = await AchievementsService.incrementMetric('study_minutes', delta: minsDone);
+        final allNew = [...b1, ...b2];
+        if (allNew.isNotEmpty && mounted) {
+          await showAchievementCelebration(context, allNew.first);
+        }
+      });
+    } else {
+      _soloIsBreak = false;
+      _soloRemainingSec = _currentStudyMinutes() * 60;
+      _soloRunning = false;
+      showAppToast(context, 'انتهت الاستراحة! مستعد لجلسة دراسة جديدة 🚀');
+    }
+  }
+
+  String _formatMmSs(int totalSec) {
+    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   void _syncPolling() {
@@ -300,6 +486,89 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
         children: [
+          // ─── التبديل بين الدراسة الفردية (ادرس وحدك) والغرف الجماعية ───
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: c.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _soloTab = true),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: _soloTab ? c.primary : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.person_pin_rounded,
+                            size: 18,
+                            color: _soloTab ? Colors.white : c.muted,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'ادرس وحدك (فردي)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                              color: _soloTab ? Colors.white : c.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _soloTab = false),
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: !_soloTab ? c.primary : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.groups_rounded,
+                            size: 18,
+                            color: !_soloTab ? Colors.white : c.muted,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'مع الأصدقاء وأونلاين',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                              color: !_soloTab ? Colors.white : c.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          if (_soloTab)
+            ..._buildSoloStudyWidgets(c)
+          else ...[
           // ─── إحصائيات الطالب ومعرفه ───
           Container(
             padding: const EdgeInsets.all(14),
@@ -708,9 +977,427 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
               }),
             ],
           ],
+          ], // end online tab
         ],
       ),
     );
+  }
+
+  List<Widget> _buildSoloStudyWidgets(AppThemeColors c) {
+    final method = _studyMethods[_selectedMethodIdx];
+    final isCustom = method['id'] == 'custom';
+    final totalPhaseSec =
+        ((_soloIsBreak ? _currentBreakMinutes() : _currentStudyMinutes()) * 60)
+            .clamp(1, 999999);
+    final progress = (1 - (_soloRemainingSec / totalPhaseSec)).clamp(0.0, 1.0);
+    final phaseColor = _soloIsBreak ? c.ok : c.primary;
+    final steps = (method['steps'] as List).cast<String>();
+
+    return [
+      // ─── بطاقة المؤقت الرئيسية للدراسة الفردية ───
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              phaseColor.withValues(alpha: 0.14),
+              c.surface,
+            ],
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: c.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                StatusTag(
+                  _soloIsBreak ? 'وقت الاستراحة ☕' : 'وقت التركيز 🔥',
+                  tone: _soloIsBreak ? TagTone.ok : TagTone.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    method['title'].toString(),
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                      color: c.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: SizedBox(
+                width: 176,
+                height: 176,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox(
+                      width: 176,
+                      height: 176,
+                      child: CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 11,
+                        backgroundColor: c.border,
+                        valueColor: AlwaysStoppedAnimation<Color>(phaseColor),
+                        strokeCap: StrokeCap.round,
+                      ),
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _formatMmSs(_soloRemainingSec),
+                          style: TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w900,
+                            color: c.text,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _soloIsBreak
+                              ? 'استراحة ${_currentBreakMinutes()} دقيقة'
+                              : 'دراسة ${_currentStudyMinutes()} دقيقة',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: c.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton.icon(
+                    onPressed: () => setState(() => _soloRunning = !_soloRunning),
+                    icon: Icon(_soloRunning
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded),
+                    label: Text(_soloRunning ? 'إيقاف مؤقت' : 'ابدأ الآن'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: phaseColor,
+                      minimumSize: const Size(0, 44),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: _resetSoloTimer,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: const Icon(Icons.refresh_rounded, size: 20),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: _toggleSoloPhase,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(
+                    _soloIsBreak ? 'للدراسة' : 'للاستراحة',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                _StatPill(
+                  label: 'جلسات منجزة',
+                  value: '$_soloCompletedSessions ✓',
+                  colors: c,
+                ),
+                const SizedBox(width: 8),
+                _StatPill(
+                  label: 'دقائق فردية',
+                  value: '$_soloTotalMinutes د',
+                  colors: c,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+
+      // ─── اختيار المادة وفتح ملاحظاتها أثناء الدراسة ───
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '📚 المادة التي تدرسها الآن',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                  color: c.text,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _soloSubject,
+                      decoration: const InputDecoration(
+                        contentPadding:
+                            EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      items: kSevenSubjects
+                          .map((s) => DropdownMenuItem(
+                                value: s,
+                                child: Text(s,
+                                    style: const TextStyle(fontSize: 13)),
+                              ))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _soloSubject = v);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: Scaffold(
+                              appBar: AppBar(
+                                title: Text('ملاحظات $_soloSubject'),
+                              ),
+                              body: SubjectNotesScreen(
+                                  initialSubject: _soloSubject),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.sticky_note_2_rounded, size: 18),
+                    label: const Text('ملاحظاتها'),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+
+      // ─── اختيار طريقة الدراسة (بومودورو وطرق أخرى) ───
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '⏱️ اختر طريقة الدراسة المناسبة لك',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14.5,
+                  color: c.text,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'اختر بين بومودورو (25/5 أو 50/10) أو طرق الحفظ والفهم الأخرى.',
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+              const SizedBox(height: 10),
+              ...List.generate(_studyMethods.length, (i) {
+                final m = _studyMethods[i];
+                final active = i == _selectedMethodIdx;
+                final sMin =
+                    m['id'] == 'custom' ? _customStudyMins : m['study'];
+                final bMin =
+                    m['id'] == 'custom' ? _customBreakMins : m['break'];
+                return InkWell(
+                  onTap: () => _selectStudyMethod(i),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: active ? c.primarySoft : c.bg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: active ? c.primary : c.border,
+                        width: active ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              active
+                                  ? Icons.radio_button_checked_rounded
+                                  : Icons.radio_button_off_rounded,
+                              color: active ? c.primary : c.muted,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                m['title'].toString(),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                  color: c.text,
+                                ),
+                              ),
+                            ),
+                            StatusTag(
+                              '$sMinد / $bMinد',
+                              tone: active ? TagTone.primary : TagTone.muted,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          m['desc'].toString(),
+                          style: TextStyle(fontSize: 12, color: c.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              if (isCustom) ...[
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: c.primarySoft,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.border),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Text('مدة الدراسة: $_customStudyMins دقيقة',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, color: c.text)),
+                          Expanded(
+                            child: Slider(
+                              min: 10,
+                              max: 120,
+                              divisions: 22,
+                              value: _customStudyMins.toDouble(),
+                              onChanged: (v) {
+                                setState(() {
+                                  _customStudyMins = v.round();
+                                  if (!_soloRunning && !_soloIsBreak) {
+                                    _soloRemainingSec = _customStudyMins * 60;
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Text('مدة الاستراحة: $_customBreakMins دقيقة',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, color: c.text)),
+                          Expanded(
+                            child: Slider(
+                              min: 3,
+                              max: 30,
+                              divisions: 27,
+                              value: _customBreakMins.toDouble(),
+                              onChanged: (v) {
+                                setState(() {
+                                  _customBreakMins = v.round();
+                                  if (!_soloRunning && _soloIsBreak) {
+                                    _soloRemainingSec = _customBreakMins * 60;
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+
+      // ─── خطوات تطبيق الطريقة المختارة ───
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '💡 كيف تطبّق ${method['title']} بنجاح؟',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: c.text,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...steps.map((s) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.check_circle_rounded,
+                            size: 16, color: c.ok),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            s,
+                            style: TextStyle(
+                                fontSize: 12.5, height: 1.4, color: c.text),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )),
+            ],
+          ),
+        ),
+      ),
+    ];
   }
 
   Widget _buildActiveRoomCard(

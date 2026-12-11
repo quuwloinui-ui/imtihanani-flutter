@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../core/data/local_bank_exporter.dart';
 import '../../core/utils/app_log.dart';
 import '../../models/quiz_model.dart';
 import '../../repositories/quiz_repository.dart';
@@ -71,9 +72,15 @@ class OnlineQuizzesController extends ChangeNotifier {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
-      _cachedQuizzes = quizzes;
+      final localQuizzes = LocalBankExporter.localOnlineQuizzes();
+      final existingIds = quizzes.map((q) => q.id).toSet();
+      final mergedQuizzes = [
+        ...quizzes,
+        ...localQuizzes.where((q) => !existingIds.contains(q.id)),
+      ];
+      _cachedQuizzes = mergedQuizzes;
       _cachedChallenges = challenges;
-      _quizzes = quizzes;
+      _quizzes = mergedQuizzes;
       _challenges = challenges;
       _friends = friends;
       _incomingFriendRequests = incomingFr;
@@ -81,6 +88,10 @@ class OnlineQuizzesController extends ChangeNotifier {
       _notify();
     } catch (error, stack) {
       AppLog.error('online_quizzes_controller', error, stack);
+      if (_quizzes.isEmpty) {
+        _quizzes = LocalBankExporter.localOnlineQuizzes();
+        _cachedQuizzes = _quizzes;
+      }
       loading = false;
       _notify();
     }

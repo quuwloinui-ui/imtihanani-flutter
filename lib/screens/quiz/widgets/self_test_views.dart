@@ -139,6 +139,24 @@ class SelfTestPracticeView extends StatelessWidget {
             ),
           ),
         ],
+        const SizedBox(height: 6),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              Text('الوقت: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: colors.muted)),
+              for (final m in [5, 10, 15, 20, 30])
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: ChoiceChip(
+                    label: Text('$m د', style: const TextStyle(fontSize: 11.5)),
+                    selected: controller.selectedMinutes == m,
+                    onSelected: (_) => controller.setTimerMinutes(m),
+                  ),
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: 8),
         Card(
           child: Padding(
@@ -193,7 +211,7 @@ class SelfTestPracticeView extends StatelessWidget {
                     enabled: result == null,
                     maxLines: 4,
                     decoration: const InputDecoration(
-                      hintText: 'اكتب إجابتك هنا أو استخدم زر الإجابة الصوتية…',
+                      hintText: 'في المسائل الرياضية اكتب الناتج النهائي فقط (أو أجب بصوتك) — وسيظهر الحل الكامل عند التحقق…',
                     ),
                   ),
                   if (controller.speechReady && result == null) ...[

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/storage/study_streak_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -27,7 +28,7 @@ class StudentHomeHub extends StatelessWidget {
       _HubItem(
         keyName: 'sr',
         title: 'غرفة الدراسة',
-        subtitle: 'عداد · 1v1 · أصدقاء',
+        subtitle: 'بومودورو فردي · 1v1 · أصدقاء',
         icon: Icons.timer_rounded,
         accent: const Color(0xFF0D9488),
       ),
@@ -37,6 +38,13 @@ class StudentHomeHub extends StatelessWidget {
         subtitle: 'جدول ذكي + عواميد',
         icon: Icons.calendar_month_rounded,
         accent: const Color(0xFFF59E0B),
+      ),
+      _HubItem(
+        keyName: 'notes',
+        title: 'ملاحظات المواد',
+        subtitle: 'ملخصات وقوانين المواد الـ 7',
+        icon: Icons.sticky_note_2_rounded,
+        accent: const Color(0xFF059669),
       ),
       _HubItem(
         keyName: 'qa',
@@ -51,6 +59,48 @@ class StudentHomeHub extends StatelessWidget {
         subtitle: 'نقاط وتحدي أونلاين 🏆',
         icon: Icons.emoji_events_rounded,
         accent: const Color(0xFFE11D48),
+      ),
+      _HubItem(
+        keyName: 'mistakes',
+        title: 'دفتر الأخطاء',
+        subtitle: 'راجع أخطاءك وتدرّب عليها',
+        icon: Icons.auto_fix_high_rounded,
+        accent: const Color(0xFFDC2626),
+      ),
+      _HubItem(
+        keyName: 'min_sim',
+        title: 'محاكي الوزاري',
+        subtitle: 'نظام الترك · درجة من 100',
+        icon: Icons.assignment_turned_in_rounded,
+        accent: const Color(0xFF0284C7),
+      ),
+      _HubItem(
+        keyName: 'sr_notes',
+        title: 'التكرار المتباعد',
+        subtitle: 'خطة إنقاذ الملاحظات',
+        icon: Icons.psychology_rounded,
+        accent: const Color(0xFF9333EA),
+      ),
+      _HubItem(
+        keyName: 'dream',
+        title: 'رادار المعدّل',
+        subtitle: 'كم بقى لك على كليتك؟',
+        icon: Icons.radar_rounded,
+        accent: const Color(0xFF16A34A),
+      ),
+      _HubItem(
+        keyName: 'badges',
+        title: 'شارات الإنجازات',
+        subtitle: 'أوسمتك واحتفال بتقدّمك 🏆',
+        icon: Icons.workspace_premium_rounded,
+        accent: const Color(0xFFF59E0B),
+      ),
+      _HubItem(
+        keyName: 'night_rev',
+        title: 'مراجعة ليلة الامتحان',
+        subtitle: 'بطاقات سريعة 15 / 30 د 🌙',
+        icon: Icons.nights_stay_rounded,
+        accent: const Color(0xFF0F766E),
       ),
       _HubItem(
         keyName: 'ex',
@@ -138,8 +188,8 @@ class StudentHomeHub extends StatelessWidget {
                       Expanded(
                         child: Text(
                           'اسأل مدرّسك الصوتي الذكي الآن…',
-                          style: TextStyle(
-                            color: c.text,
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
                             fontWeight: FontWeight.w800,
                             fontSize: 13.5,
                           ),
@@ -154,7 +204,11 @@ class StudentHomeHub extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+
+        // ─── بطاقة سلسلة الالتزام والأداء الأسبوعي ───
+        _StudyStreakCard(colors: c),
+        const SizedBox(height: 14),
 
         Text(
           'اختر وجهتك بلمسة واحدة',
@@ -275,6 +329,91 @@ class _HubTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+class _StudyStreakCard extends StatelessWidget {
+  const _StudyStreakCard({required this.colors});
+  final AppThemeColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final streak = StudyStreakService.currentStreakDays();
+    final todayMins = StudyStreakService.todayMinutes();
+    final todayQs = StudyStreakService.todayQuestions();
+    final days = StudyStreakService.last7Days();
+    final maxAct = days.fold<int>(
+      1,
+      (mx, d) => (d.minutes + d.questions * 2) > mx
+          ? (d.minutes + d.questions * 2)
+          : mx,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                '🔥 سلسلة الالتزام: $streak يوم',
+                style: TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                  color: colors.text,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'اليوم: $todayMins د · $todayQs س',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: days.map((d) {
+              final score = d.minutes + d.questions * 2;
+              final h = score == 0 ? 6.0 : (10.0 + (score / maxAct) * 28.0);
+              return Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      height: h,
+                      width: 14,
+                      decoration: BoxDecoration(
+                        color: score > 0
+                            ? colors.primary
+                            : colors.border.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      d.label,
+                      style: TextStyle(fontSize: 10.5, color: colors.muted),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }
