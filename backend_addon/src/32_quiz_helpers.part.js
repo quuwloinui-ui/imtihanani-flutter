@@ -186,8 +186,8 @@ function buildStudentAiContext(prof, user) {
 }
 
 // ===== محرك المنهج العراقي وضوابط مركز الفحص + توجيه أحدث نماذج Gemini =====
-const GEMINI_LATEST_TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
-const GEMINI_LATEST_REASONING_MODELS = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+const GEMINI_LATEST_TEXT_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const GEMINI_LATEST_REASONING_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite"];
 const GEMINI_LATEST_IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
 
 function getGeminiModelChain(env, isHeavyReasoning) {
