@@ -38,6 +38,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Uint8List? _pendingImageBytes;
   String _activeMode = 'study';
   Timer? _streamTimer;
+  String? _lastTopicQuery;
 
   final AiVoiceService _voice = AiVoiceService();
   bool _autoSpeak = false;
@@ -195,17 +196,22 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         text.contains('توسع') ||
         text.contains('بالذكاء');
 
+    final isFollowUp = RegExp(r"(اشرحلي|وضحلي|بسطها|بسّطها|عيدها|ما فهمت|تفاهم|مثال|توضيح)").hasMatch(text);
+    final effectiveLocalQuery = (isFollowUp && _lastTopicQuery != null && text.length < 22)
+        ? "$_lastTopicQuery $text"
+        : text;
     if (imgBytes == null &&
         mode == 'study' &&
-        text.length >= 4 &&
+        effectiveLocalQuery.length >= 4 &&
         !forceOnline) {
-      kbRes = await LocalKbService.instance.answer(text);
+      kbRes = await LocalKbService.instance.answer(effectiveLocalQuery);
       if (kbRes.answeredLocally && (kbRes.answer ?? '').trim().isNotEmpty) {
+        if (!isFollowUp) _lastTopicQuery = text;
         reply = kbRes.answer!.trim();
         if (kbRes.mode == 'local_answer' && kbRes.subject != null) {
-          localQueryForExpand = text;
+          localQueryForExpand = effectiveLocalQuery;
           reply =
-              '$reply\n\n📚 إجابة فورية من المرجع المحلي (${kbRes.subject} - صفحة ${kbRes.pageNum})';
+              '$reply\n\n📚 المرجع المحلي (${kbRes.subject} - ص${kbRes.pageNum})\n💬 هل الفكرة واضحة الآن؟ تقدر تكتب "وضحلي" أو "اشرح أكثر".';
         }
       }
     }
@@ -329,10 +335,16 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     if (mode == 'motivate' || q.contains('حفز') || q.contains('تعب')) {
       return 'أنت قدّها يا بطل السادس! 💪\nركّز اليوم على خطوة واحدة واضحة، وكل ساعة دراسة الآن تقرّبك من معدلك وحلمك بإذن الله.';
     }
+    if (RegExp(r"(مرحبا|هلو|السلام|شلونك|اهلا)").hasMatch(q)) {
+      return 'أهلاً بك يا بطل السادس! 😊 أنا جاهز نتحاور وندرس معاً. اكتب اسم الموضوع أو السؤال المنهجي الذي تريد أن نشرحه أو نراجعه الآن.';
+    }
+    if (RegExp(r"(تفاهم|ساعدني|اشرحلي|وضحلي|ما فهمت|بسط)").hasMatch(q)) {
+      return 'أكيد، خلّينا نتحاور خطوة بخطوة! اكتب اسم الموضوع أو القاعدة (مثلاً: أسلوب النفي ليس، قانون هيس، ديموافر) وسأوضحها لك بأبسط صورة.';
+    }
     if (mode == 'grade' || q.contains('صحح')) {
       return 'اكتب إجابتك أو أرفق صورة الورقة وسأصححها لك مباشرة مع توضيح تقسيم الدرجة.';
     }
-    return 'تأكد من اتصالك بالإنترنت وأعد إرسال سؤالك وسأشرحه لك بأسلوب مبسط وواضح.';
+    return 'تعذّر الوصول للخادم حالياً، لكن تقدر تكتب اسم الموضوع المنهجي بوضوح وسأبحث لك عنه فوراً في المرجع المحلي أو أعد الإرسال عند توفر الإنترنت.';
   }
 
   void _scrollToBottom() {

@@ -35,7 +35,7 @@ class ApiClient implements ApiGateway {
       BaseOptions(
         baseUrl: '${AppConfig.baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/',
         connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 45),
         sendTimeout: const Duration(seconds: 30),
         headers: {'content-type': 'application/json'},
         validateStatus: (s) => s != null && s < 600,
