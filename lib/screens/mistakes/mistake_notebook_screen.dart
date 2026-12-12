@@ -120,7 +120,7 @@ class _MistakeNotebookScreenState extends State<MistakeNotebookScreen> {
                             border: Border.all(color: c.border),
                           ),
                           child: SelectableText(
-                            '• ${note.title}\n${note.body}',
+                            '• ${note.title}\n${note.content}',
                             style: TextStyle(
                               fontSize: 13,
                               height: 1.55,
