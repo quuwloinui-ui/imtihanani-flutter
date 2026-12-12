@@ -50,7 +50,7 @@ class SrsService {
     _loaded = true;
     try {
       final raw = await PrefsStorage.getString(_storageKey);
-      if (raw != null && raw.isNotEmpty) {
+      if (raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map) {
           decoded.forEach((k, v) {

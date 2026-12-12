@@ -154,7 +154,7 @@ class SelfTestController extends ChangeNotifier {
         final qs = all
             .where((q) =>
                 q.subject == selectedSubject &&
-                (selectedChapter == null || q.chapter == selectedChapter))
+                q.chapter == selectedChapter)
             .toList();
         if (qIndex < qs.length) {
           revealBookletAnswer(qs[qIndex], timedOut: true);
