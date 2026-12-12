@@ -118,6 +118,22 @@ class LocalKbService {
     'سؤال',
     'جواب',
     'يعني',
+    'اشرحلي',
+    'وضحلي',
+    'بسطها',
+    'بسّطها',
+    'عيدها',
+    'تفاهم',
+    'معي',
+    'لي',
+    'لك',
+    'عطيني',
+    'اعطيني',
+    'ممكن',
+    'اريد',
+    'أريد',
+    'فهمني',
+    'فهمت',
     'معنى',
     'تعريف',
     'الفرق',
@@ -763,7 +779,7 @@ class LocalKbService {
           keywords.first.length >= 3 &&
           RegExp(r'^[a-z0-9]+$').hasMatch(keywords.first);
       final strongSingle = keywords.length == 1 &&
-          (keywords.first.length >= 4 || isEnAcronym) &&
+          (keywords.first.length >= 3 || isEnAcronym) &&
           top.matchedKeywords >= 1 &&
           top.coverage >= 1.0 &&
           top.qualityScore >= 0.70;
@@ -777,9 +793,10 @@ class LocalKbService {
           maxLength: 380,
         );
         final label = formatSourceLabel(top.subject, top.docType);
-        final buf = StringBuffer(
-          'بحسب **$label** (صفحة ${top.pageNum}):\n\n$snippet',
-        );
+        final intro = hasSolutionIntent(query)
+            ? 'أكيد، هذه خطوات الحل والتوضيح من $label (ص${top.pageNum}):'
+            : 'بكل سرور، إليك الشرح المبسط من $label (ص${top.pageNum}):';
+        final buf = StringBuffer('$intro\n\n$snippet');
 
         var notesBlock = top.solutionNotes.trim();
         if (notesBlock.isEmpty) {
