@@ -62,7 +62,7 @@ class MistakeNotebookService {
             .toList()
           ..sort((a, b) => b.updatedAtMs.compareTo(a.updatedAtMs));
       }
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
     return [];
   }
 

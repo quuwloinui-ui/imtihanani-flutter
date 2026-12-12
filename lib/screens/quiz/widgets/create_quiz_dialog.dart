@@ -331,6 +331,7 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                   'title': titleCtrl.text.trim(),
                   'start': DateTime.now().millisecondsSinceEpoch,
                   'mins': int.tryParse(minsCtrl.text.trim()) ?? 15,
+                  'alwaysOpen': true,
                   'qs': questions.map((q) => q.toJson()).toList(),
                 });
                 if (ctx.mounted) Navigator.pop(ctx, true);

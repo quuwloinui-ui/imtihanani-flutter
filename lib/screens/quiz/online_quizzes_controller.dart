@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'dart:convert';
 import '../../core/data/local_bank_exporter.dart';
+import '../../core/storage/prefs_storage.dart';
 import '../../core/utils/app_log.dart';
 import '../../models/quiz_model.dart';
 import '../../repositories/quiz_repository.dart';
@@ -12,6 +14,30 @@ class OnlineQuizzesController extends ChangeNotifier {
   }
 
   static List<OnlineQuizModel> _cachedQuizzes = [];
+  static const String _deletedQuizIdsKey = 'deleted_online_quiz_ids_v1';
+
+  Set<String> _deletedQuizIds() {
+    final raw = PrefsStorage.getString(_deletedQuizIdsKey);
+    if (raw.isEmpty) return {};
+    try {
+      final list = jsonDecode(raw);
+      if (list is List) return list.map((e) => e.toString()).toSet();
+    } catch (e, st) { AppLog.error('online_quizzes_controller', e, st); }
+    return {};
+  }
+
+  Future<void> deleteQuiz(String quizId) async {
+    try {
+      await QuizRepository.instance.deleteQuiz(quizId);
+    } catch (_) {
+      // Persist deletion locally if server endpoint is unavailable or quiz is local
+    }
+    final deleted = _deletedQuizIds()..add(quizId);
+    await PrefsStorage.setString(_deletedQuizIdsKey, jsonEncode(deleted.toList()));
+    _quizzes = _quizzes.where((q) => q.id != quizId).toList();
+    _cachedQuizzes = _quizzes;
+    _notify();
+  }
   static List<ChallengeModel> _cachedChallenges = [];
 
   List<OnlineQuizModel> _quizzes = [];
@@ -74,10 +100,11 @@ class OnlineQuizzesController extends ChangeNotifier {
           .toList();
       final localQuizzes = LocalBankExporter.localOnlineQuizzes();
       final existingIds = quizzes.map((q) => q.id).toSet();
+      final deleted = _deletedQuizIds();
       final mergedQuizzes = [
         ...quizzes,
         ...localQuizzes.where((q) => !existingIds.contains(q.id)),
-      ];
+      ].where((q) => !deleted.contains(q.id)).toList();
       _cachedQuizzes = mergedQuizzes;
       _cachedChallenges = challenges;
       _quizzes = mergedQuizzes;
@@ -89,7 +116,10 @@ class OnlineQuizzesController extends ChangeNotifier {
     } catch (error, stack) {
       AppLog.error('online_quizzes_controller', error, stack);
       if (_quizzes.isEmpty) {
-        _quizzes = LocalBankExporter.localOnlineQuizzes();
+        final deleted = _deletedQuizIds();
+        _quizzes = LocalBankExporter.localOnlineQuizzes()
+            .where((q) => !deleted.contains(q.id))
+            .toList();
         _cachedQuizzes = _quizzes;
       }
       loading = false;
@@ -134,8 +164,19 @@ class OnlineQuizzesController extends ChangeNotifier {
   }
 
   Future<void> respondFriendRequest(String fromCode, bool accept) async {
-    await QuizRepository.instance.respondFriendRequest(fromCode, accept);
-    await load();
+    final prevReqs = List<Map<String, dynamic>>.from(_incomingFriendRequests);
+    _incomingFriendRequests = _incomingFriendRequests
+        .where((r) => (r['fromCode'] ?? r['code'] ?? '').toString() != fromCode)
+        .toList();
+    _notify();
+    try {
+      await QuizRepository.instance.respondFriendRequest(fromCode, accept);
+      await load();
+    } catch (e) {
+      _incomingFriendRequests = prevReqs;
+      _notify();
+      rethrow;
+    }
   }
 
   Future<void> addFriend(String code) async {
@@ -152,8 +193,19 @@ class OnlineQuizzesController extends ChangeNotifier {
         .createChallenge({'toCode': toCode, 'quizId': quizId});
   }
 
-  Future<void> respondChallenge(String id, bool accept) {
-    return QuizRepository.instance.respondChallenge(id, accept);
+  Future<void> respondChallenge(String id, bool accept) async {
+    final prev = List<ChallengeModel>.from(_challenges);
+    if (!accept) {
+      _challenges = _challenges.where((c) => c.id != id).toList();
+      _notify();
+    }
+    try {
+      await QuizRepository.instance.respondChallenge(id, accept);
+    } catch (e) {
+      _challenges = prev;
+      _notify();
+      rethrow;
+    }
   }
 
   Future<List<QuizLeaderboardEntry>> leaderboard(String quizId) async {

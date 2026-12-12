@@ -5,6 +5,7 @@ import '../../core/data/local_bank_exporter.dart';
 import '../../core/data/subject_notes_2027.dart';
 import '../../core/navigation/app_nav.dart';
 import '../../core/storage/mistake_notebook_service.dart';
+import '../../services/local_kb_service.dart';
 import '../../services/study_pdf_service.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../models/quiz_model.dart';
@@ -32,6 +33,169 @@ class _MistakeNotebookScreenState extends State<MistakeNotebookScreen> {
     setState(() {
       _items = MistakeNotebookService.loadAll();
     });
+  }
+
+  Future<void> _showLocalExplanation(MistakeItem m) async {
+    final hits = await LocalKbService.instance.searchLocal(
+      m.question,
+      subjectFilter: m.subject,
+      limit: 2,
+    );
+    if (!mounted) return;
+    final c = context.read<ThemeProvider>().colors(context);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.58,
+          maxChildSize: 0.88,
+          minChildSize: 0.35,
+          builder: (_, scrollCtrl) => ListView(
+            controller: scrollCtrl,
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.menu_book_rounded, color: c.primary, size: 22),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'الشرح وملاحظات الحل المحلية',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15.5,
+                        color: c.text,
+                      ),
+                    ),
+                  ),
+                  StatusTag(m.subject, tone: TagTone.primary),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (hits.isEmpty) ...[
+                Builder(builder: (_) {
+                  final fallbackNotes = kSubjectNotes2027
+                      .where((n) => n.subject == m.subject)
+                      .take(3)
+                      .toList();
+                  if (fallbackNotes.isEmpty) {
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.bg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: c.border),
+                      ),
+                      child: Text(
+                        'لم يُعثر على مطابقة نصية مباشرة لهذا السؤال في المراجع المحلية.',
+                        style: TextStyle(color: c.muted, fontSize: 13.5),
+                      ),
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'ملاحظات مركّزة لمادة ${m.subject}:',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: c.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final note in fallbackNotes)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: c.bg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: c.border),
+                          ),
+                          child: SelectableText(
+                            '• ${note.title}\n${note.body}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 1.55,
+                              color: c.text,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                }),
+              ]
+              else
+                for (final h in hits) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: c.bg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${LocalKbService.formatSourceLabel(h.subject, h.docType)} • صفحة ${h.pageNum}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            color: c.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SelectableText(
+                          LocalKbService.extractRelevantAnswer(
+                            h.rawText,
+                            LocalKbService.extractKeywords(m.question),
+                            maxLength: 750,
+                          ),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.6,
+                            color: c.text,
+                          ),
+                        ),
+                        if (h.hasSolutionNotes) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: c.gold.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: c.gold.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: SelectableText(
+                              '📌 ملاحظات الحل والتنبيهات:\n${h.solutionNotes}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.55,
+                                color: c.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _startMistakeQuiz(List<MistakeItem> list) async {
@@ -233,6 +397,17 @@ class _MistakeNotebookScreenState extends State<MistakeNotebookScreen> {
                             fontSize: 12.5, height: 1.55, color: c.text),
                       ),
                     ),
+                    if (LocalKbService.instance.isSupported) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          onPressed: () => _showLocalExplanation(m),
+                          icon: const Icon(Icons.menu_book_rounded, size: 17),
+                          label: const Text('ملاحظات الحل من المرجع المحلي'),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               )),

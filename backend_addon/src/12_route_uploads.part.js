@@ -6,7 +6,7 @@
     if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== "%PDF") return bad("الملف ليس PDF");
     const id = genCode(20), name = String(url.searchParams.get("n") || "results.pdf").replace(/[\\/:*?"<>|\r\n]+/g, "_").slice(0, 120), at = Date.now();
     let saved = false;
-    if (env.R2) { try { await env.R2.put("dl/" + id, buf, { httpMetadata: { contentType: "application/pdf" }, customMetadata: { at: String(at), name, c: A.c } }); saved = true; } catch (x) {} }
+    if (env.R2) { try { await env.R2.put("dl/" + id, buf, { httpMetadata: { contentType: "application/pdf" }, customMetadata: { at: String(at), name, c: A.c } }); saved = true; } catch (x) { /* non-fatal */ } }
     if (!saved) { // بديل بدون R2: أجزاء 450KB في Firestore
       try {
         const CH = 450000, n = Math.ceil(buf.byteLength / CH);
@@ -19,7 +19,7 @@
       const M = await fq(env, "dlm", null, 50);
       for (const m of M.filter((m) => Date.now() - Number(m.at || 0) > 3600000)) { for (let k = 0; k < (m.n || 0); k++) await fdel(env, "dlc", m.id + "_" + k); await fdel(env, "dlm", m.id); }
       if (env.R2) { const L = await env.R2.list({ prefix: "dl/", limit: 200, include: ["customMetadata"] }); const old = L.objects.filter((o) => Date.now() - Number((o.customMetadata || {}).at || 0) > 3600000).map((o) => o.key); if (old.length) await env.R2.delete(old); }
-    } catch (x) {}
+    } catch (x) { /* non-fatal */ }
     return J({ id });
   }
   if (p === "/api/sendimg" && req.method === "POST" && A.r === "grader") {

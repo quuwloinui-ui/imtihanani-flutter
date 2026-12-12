@@ -1,4 +1,5 @@
 import '../l10n/app_strings.dart';
+import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,8 @@ class ApiClient implements ApiGateway {
   VoidCallback? onUnauthorized;
   Future<void>? _initFuture;
   final Random _rng = Random();
+  final Map<String, Future<Map<String, dynamic>>> _inFlightGets = {};
+  final Map<String, Future<Map<String, dynamic>>> _inFlightPosts = {};
 
   /// آمن عند الاستدعاء المتزامن من أكثر من مكان (يُنفَّذ مرة واحدة فقط)
   Future<void> init() => _initFuture ??= _doInit();
@@ -48,7 +51,16 @@ class ApiClient implements ApiGateway {
 
   /// طلبات القراءة GET مع إعادة محاولة آمنة (429 / 5xx / انقطاع مؤقت) لتفادي أخطاء الضغط العالي
   @override
-  Future<Map<String, dynamic>> get(String path) async {
+  Future<Map<String, dynamic>> get(String path) {
+    final existing = _inFlightGets[path];
+    if (existing != null) return existing;
+    final fut = _doGet(path);
+    _inFlightGets[path] = fut;
+    fut.whenComplete(() => _inFlightGets.remove(path));
+    return fut;
+  }
+
+  Future<Map<String, dynamic>> _doGet(String path) async {
     await init();
     for (int attempt = 0; attempt < 3; attempt++) {
       try {
@@ -80,6 +92,22 @@ class ApiClient implements ApiGateway {
   /// عمليات الكتابة POST لا يُعاد إرسالها تلقائياً لمنع التكرار
   @override
   Future<Map<String, dynamic>> post(String path,
+      [Map<String, dynamic>? body]) {
+    String key;
+    try {
+      key = '$path|${jsonEncode(body ?? const <String, dynamic>{})}';
+    } catch (_) {
+      key = path;
+    }
+    final existing = _inFlightPosts[key];
+    if (existing != null) return existing;
+    final fut = _doPost(path, body);
+    _inFlightPosts[key] = fut;
+    fut.whenComplete(() => _inFlightPosts.remove(key));
+    return fut;
+  }
+
+  Future<Map<String, dynamic>> _doPost(String path,
       [Map<String, dynamic>? body]) async {
     await init();
     try {

@@ -21,6 +21,7 @@ class OnlineQuizzesView extends StatelessWidget {
     required this.onChallengeFriend,
     required this.onRespondChallenge,
     required this.onCreateQuiz,
+    this.onDeleteQuiz,
     required this.onPlayQuiz,
     required this.onShowLeaderboard,
     required this.onSelfTest,
@@ -40,6 +41,7 @@ class OnlineQuizzesView extends StatelessWidget {
   final void Function(String code, String name) onChallengeFriend;
   final void Function(ChallengeModel challenge, bool accept) onRespondChallenge;
   final VoidCallback onCreateQuiz;
+  final Future<void> Function(OnlineQuizModel quiz)? onDeleteQuiz;
   final Future<void> Function(OnlineQuizModel quiz) onPlayQuiz;
   final void Function(OnlineQuizModel quiz) onShowLeaderboard;
   final VoidCallback onSelfTest;
@@ -131,7 +133,7 @@ class OnlineQuizzesView extends StatelessWidget {
                 children: [
                   _ArenaStatPill(
                     icon: Icons.emoji_events_rounded,
-                    label: 'بطولات مفتوحة',
+                    label: 'مفتوحة 24 ساعة',
                     value: '$openCount',
                     onPrimary: colors.onPrimary,
                   ),
@@ -188,7 +190,7 @@ class OnlineQuizzesView extends StatelessWidget {
           child: RefreshIndicator(
             onRefresh: onRefresh,
             child: controller.loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const SkeletonList(count: 3)
                 : OnlineQuizzesTabs(
                     controller: controller,
                     colors: colors,
@@ -202,6 +204,7 @@ class OnlineQuizzesView extends StatelessWidget {
                     onChallengeFriend: onChallengeFriend,
                     onRespondChallenge: onRespondChallenge,
                     onCreateQuiz: onCreateQuiz,
+                    onDeleteQuiz: onDeleteQuiz,
                     onPlayQuiz: onPlayQuiz,
                     onShowLeaderboard: onShowLeaderboard,
                     onSelfTest: onSelfTest,

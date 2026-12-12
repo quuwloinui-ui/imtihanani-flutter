@@ -11,13 +11,17 @@ if (p === "/api/ai/profile" && req.method === "GET") {
 // 1) المساعد الذكي المخصص لمنهج السادس إعدادي في العراق (نص + صور للتصحيح): POST /api/ai/ask
 if (p === "/api/ai/ask" && req.method === "POST") {
   if (A.r !== "student" && !ipRate("ai|" + A.c, 30, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+  if (A.r === "guest") { // الضيف: حدود على الجهاز/IP (لا يكفي حد كل ضيف لأن الضيوف يُنشَؤون بلا كلفة) + سقف عام
+    const gip = req.headers.get("CF-Connecting-IP") || "x";
+    if (!ipRate("ai_guest_min|" + gip, 3, 60000) || !ipRate("ai_guest_day|" + gip, 20, 86400000) || !ipRate("ai_guest_all", 600, 3600000)) return bad("حدّ الاستخدام التجريبي بلا حساب. سجّل بحساب Google للمتابعة.", 429);
+  }
   if (A.r === "student" && typeof examsFor === "function") {
     const now = Date.now();
     const exList = await examsFor(env, A).catch(() => []);
     for (const ex of exList) {
       if (isOpen(ex, now)) {
-        const sub = await fget(env, "sub", ex.id + "_" + A.c).catch(() => null);
-        if (!sub) {
+        const sub = await fget(env, "sub", sid(ex.id, A.c)).catch(() => null);
+        if (!sub || !sub.done) {
           return J({ reply: "خلص امتحان وتعال 😅", blockedByExam: true });
         }
       }
@@ -113,7 +117,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   const minRefs = findRelevantMinisterialRefs(msg, qbankCached);
   if (minRefs.length) {
     const refText = minRefs
-      .map((rf, idx) => `${idx + 1}) [${rf.subject} - ${rf.chapter} | ${rf.year}] س: ${rf.q} | الحل المعتمد: ${rf.a}`)
+      .map((rf, idx) => `${idx + 1}) [${rf.subject} - ${rf.chapter} | ${rf.year}] س: ${rf.q} | مرجع مرشح (تحقق من مطابقته لسؤال الطالب): ${rf.a}`)
       .join("\n");
     sysPromptLines.push("مراجع وزارية مطابقة من بنك الأسئلة ومركز الفحص (استند إليها في الدقة وذكر السنة إن طابقت سؤال الطالب):\n" + refText);
   }
@@ -155,7 +159,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
       const partsOut = imgRes.json?.candidates?.[0]?.content?.parts || [];
       const imgPart = partsOut.find((pt) => pt?.inlineData?.data);
       if (imgPart) generatedImage = String(imgPart.inlineData.data);
-    } catch (_) {}
+    } catch (_) { /* non-fatal */ }
   }
   let trialRemaining = null;
   if (A.r === "student" && aiRes.ok && studentProf) {
@@ -564,7 +568,7 @@ if (p === "/api/bank/delete" && req.method === "POST") {
     if (cfCache && typeof SH === "function") {
       await cfCache.delete(SH("qbank"));
     }
-  } catch (_) {}
+  } catch (_) { /* non-fatal */ }
   return J({ ok: true, id: ids[0], deletedCount: ids.length });
 }
 
@@ -641,7 +645,7 @@ if (p === "/api/bank/check" && req.method === "POST") {
   );
   const j = chkRes.json || {};
   let out = {};
-  try { out = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+  try { out = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) { /* non-fatal */ }
   const ok = !!out.correct;
   let profileSummary = null;
   if (A.r === "student") {
@@ -932,7 +936,7 @@ if (p === "/api/ai/recite-check" && req.method === "POST") {
       getGeminiModelChain(env, false)
     );
     let parsed = {};
-    try { parsed = JSON.parse(recRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+    try { parsed = JSON.parse(recRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) { /* non-fatal */ }
     if (["correct", "half", "wrong"].includes(String(parsed.verdict || ""))) {
       verdict = String(parsed.verdict);
       score = verdict === "correct" ? 10 : (verdict === "half" ? 5 : 0);
@@ -983,7 +987,7 @@ if (p === "/api/ai/schedule" && req.method === "POST") {
       getGeminiModelChain(env, false)
     );
     let parsed = {};
-    try { parsed = JSON.parse(schRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+    try { parsed = JSON.parse(schRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) { /* non-fatal */ }
     if (Array.isArray(parsed.days) && parsed.days.length) days = parsed.days;
     if (parsed.summaryBySubject && typeof parsed.summaryBySubject === "object") summaryBySubject = parsed.summaryBySubject;
     if (parsed.advice) advice = cleanAiReplyText(String(parsed.advice));

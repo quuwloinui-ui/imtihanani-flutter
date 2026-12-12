@@ -47,6 +47,12 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
     if (mounted) showAppToast(context, error.toString(), isError: true);
   }
 
+  String _cleanTopicLabel(OnlineQuizModel q, String subj) {
+    var t = q.title.trim();
+    t = t.replaceFirst(RegExp('^تحدي\\s+\${RegExp.escape(subj)}\\s*[—\\-:]?\\s*'), '');
+    return t.isNotEmpty ? t : q.title;
+  }
+
   Future<String?> _pickQuizId() async {
     final quizzes = controller.quizzes;
     if (quizzes.isEmpty) {
@@ -54,28 +60,93 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       return null;
     }
     if (quizzes.length == 1) return quizzes.first.id;
-    var selected = quizzes.first.id;
+
+    // Organize quizzes cleanly by Subject -> Chapter/Topic
+    final subjects = <String>[];
+    for (final q in quizzes) {
+      final s = q.subject.trim().isNotEmpty ? q.subject.trim() : 'عام';
+      if (!subjects.contains(s)) subjects.add(s);
+    }
+
+    var selectedSubject = subjects.first;
+    List<OnlineQuizModel> forSubject(String s) => quizzes
+        .where((q) => (q.subject.trim().isNotEmpty ? q.subject.trim() : 'عام') == s)
+        .toList();
+
+    var topicList = forSubject(selectedSubject);
+    var selectedQuizId = topicList.first.id;
+
     return showDialog<String>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-              title: const Text('اختر المسابقة'),
-              content: DropdownButtonFormField<String>(
-                  value: selected,
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          topicList = forSubject(selectedSubject);
+          if (!topicList.any((q) => q.id == selectedQuizId)) {
+            selectedQuizId = topicList.first.id;
+          }
+          return AlertDialog(
+            title: const Text('اختر المادة والموضوع للتحدي'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: selectedSubject,
                   isExpanded: true,
-                  items: quizzes
-                      .map((q) =>
-                          DropdownMenuItem(value: q.id, child: Text(q.title)))
+                  decoration: const InputDecoration(
+                    labelText: '1. اختر المادة',
+                    prefixIcon: Icon(Icons.menu_book_rounded),
+                  ),
+                  items: subjects
+                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                       .toList(),
-                  onChanged: (v) => selected = v ?? quizzes.first.id),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text(AppStrings.cancel)),
-                ElevatedButton(
-                    onPressed: () => Navigator.pop(dialogContext, selected),
-                    child: const Text('متابعة'))
+                  onChanged: (v) {
+                    if (v == null) return;
+                    setDialogState(() {
+                      selectedSubject = v;
+                      final nextList = forSubject(v);
+                      selectedQuizId = nextList.first.id;
+                    });
+                  },
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  value: selectedQuizId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: '2. اختر الفصل والموضوع',
+                    prefixIcon: Icon(Icons.topic_rounded),
+                  ),
+                  items: topicList
+                      .map((q) => DropdownMenuItem(
+                            value: q.id,
+                            child: Text(
+                              _cleanTopicLabel(q, selectedSubject),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v == null) return;
+                    setDialogState(() => selectedQuizId = v);
+                  },
+                ),
               ],
-            ));
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text(AppStrings.cancel),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(dialogContext, selectedQuizId),
+                child: const Text('متابعة'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _startRandom() async {
@@ -290,6 +361,29 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       onRespondChallenge: _respond,
       onCreateQuiz: () async {
         if (await showCreateQuizDialog(context) == true) controller.load();
+      },
+      onDeleteQuiz: (quiz) async {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('حذف البطولة؟'),
+            content: Text('هل تريد حذف بطولة "${quiz.title}"؟'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text(AppStrings.cancel),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('حذف'),
+              ),
+            ],
+          ),
+        );
+        if (ok == true) {
+          await controller.deleteQuiz(quiz.id);
+          if (mounted) showAppToast(context, 'تم حذف البطولة بنجاح');
+        }
       },
       onPlayQuiz: (q) async {
         await AppNav.push(context, QuizPlayScreen(quiz: q));

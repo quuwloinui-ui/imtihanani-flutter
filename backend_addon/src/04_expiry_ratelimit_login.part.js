@@ -62,7 +62,7 @@ async function login(env, req, b) {
   const pw = String(b.n || "");
   if (!code || !pw) return bad("أدخل الكود والاسم");
   // قيد صارم على المحاولات الخاطئة فقط: 3 محاولات خاطئة كل 10 دقائق لكل جهاز/IP (الدخول الصحيح لا يُقيّد)
-  const lims = [{ k: failKey(req, code), max: 3 }, { k: "adm_ip|" + ip, max: 3 }, { k: "code|" + code, max: 6 }];
+  const lims = [{ k: failKey(req, code), max: 3 }, { k: "adm_ip|" + ip, max: 3 }, { k: "code|" + code, max: (code === "owner" || code === "admin") ? 60 : 6 }];
   if (await rlBlocked(env, lims)) return bad("تجاوزت الحد المسموح للمحاولات الخاطئة (3 محاولات كل 10 دقائق). حاول بعد 10 دقائق.", 429);
   /** @type {any} */
   let user = null;
@@ -76,7 +76,9 @@ async function login(env, req, b) {
       let match = false;
       if (u.role === "assistant") match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : !!(env.ASSIST_PASS && teq(pw, env.ASSIST_PASS));
       else if (u.role === "deputy" || u.role === "teacher" || u.role === "group_admin") match = hp && teq(await pwHash(pw, u.pws), u.pwh);
-      else if (u.role === "grader") match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : norm(pw) === norm(u.name); // مصحح قديم بلا كلمة مرور: يبقى بالاسم حتى يضبط المدير له كلمة مرور
+      else if (u.role === "grader") {
+        match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : teq(pw, String(u.name || ""));
+      }
       else {
         return bad("تم إيقاف دخول الطلاب بالكود. يرجى التسجيل والدخول عبر حساب Google.", 403);
       }

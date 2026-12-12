@@ -1,6 +1,7 @@
 // @ts-check
+function bgRun(ctx, promise) { try { if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(Promise.resolve(promise).catch(() => {})); } catch (_) { /* non-fatal */ } }
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
     const ok = !!env.WEBHOOK_SECRET && teq(request.headers.get("x-admin-key") || url.searchParams.get("k") || "", env.WEBHOOK_SECRET);
@@ -32,7 +33,7 @@ export default {
         out.headers.set("x-request-id", reqId);
         out.headers.set("server-timing", "total;dur=" + dur);
         if (res.status >= 500 || dur > 1500) {
-          console.log(JSON.stringify({ level: res.status >= 500 ? "error" : "warn", type: "http_obs", reqId, method: request.method, path: p, status: res.status, durationMs: dur }));
+          bgRun(ctx, Promise.resolve().then(() => console.log(JSON.stringify({ level: res.status >= 500 ? "error" : "warn", type: "http_obs", reqId, method: request.method, path: p, status: res.status, durationMs: dur }))));
         }
         return out;
       }

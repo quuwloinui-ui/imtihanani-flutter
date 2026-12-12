@@ -93,13 +93,14 @@ class AuthProvider extends ChangeNotifier {
   Future<void> loginWithGoogle(ThemeProvider themeProvider,
       {String? prov}) async {
     const webClientId =
-        '443004357905-s0aa5tdmpbsp7f5iuagi4tnkj0m28gjv.apps.googleusercontent.com';
+        '443004357905-s0aavhuk16v37g7f40i46572r44v9t3l.apps.googleusercontent.com';
+    final resolvedServerClientId = AppConfig.googleServerClientId.isNotEmpty
+        ? AppConfig.googleServerClientId
+        : webClientId;
     final gsi = GoogleSignIn(
       scopes: const ['email', 'profile'],
       clientId: kIsWeb ? webClientId : null,
-      serverClientId: (!kIsWeb && AppConfig.googleServerClientId.isNotEmpty)
-          ? AppConfig.googleServerClientId
-          : null,
+      serverClientId: !kIsWeb ? resolvedServerClientId : null,
     );
     final account = await gsi.signIn();
     if (account == null) {

@@ -186,8 +186,8 @@ function buildStudentAiContext(prof, user) {
 }
 
 // ===== محرك المنهج العراقي وضوابط مركز الفحص + توجيه أحدث نماذج Gemini =====
-const GEMINI_LATEST_TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
-const GEMINI_LATEST_REASONING_MODELS = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_LATEST_TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+const GEMINI_LATEST_REASONING_MODELS = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
 const GEMINI_LATEST_IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
 
 function getGeminiModelChain(env, isHeavyReasoning) {
@@ -199,10 +199,14 @@ function getGeminiModelChain(env, isHeavyReasoning) {
 
 async function callGeminiWithFallback(apiKey, payload, models) {
   const list = Array.isArray(models) && models.length ? models : GEMINI_LATEST_TEXT_MODELS;
+  const totalBudgetMs = 32000;
+  const deadline = Date.now() + totalBudgetMs;
   let lastJson = {};
   let lastStatus = 500;
   let lastModel = list[0];
   for (const model of list) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1500) break;
     lastModel = model;
     const cbKey = "gemini:" + model;
     if (typeof cbCanRun === "function" && !cbCanRun(cbKey)) continue;
@@ -215,7 +219,7 @@ async function callGeminiWithFallback(apiKey, payload, models) {
           headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify(payload),
         },
-        25000
+        Math.min(14000, remaining)
       );
       lastStatus = r.status;
       const j = await r.json().catch(() => ({}));
@@ -225,7 +229,9 @@ async function callGeminiWithFallback(apiKey, payload, models) {
         if (typeof cbSuccess === "function") cbSuccess(cbKey);
         return { ok: true, status: r.status, json: j, modelUsed: model };
       }
-      if (r.status === 429 || r.status >= 500) {
+      if (r.status === 404) {
+        if (typeof cbFailure === "function") cbFailure(cbKey, "HTTP 404", 1, 120000);
+      } else if (r.status === 429 || r.status >= 500) {
         if (typeof cbFailure === "function") cbFailure(cbKey, "HTTP " + r.status, 3, 20000);
       }
       // إذا كان الخطأ بسبب عدم توفر النموذج أو الضغط (404/429/500/503/504) ننتقل تلقائياً للنموذج التالي
@@ -239,15 +245,37 @@ async function callGeminiWithFallback(apiKey, payload, models) {
   return { ok: false, status: lastStatus, json: lastJson, modelUsed: lastModel };
 }
 
+function _arTokens(normStr) {
+  const raw = normStr.split(/[\s،؟.,!()\-:؛"']+/).filter(Boolean);
+  const out = new Set();
+  for (const w of raw) {
+    out.add(w);
+    if (w.length > 3 && w.startsWith("ال")) out.add(w.slice(2));
+  }
+  return out;
+}
+function _hasWord(tokens, phrases, rawNorm) {
+  for (const p of phrases) {
+    if (p.includes(" ")) { if (rawNorm.includes(p)) return true; }
+    else if (tokens.has(p)) return true;
+    else {
+      for (const tk of tokens) {
+        if (p.length >= 4 && tk.startsWith(p)) return true;
+      }
+    }
+  }
+  return false;
+}
 function detectIraqiSubject(text) {
-  const t = String(text || "").toLowerCase();
-  if (/متسع|حث|كهرومغناطيس|تيار متناوب|رنين|فراداي|لنز|بصريات|كم|فوتون|أطياف|ليزر|نووية|ترانزستور|فولت|فاراد|هنري|أوم|فيزياء/.test(t)) return "الفيزياء";
-  if (/ثرموداينمك|هيس|كبس|انتروبي|انثالبي|اتزان كيميائي|لوشاتليه|ايون مشترك|بفر|ذوبانية|ksp|نيرنست|تناسقية|vbt|تهجين|تسحيح|عضوية|كحولات|ألكين|كيمياء|مولاري/.test(t)) return "الكيمياء";
-  if (/أعداد مركبة|ديموافر|قطوع|قطع ناقص|قطع زائد|قطع مكافئ|تفاضل|معدلات مرتبطة|رول|قيمة متوسطة|تقريب|نهايات|تكامل|معادلات تفاضلية|هندسة فضائية|مبرهنة|رياضيات|مشتقة/.test(t)) return "الرياضيات";
-  if (/خلية|مايتوكوندريا|انقسام|أنسجة|تكاثر|أبواغ|تكوين جنيني|وراثة|مندل|dna|أليل|تضريب|أحياء|نواة|رايبوسوم/.test(t)) return "الأحياء";
-  if (/استفهام|نفي|تقديم|تأخير|توكيد|مدح|ذم|تعجب|إعراب|أدب|شعر|سياب|نازك|جواهري|محمود درويش|عربي|قواعد/.test(t)) return "اللغة العربية";
-  if (/grammar|unit|essay|literature|swing|canary|mustafa|tariq|samira|إنكليزي|انكليزي|انشاء|إنشاء|قطع كتاب/.test(t)) return "اللغة الإنكليزية";
-  if (/تلاوة|إظهار|ادغام|إدغام|إقلاب|إخفاء|نون ساكنة|تنوين|تفسير|حديث|إسلامية|اسلامية|سورة/.test(t)) return "التربية الإسلامية";
+  const t = normArSimple(text);
+  const tokens = _arTokens(t);
+  if (_hasWord(tokens, ["متسع", "متسعه", "متسعات", "حث", "الحث", "كهرومغناطيس", "تيار متناوب", "رنين", "فراداي", "لنز", "بصريات", "فوتون", "اطياف", "ليزر", "نوويه", "ترانزستور", "فولت", "فاراد", "هنري", "اوم", "فيزياء"], t)) return "الفيزياء";
+  if (_hasWord(tokens, ["ثرموداينمك", "هيس", "كبس", "انتروبي", "انثالبي", "اتزان كيميائي", "لوشاتليه", "ايون مشترك", "بفر", "ذوبانيه", "ksp", "نيرنست", "تناسقيه", "vbt", "تهجين", "تسحيح", "عضويه", "كحولات", "الكين", "كيمياء", "مولاري"], t)) return "الكيمياء";
+  if (_hasWord(tokens, ["اعداد مركبه", "ديموافر", "قطوع", "قطع ناقص", "قطع زائد", "قطع مكافئ", "تفاضل", "معدلات مرتبطه", "رول", "قيمه متوسطه", "تقريب", "نهايات", "تكامل", "معادلات تفاضليه", "هندسه فضائيه", "مبرهنه", "رياضيات", "مشتقه"], t)) return "الرياضيات";
+  if (_hasWord(tokens, ["خليه", "مايتوكوندريا", "انقسام", "انسجه", "تكاثر", "ابواغ", "تكوين جنيني", "وراثه", "مندل", "dna", "اليل", "تضريب", "احياء", "نواه", "رايبوسوم"], t)) return "الأحياء";
+  if (_hasWord(tokens, ["استفهام", "نفي", "تقديم", "تاخير", "توكيد", "مدح", "ذم", "تعجب", "اعراب", "ادب", "شعر", "سياب", "نازك", "جواهري", "محمود درويش", "عربي", "قواعد"], t)) return "اللغة العربية";
+  if (_hasWord(tokens, ["grammar", "unit", "essay", "literature", "swing", "canary", "mustafa", "tariq", "samira", "انكليزي", "انشاء", "قطع كتاب"], t)) return "اللغة الإنكليزية";
+  if (_hasWord(tokens, ["تلاوه", "اظهار", "ادغام", "اقلاب", "اخفاء", "نون ساكنه", "تنوين", "تفسير", "حديث", "اسلاميه", "سوره"], t)) return "التربية الإسلامية";
   return "عام";
 }
 
@@ -295,7 +323,7 @@ function getIraqiMinisterialProtocol(subject, mode) {
   };
 
   const modeNotes = {
-    grade: "وضع التصحيح الوزاري الدقيق (مركز الفحص): قيّم إجابة الطالب (نصاً أو صورةً) مقارنةً بالحل النموذجي بأسلوب إنساني مشجع، أعطِ درجة واضحة من 10، فصّل أين خُصمت الدرجة ولماذا، ثم اكتب الحل الوزاري النموذجي الكامل.",
+    grade: "وضع التصحيح الوزاري الدقيق (مركز الفحص): قيّم إجابة الطالب (نصاً أو صورةً) مقارنةً بالحل النموذجي بأسلوب إنساني مشجع، أعطِ درجة واضحة من 10، فصّل أين خُصمت الدرجة ولماذا، ثم اكتب الحل الوزاري النموذجي الكامل، واختم دائماً بهذا التنبيه: (ملاحظة: هذه الدرجة تقديرية لمساعدتك على المراجعة وليست درجة رسمية من مركز الفحص).",
     schedule: "وضع تخطيط المراجعة الذكية: صمّم جدولاً عملياً واقعياً يبدأ بنقاط الضعف المسجلة في حساب الطالب ومهامه المتبقية، مع تقسيم الوقت بين الحفظيات والفهميات وحل الوزاريات.",
     motivate: "وضع الدعم النفسي والتحفيز: خاطب الطالب بروح أستاذية دافئة وسلسة كأنك تجلس معه، اربط تشجيعك بحلمه ومعدله المستهدف، وخفّف توتره بخطوة عملية صغيرة يبدأ بها فوراً.",
     study: "وضع التدريس والحل الوزاري: اشرح الفكرة بسلاسة ودفء كأستاذ حقيقي، ثم قدّم الحل الوزاري تحت عنوان (خطوات الحل الوزاري:)، واكتب أي تنبيه أو فخ مهم تحت عنوان (تنبيه وزاري:)، واختم تحت عنوان (اختبر نفسك:) بسؤال قصير.",
@@ -323,10 +351,11 @@ const BUILTIN_MINISTERIAL_REFS = [
   { subject: "الأحياء", chapter: "الوراثة", year: "2025 د1", q: "حل مسائل الوراثة المندلية وما بعد مندل", a: "الخطوات الإلزامية: 1) الترميز (الرموز الوراثية)، 2) الاستنتاج مع ذكر السبب، 3) التضريب الوراثي P1 و G1 و F1." },
 ];
 
+const AI_STOP_WORDS = new Set(["ما", "هو", "هي", "هم", "هل", "من", "في", "على", "الى", "عن", "كيف", "لماذا", "متى", "اين", "كم", "اشرح", "وضح", "علل", "اذكر", "عرف", "بين", "اكتب", "سؤال", "جواب", "السادس", "منهج"]);
 function findRelevantMinisterialRefs(query, bankQuestions) {
-  const qNorm = String(query || "").trim().toLowerCase();
+  const qNorm = normArSimple(query);
   if (!qNorm || qNorm.length < 3) return [];
-  const words = qNorm.split(/[\s،؟.,!()\-]+/).filter((w) => w.length >= 3).slice(0, 8);
+  const words = [..._arTokens(qNorm)].filter((w) => w.length >= 2 && !AI_STOP_WORDS.has(w)).slice(0, 8);
   if (!words.length) return [];
 
   const pool = [];
@@ -347,12 +376,14 @@ function findRelevantMinisterialRefs(query, bankQuestions) {
 
   const scored = [];
   for (const item of pool) {
-    const hay = `${item.subject} ${item.chapter} ${item.q} ${item.a}`.toLowerCase();
+    const hay = normArSimple(`${item.subject} ${item.chapter} ${item.q} ${item.a}`);
+    const hayTokens = _arTokens(hay);
     let score = 0;
     for (const w of words) {
-      if (hay.includes(w)) score += 1;
+      if (hayTokens.has(w) || (w.length >= 4 && [...hayTokens].some((tk) => tk.startsWith(w)))) score += 1;
     }
-    if (score >= 2 || (words.length === 1 && score === 1)) {
+    const minNeeded = words.length <= 2 ? words.length : Math.max(2, Math.ceil(words.length * 0.5));
+    if (score >= minNeeded) {
       scored.push({ ...item, score });
     }
   }

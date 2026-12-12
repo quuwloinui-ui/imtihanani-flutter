@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/data/subject_notes_2027.dart';
 import '../../core/storage/achievements_service.dart';
+import '../../core/storage/prefs_storage.dart';
 import '../../core/storage/study_streak_service.dart';
 import '../../widgets/celebration_overlay.dart';
 import '../../core/theme/app_theme.dart';
@@ -13,6 +15,7 @@ import '../notes/subject_notes_screen.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/quiz_repository.dart';
+import '../../widgets/skeleton_loader.dart';
 import '../../widgets/status_tag.dart';
 
 class StudyRoomScreen extends StatefulWidget {
@@ -37,8 +40,60 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
   List<Map<String, dynamic>> _friends = [];
   List<Map<String, dynamic>> _incomingRequests = [];
   final Set<String> _selectedFriendCodes = {};
+  Set<String> _hiddenRoomIds = {};
 
   Map<String, dynamic>? _activeRoom;
+
+  static const String _hiddenRoomsKey = 'study_room_hidden_ids_v1';
+
+  Set<String> _loadHiddenRoomIds() {
+    final raw = PrefsStorage.getString(_hiddenRoomsKey);
+    if (raw.isEmpty) return {};
+    try {
+      final list = jsonDecode(raw);
+      if (list is List) return list.map((e) => e.toString()).toSet();
+    } catch (_) { /* non-fatal fallback */ }
+    return {};
+  }
+
+  Future<void> _hideFinishedRoom(String roomId) async {
+    setState(() => _hiddenRoomIds.add(roomId));
+    await PrefsStorage.setString(_hiddenRoomsKey, jsonEncode(_hiddenRoomIds.toList()));
+  }
+
+  Future<void> _clearAllFinishedRooms() async {
+    final ids = _rooms
+        .where((r) => r['status'] == 'finished')
+        .map((r) => (r['id'] ?? '').toString())
+        .where((id) => id.isNotEmpty);
+    setState(() => _hiddenRoomIds.addAll(ids));
+    await PrefsStorage.setString(_hiddenRoomsKey, jsonEncode(_hiddenRoomIds.toList()));
+  }
+
+  (String winnerName, String winnerCode) _resolveWinner(Map<String, dynamic> room) {
+    var wName = (room['winnerName'] ?? '').toString().trim();
+    var wCode = (room['winnerCode'] ?? '').toString().trim();
+    if (wName.isNotEmpty || wCode.isNotEmpty) return (wName, wCode);
+    final members = ((room['members'] as List?) ?? [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (members.isEmpty) return ('', '');
+    // Prefer member who stayed (not left) or left last / highest duration
+    members.sort((a, b) {
+      final aActive = (a['status'] ?? '') != 'left' ? 1 : 0;
+      final bActive = (b['status'] ?? '') != 'left' ? 1 : 0;
+      if (aActive != bActive) return bActive.compareTo(aActive);
+      final aLeft = (a['leftAtMs'] as num?)?.toInt() ?? 0;
+      final bLeft = (b['leftAtMs'] as num?)?.toInt() ?? 0;
+      if (aLeft != bLeft) return bLeft.compareTo(aLeft);
+      final aDur = (a['durationSec'] as num?)?.toInt() ?? 0;
+      final bDur = (b['durationSec'] as num?)?.toInt() ?? 0;
+      return bDur.compareTo(aDur);
+    });
+    final top = members.first;
+    return ((top['name'] ?? '').toString().trim(), (top['code'] ?? '').toString().trim());
+  }
 
   // ─── وضع الدراسة الفردية (ادرس وحدك) ───
   bool _soloTab = true;
@@ -146,6 +201,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
   @override
   void initState() {
     super.initState();
+    _hiddenRoomIds = _loadHiddenRoomIds();
     _loadAll();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -266,7 +322,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
           _loadAll(silent: true);
         }
       }
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
   }
 
   Future<void> _loadAll({bool silent = false}) async {
@@ -641,7 +697,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
           if (_loading)
             const Padding(
               padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
+              child: SkeletonCard(lines: 4),
             )
           else ...[
             // ─── الغرفة النشطة / المنتظرة / المنتهية للتو ───
@@ -944,33 +1000,66 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
             ),
 
             // ─── سجل الغرف السابقة ───
-            if (_rooms.any((r) => r['status'] == 'finished')) ...[
+            if (_rooms.any((r) =>
+                r['status'] == 'finished' &&
+                !_hiddenRoomIds.contains((r['id'] ?? '').toString()))) ...[
               const SizedBox(height: 12),
-              Text(
-                '📊 سجل غرف الدراسة السابقة',
-                style: TextStyle(
-                    fontWeight: FontWeight.w800, fontSize: 14.5, color: c.text),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '📊 سجل غرف الدراسة السابقة',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 14.5, color: c.text),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _clearAllFinishedRooms,
+                    icon: Icon(Icons.delete_sweep_outlined, size: 18, color: c.muted),
+                    label: Text('مسح السجل', style: TextStyle(fontSize: 12, color: c.muted)),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
-              ..._rooms.where((r) => r['status'] == 'finished').take(8).map((r) {
-                final winner = (r['winnerName'] ?? '').toString();
-                final wonByMe =
-                    (r['winnerCode'] ?? '').toString().toLowerCase() == myCode;
+              ..._rooms
+                  .where((r) =>
+                      r['status'] == 'finished' &&
+                      !_hiddenRoomIds.contains((r['id'] ?? '').toString()))
+                  .take(12)
+                  .map((r) {
+                final roomId = (r['id'] ?? '').toString();
+                final (winner, winnerCode) = _resolveWinner(r);
+                final wonByMe = winnerCode.isNotEmpty && winnerCode.toLowerCase() == myCode;
+                final subtitleText = winner.isNotEmpty
+                    ? (wonByMe
+                        ? '🏆 أنت الفائز في هذه الجلسة ($winner)'
+                        : '🏆 الفائز (بقي أخيراً): $winner')
+                    : 'انتهت الجلسة';
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
+                    onTap: () => setState(() => _activeRoom = r),
                     leading: Icon(
-                      wonByMe ? Icons.emoji_events_rounded : Icons.timer_off_rounded,
-                      color: wonByMe ? c.gold : c.muted,
+                      wonByMe ? Icons.emoji_events_rounded : Icons.emoji_events_outlined,
+                      color: wonByMe ? c.gold : c.primary,
                     ),
                     title: Text((r['title'] ?? 'غرفة دراسة').toString(),
                         style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(winner.isNotEmpty
-                        ? '🏆 الفائز (خرج أخيراً): $winner'
-                        : 'انتهت الجلسة'),
-                    trailing: StatusTag(
-                      wonByMe ? 'فزت 🏆' : 'منتهية',
-                      tone: wonByMe ? TagTone.green : TagTone.neutral,
+                    subtitle: Text(subtitleText),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        StatusTag(
+                          wonByMe ? 'فزت 🏆' : (winner.isNotEmpty ? 'خسرت' : 'منتهية'),
+                          tone: wonByMe ? TagTone.green : TagTone.neutral,
+                        ),
+                        if (roomId.isNotEmpty)
+                          IconButton(
+                            tooltip: 'حذف الجلسة',
+                            icon: Icon(Icons.delete_outline_rounded, size: 20, color: c.error),
+                            onPressed: () => _hideFinishedRoom(roomId),
+                          ),
+                      ],
                     ),
                   ),
                 );
@@ -1411,9 +1500,9 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
-    final winnerName = (room['winnerName'] ?? '').toString();
+    final (winnerName, resolvedWinnerCode) = _resolveWinner(room);
     final wonByMe =
-        (room['winnerCode'] ?? '').toString().toLowerCase() == myCode;
+        resolvedWinnerCode.isNotEmpty && resolvedWinnerCode.toLowerCase() == myCode;
 
     return Card(
       child: Padding(

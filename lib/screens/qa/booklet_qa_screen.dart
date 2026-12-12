@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show File;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../repositories/quiz_repository.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/quiz_model.dart';
+import '../../widgets/skeleton_loader.dart';
 import '../../widgets/status_tag.dart';
 import 'booklet_qa_controller.dart';
 import 'widgets/booklet_qa_widgets.dart';
@@ -26,6 +28,7 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
   final _textCtrl = TextEditingController();
 
   late final BookletQaController _ctrl;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -40,6 +43,7 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _ctrl.dispose();
     _chapterCtrl.dispose();
     _textCtrl.dispose();
@@ -188,7 +192,15 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                     ),
                     const SizedBox(height: 10),
                     TextField(
-                      onChanged: _ctrl.setSearch,
+                      onChanged: (v) {
+                        _searchDebounce?.cancel();
+                        _searchDebounce = Timer(
+                          const Duration(milliseconds: 280),
+                          () {
+                            if (mounted) _ctrl.setSearch(v);
+                          },
+                        );
+                      },
                       decoration: const InputDecoration(
                         hintText: 'ابحث في الأسئلة أو الفصول…',
                         prefixIcon: Icon(Icons.search_rounded),
@@ -218,9 +230,11 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
               ),
               const SizedBox(height: 12),
               if (_ctrl.loading)
-                const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
+                const Column(
+                  children: [
+                    SkeletonCard(lines: 4),
+                    SkeletonCard(lines: 3),
+                  ],
                 )
               else if (filtered.isEmpty)
                 Card(

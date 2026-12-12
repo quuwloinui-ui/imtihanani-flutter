@@ -21,6 +21,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
     required this.onChallengeFriend,
     required this.onRespondChallenge,
     required this.onCreateQuiz,
+    this.onDeleteQuiz,
     required this.onPlayQuiz,
     required this.onShowLeaderboard,
     required this.onSelfTest,
@@ -33,6 +34,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
   final int nowMs;
   final TextEditingController friendCodeController;
   final VoidCallback onStartRandom, onAddFriend, onCreateQuiz, onSelfTest;
+  final Future<void> Function(OnlineQuizModel quiz)? onDeleteQuiz;
   final void Function(String, String) onChallengeFriend;
   final void Function(ChallengeModel, bool) onRespondChallenge;
   final Future<void> Function(OnlineQuizModel) onPlayQuiz;
@@ -506,6 +508,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
                         children: [
                           StatusTag('⏱ ${quiz.mins} دقيقة',
                               tone: TagTone.neutral),
+                          const StatusTag('🌐 مفتوحة 24 ساعة', tone: TagTone.green),
                           StatusTag(
                               '📅 ${Formatters.formatDateTime(quiz.start)}',
                               tone: TagTone.neutral),
@@ -528,7 +531,15 @@ class OnlineQuizzesTabs extends StatelessWidget {
                             onPressed: () => onShowLeaderboard(quiz),
                             icon:
                                 const Icon(Icons.leaderboard_rounded, size: 18),
-                            label: const Text('المتصدرون'))
+                            label: const Text('المتصدرون')),
+                        if (isManager && onDeleteQuiz != null) ...[
+                          const SizedBox(width: 6),
+                          IconButton(
+                            tooltip: 'حذف البطولة',
+                            onPressed: () => onDeleteQuiz!(quiz),
+                            icon: Icon(Icons.delete_outline_rounded, color: colors.error),
+                          ),
+                        ]
                       ]),
                     ]));
           }),

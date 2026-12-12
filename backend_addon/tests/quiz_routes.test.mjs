@@ -621,3 +621,11 @@ test("/api/study-room/random: matches 2 different students 1v1, never self", asy
   assert.equal(p2.body.room.status, "active");
   assert.equal(p2.body.room.members.length, 2);
 });
+
+test("detectIraqiSubject respects word boundaries and findRelevantMinisterialRefs normalizes Arabic", () => {
+  assert.equal(H.detectIraqiSubject("أريد بحث عن خطة الدراسة"), "عام");
+  assert.equal(H.detectIraqiSubject("كم ساعة أدرس اليوم"), "عام");
+  assert.equal(H.detectIraqiSubject("ما هو الحث الكهرومغناطيسي"), "الفيزياء");
+  const refs = H.findRelevantMinisterialRefs("اشرح تاثير الايون المشترك", []);
+  assert.ok(refs.length >= 1);
+});

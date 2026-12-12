@@ -82,6 +82,7 @@ class _MainShellState extends State<MainShell> {
     if (role == 'student') {
       return const [
         _TabDef('home', 'الرئيسية', Icons.grid_view_rounded),
+        _TabDef('ex', 'الامتحانات', Icons.assignment_rounded),
         _TabDef('min', 'الوزاريات', Icons.verified_rounded),
         _TabDef('sr', 'غرفة الدراسة', Icons.timer_rounded),
         _TabDef('ai', 'المساعد', Icons.auto_awesome_rounded),
@@ -123,7 +124,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   String? _parentTabOf(String t, String role) {
-    if (role == 'student' && ['ex', 'qa', 'qz', 'sch', 'notes', 'mistakes', 'min_sim', 'sr_notes', 'dream', 'badges', 'night_rev'].contains(t)) return 'home';
+    if (role == 'student' && ['qa', 'qz', 'sch', 'notes', 'mistakes', 'min_sim', 'sr_notes', 'dream', 'badges', 'night_rev'].contains(t)) return 'home';
     if (['st', 'gp', 'tm'].contains(t)) return 'st';
     if (['ax', 'gr', 'mr'].contains(t)) return 'ax';
     if ((t == 'qz' || t == 'min' || t == 'sr') && AppConstants.isManager(role)) return 'ax';
@@ -265,13 +266,13 @@ class _MainShellState extends State<MainShell> {
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           child: Container(
             decoration: BoxDecoration(
-              color: c.surface,
+              color: c.surface.withValues(alpha: 0.96),
               borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: c.border),
+              border: Border.all(color: c.border.withValues(alpha: 0.32)),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  blurRadius: 18,
+                  color: Colors.black.withValues(alpha: 0.14),
+                  blurRadius: 20,
                   offset: const Offset(0, 6),
                 ),
               ],

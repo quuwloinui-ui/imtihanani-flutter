@@ -30,6 +30,8 @@ class QuizRepository extends BaseRepository {
 
   Future<Map<String, dynamic>> createQuiz(Map<String, dynamic> body) =>
       api.post('quiz', body);
+  Future<Map<String, dynamic>> deleteQuiz(String quizId) =>
+      api.post('quiz/delete', {'id': quizId});
   Future<Map<String, dynamic>> generateFromBooklet(Map<String, dynamic> body) =>
       api.post('quiz/generate-from-booklet', body);
   Future<Map<String, dynamic>> submitQuiz(Map<String, dynamic> body) =>

@@ -11,7 +11,8 @@ class AppConfig {
   /// معرّف عميل Google OAuth للتحقق من تسجيل الدخول بحساب Google (اختياري)
   static const String googleServerClientId = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
-    defaultValue: '',
+    defaultValue:
+        '443004357905-s0aavhuk16v37g7f40i46572r44v9t3l.apps.googleusercontent.com',
   );
 
   static const String oneSignalAppId = String.fromEnvironment(

@@ -68,6 +68,7 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   }
 
   Future<void> _loadCloudForSubject(String subject, {bool force = false}) async {
+    await ensureMinisterialQuestionsLoaded();
     if (!force && _cloudCache.containsKey(subject)) return;
     if (mounted) setState(() => _loadingCloud = true);
     try {

@@ -72,7 +72,7 @@ class SelfTestController extends ChangeNotifier {
           .whereType<Map>()
           .map((e) => BankQuestionModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-    } catch (_) {}
+    } catch (e, st) { AppLog.error('self_test_controller', e, st); }
     if (_disposed) return;
     final seen = cloud.map((q) => q.text.trim()).toSet();
     final local = LocalBankExporter.allBankQuestions()
@@ -143,7 +143,7 @@ class SelfTestController extends ChangeNotifier {
 
   void startQuestionTimer() {
     _qTimer?.cancel();
-    qRemainingSec = questionSeconds;
+    qRemainingSec = selectedMinutes * 60;
     _qTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_disposed || selectedSubject == null || result != null) return;
       if (qRemainingSec > 1) {
@@ -151,7 +151,11 @@ class SelfTestController extends ChangeNotifier {
         _notify();
       } else {
         _qTimer?.cancel();
-        final qs = all.where((q) => q.subject == selectedSubject).toList();
+        final qs = all
+            .where((q) =>
+                q.subject == selectedSubject &&
+                (selectedChapter == null || q.chapter == selectedChapter))
+            .toList();
         if (qIndex < qs.length) {
           revealBookletAnswer(qs[qIndex], timedOut: true);
         }

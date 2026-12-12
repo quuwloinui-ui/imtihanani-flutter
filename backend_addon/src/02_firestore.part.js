@@ -67,6 +67,34 @@ async function fget(env, col, id, fields) {
   if (!r.ok) throw new Error("db get " + r.status);
   return toDoc(await r.json());
 }
+/** جلب عدة مستندات بطلب واحد (:batchGet) لتفادي مشكلة N+1 */
+async function fbatchGet(env, col, ids, fields) {
+  const uniq = [...new Set((ids || []).filter(Boolean))];
+  if (!uniq.length) return [];
+  const t = await getToken(env);
+  const out = [];
+  for (let i = 0; i < uniq.length; i += 100) {
+    const chunk = uniq.slice(i, i + 100);
+    const body = { documents: chunk.map((id) => "projects/" + t.project + "/databases/(default)/documents/" + col + "/" + eid(id)) };
+    if (fields && fields.length) body.mask = { fieldPaths: fields };
+    try {
+      const r = await F(env, "POST", ":batchGet", body);
+      if (r.ok) {
+        const rows = await r.json();
+        if (Array.isArray(rows)) {
+          for (const row of rows) if (row && row.found) out.push(toDoc(row.found));
+          continue;
+        }
+      }
+    } catch (_) { /* non-fatal */ }
+    for (let j = 0; j < chunk.length; j += 10) {
+      const subChunk = chunk.slice(j, j + 10);
+      const fallback = await Promise.all(subChunk.map((id) => fget(env, col, id, fields).catch(() => null)));
+      for (const d of fallback) if (d) out.push(d);
+    }
+  }
+  return out;
+}
 async function fset(env, col, id, obj) {
   const r = await F(env, "PATCH", "/" + col + "/" + eid(id), { fields: encF(obj) });
   if (!r.ok) throw new Error("db set " + r.status + " " + (await r.text()).slice(0, 120));
@@ -93,7 +121,7 @@ async function fq(env, col, where, limit, desc, sel) {
     if (sel) sq.select = { fields: sel.map((f) => ({ fieldPath: f })) };
     return sq;
   };
-  const run = async (sq) => { const t = await getToken(env); return fetch(BASE(t) + ":runQuery", { method: "POST", headers: { authorization: "Bearer " + t.token, "content-type": "application/json" }, body: JSON.stringify({ structuredQuery: sq }) }); };
+  const run = (sq) => F(env, "POST", ":runQuery", { structuredQuery: sq });
   let ordered = !!desc;
   let r = await run(build(ordered));
   if (!r.ok && ordered) { console.error("fq: ordered query rejected, falling back", col, r.status); ordered = false; r = await run(build(false)); } // احتياط: لو رفض Firestore الترتيب نرجع للسلوك القديم

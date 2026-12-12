@@ -21,16 +21,23 @@ async function api(env, req, url) {
     if (!idToken && !accessToken) return bad("رمز Google مفقود");
     let gj = {};
     let ok = false;
+    // معرّفات عملاء Google المسموحة (مفصولة بفواصل). بدونها نرفض الدخول (نفشل بأمان).
+    const allowedAud = String(env.GOOGLE_SERVER_CLIENT_ID || env.GOOGLE_CLIENT_IDS || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (!allowedAud.length) { console.error("login/google: GOOGLE_SERVER_CLIENT_ID غير مضبوط"); return bad("تسجيل Google غير مفعّل على الخادم", 503); }
     if (idToken) {
       const gr = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
       gj = await gr.json().catch(() => ({}));
-      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== "false";
+      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== "false" && gj.email_verified !== false && allowedAud.includes(String(gj.aud || ""));
     } else if (accessToken) {
-      const gr = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-        headers: { Authorization: "Bearer " + accessToken },
-      });
-      gj = await gr.json().catch(() => ({}));
-      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== false;
+      // رمز الوصول: نتحقق من الجمهور (aud/azp) عبر tokeninfo قبل قبوله
+      const tr = await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(accessToken));
+      const tj = await tr.json().catch(() => ({}));
+      const audOk = tr.ok && (allowedAud.includes(String(tj.aud || "")) || allowedAud.includes(String(tj.azp || "")));
+      if (audOk) {
+        const gr = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + accessToken } });
+        gj = await gr.json().catch(() => ({}));
+        ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== false && gj.email_verified !== "false" && String(gj.sub) === String(tj.sub || tj.user_id || gj.sub);
+      }
     }
     if (!ok) return bad("فشل التحقق من حساب Google", 401);
     const code = "g_" + String(gj.sub).slice(-10).toLowerCase();
@@ -57,6 +64,7 @@ async function api(env, req, url) {
   if (p === "/api/login/guest" && req.method === "POST") {
     const ip = req.headers.get("CF-Connecting-IP") || "x";
     if (!ipRate("login|" + ip, 2500, 60000)) return bad("طلبات كثيرة، حاول بعد قليل", 429);
+    if (!ipRate("guest_new|" + ip, 5, 600000)) return bad("طلبات كثيرة، حاول بعد قليل", 429); // منع توليد ضيوف بلا حد
     const guestCode = "guest_" + genCode(6).toLowerCase();
     const guestUser = { code: guestCode, name: "طالب تجريبي", role: "guest", gids: [], tg: false, locked: false };
     const tok = await mkToken(env, { r: "guest", n: guestUser.name, c: guestCode, e: Date.now() + 86400000 });

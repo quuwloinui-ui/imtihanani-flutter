@@ -130,7 +130,7 @@ class AchievementsService {
         return decoded.map(
             (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
       }
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
     return {};
   }
 
@@ -142,7 +142,7 @@ class AchievementsService {
       if (decoded is List) {
         return decoded.map((e) => e.toString()).toSet();
       }
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
     return {};
   }
 

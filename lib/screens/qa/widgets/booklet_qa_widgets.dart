@@ -891,8 +891,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
       (3, 'تسميع صوتي', Icons.mic_rounded),
     ];
 
-    // True/False statement derivation for MCQ questions
-    int tfProposedIdx = 0;
+    // True/False statement derivation for ALL questions (MCQ + written)
     bool tfIsTrueStatement = true;
     String tfStatement = '';
     if (q.options.isNotEmpty) {
@@ -901,13 +900,47 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
           : 0;
       final showTrue = q.id.hashCode.isEven || q.options.length < 2;
       if (showTrue) {
-        tfProposedIdx = safeCorrect;
         tfIsTrueStatement = true;
+        tfStatement = q.options[safeCorrect];
       } else {
-        tfProposedIdx = (safeCorrect + 1) % q.options.length;
         tfIsTrueStatement = false;
+        tfStatement = q.options[(safeCorrect + 1) % q.options.length];
       }
-      tfStatement = q.options[tfProposedIdx];
+    } else {
+      final trueAns = q.modelAnswer.trim();
+      final showTrue = q.id.hashCode.isEven;
+      if (showTrue || trueAns.isEmpty) {
+        tfIsTrueStatement = true;
+        tfStatement = trueAns.isNotEmpty ? trueAns : 'راجع الجواب النموذجي في الملزمة';
+      } else {
+        // Pick a plausible distractor from the same chapter or subject
+        String? distractor;
+        final sameChap = ctrl.questions.where((other) =>
+            other.id != q.id &&
+            other.subject == q.subject &&
+            other.chapter == q.chapter &&
+            other.modelAnswer.trim().isNotEmpty &&
+            other.modelAnswer.trim() != trueAns).toList();
+        if (sameChap.isNotEmpty) {
+          distractor = sameChap[q.id.hashCode.abs() % sameChap.length].modelAnswer.trim();
+        } else {
+          final sameSubj = ctrl.questions.where((other) =>
+              other.id != q.id &&
+              other.subject == q.subject &&
+              other.modelAnswer.trim().isNotEmpty &&
+              other.modelAnswer.trim() != trueAns).toList();
+          if (sameSubj.isNotEmpty) {
+            distractor = sameSubj[q.id.hashCode.abs() % sameSubj.length].modelAnswer.trim();
+          }
+        }
+        if (distractor != null && distractor.isNotEmpty) {
+          tfIsTrueStatement = false;
+          tfStatement = distractor;
+        } else {
+          tfIsTrueStatement = true;
+          tfStatement = trueAns;
+        }
+      }
     }
 
     return Card(
@@ -1128,14 +1161,12 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                       onTap: (!answered && !ctrl.checking)
                           ? () {
                               setState(() => _tfPicked = true);
-                              if (q.options.isNotEmpty) {
-                                final submitIdx = tfIsTrueStatement
-                                    ? (correctIdx >= 0 ? correctIdx : tfProposedIdx)
-                                    : tfProposedIdx;
-                                ctrl.submitSoloMcq(q, submitIdx);
-                              } else {
-                                ctrl.submitSoloWritten(q, 'صح');
-                              }
+                              ctrl.submitSoloTrueFalse(
+                                q,
+                                pickedTrue: true,
+                                statementIsTrue: tfIsTrueStatement,
+                                statementText: tfStatement,
+                              );
                             }
                           : null,
                       borderRadius: BorderRadius.circular(16),
@@ -1174,18 +1205,12 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                       onTap: (!answered && !ctrl.checking)
                           ? () {
                               setState(() => _tfPicked = false);
-                              if (q.options.isNotEmpty) {
-                                final wrongIdx = (correctIdx == 0 &&
-                                        q.options.length > 1)
-                                    ? 1
-                                    : 0;
-                                final submitIdx = !tfIsTrueStatement
-                                    ? (correctIdx >= 0 ? correctIdx : 0)
-                                    : wrongIdx;
-                                ctrl.submitSoloMcq(q, submitIdx);
-                              } else {
-                                ctrl.submitSoloWritten(q, 'خطأ');
-                              }
+                              ctrl.submitSoloTrueFalse(
+                                q,
+                                pickedTrue: false,
+                                statementIsTrue: tfIsTrueStatement,
+                                statementText: tfStatement,
+                              );
                             }
                           : null,
                       borderRadius: BorderRadius.circular(16),

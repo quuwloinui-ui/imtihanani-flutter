@@ -337,6 +337,7 @@ class _ThemeMixerSheetState extends State<ThemeMixerSheet> {
             ),
           ),
         );
+        if (!mounted) return;
         if (chosen != null) onPicked(chosen);
       },
       child: Container(

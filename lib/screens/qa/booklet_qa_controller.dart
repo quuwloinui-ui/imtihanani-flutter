@@ -198,6 +198,31 @@ class BookletQaController extends ChangeNotifier {
     }
   }
 
+  Future<void> submitSoloTrueFalse(
+    BankQuestionModel q, {
+    required bool pickedTrue,
+    required bool statementIsTrue,
+    required String statementText,
+  }) async {
+    if (checking || isQuestionAnswered(q.id)) return;
+    final ok = pickedTrue == statementIsTrue;
+    final realAns = q.modelAnswer.trim().isNotEmpty
+        ? q.modelAnswer.trim()
+        : (q.correctIndex >= 0 && q.correctIndex < q.options.length
+            ? q.options[q.correctIndex]
+            : statementText);
+    final feedback = ok
+        ? 'إجابة صحيحة! ${statementIsTrue ? "العبارة مطابقة للمنهج" : "العبارة المعروضة كانت خاطئة"} — الجواب النموذجي: $realAns'
+        : 'إجابة خاطئة. ${statementIsTrue ? "العبارة المعروضة صحيحة" : "العبارة المعروضة خاطئة"} — الجواب النموذجي: $realAns';
+    _applyGradeResult(q.id, {
+      'correct': ok,
+      'score': ok ? q.points : 0,
+      'feedback': feedback,
+      'correctIndex': q.correctIndex,
+    });
+    _notify();
+  }
+
   Future<void> submitSoloWritten(BankQuestionModel q, String answer) async {
     final trimmed = answer.trim();
     if (trimmed.isEmpty) {
@@ -205,6 +230,11 @@ class BookletQaController extends ChangeNotifier {
       return;
     }
     if (checking || isQuestionAnswered(q.id)) return;
+    if (LocalBankExporter.isLocalQuestionId(q.id)) {
+      _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, answer: trimmed));
+      _notify();
+      return;
+    }
     checking = true;
     _notify();
     try {

@@ -106,6 +106,7 @@ wrangler pages secret put BOT_TOKEN --project-name chem-exam
 wrangler pages secret put WEBHOOK_SECRET --project-name chem-exam
 wrangler pages secret put BOT_USERNAME --project-name chem-exam
 wrangler pages secret put GEMINI_API_KEY --project-name chem-exam
+wrangler pages secret put GOOGLE_SERVER_CLIENT_ID --project-name chem-exam   # مطلوب: معرّف عميل Google (Web). عدة معرّفات مفصولة بفواصل. بدونه يُرفض تسجيل Google
 wrangler pages secret put ONESIGNAL_APP_ID --project-name chem-exam
 wrangler pages secret put ONESIGNAL_API_KEY --project-name chem-exam
 ```

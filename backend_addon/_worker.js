@@ -230,6 +230,34 @@ async function fget(env, col, id, fields) {
   if (!r.ok) throw new Error("db get " + r.status);
   return toDoc(await r.json());
 }
+/** جلب عدة مستندات بطلب واحد (:batchGet) لتفادي مشكلة N+1 */
+async function fbatchGet(env, col, ids, fields) {
+  const uniq = [...new Set((ids || []).filter(Boolean))];
+  if (!uniq.length) return [];
+  const t = await getToken(env);
+  const out = [];
+  for (let i = 0; i < uniq.length; i += 100) {
+    const chunk = uniq.slice(i, i + 100);
+    const body = { documents: chunk.map((id) => "projects/" + t.project + "/databases/(default)/documents/" + col + "/" + eid(id)) };
+    if (fields && fields.length) body.mask = { fieldPaths: fields };
+    try {
+      const r = await F(env, "POST", ":batchGet", body);
+      if (r.ok) {
+        const rows = await r.json();
+        if (Array.isArray(rows)) {
+          for (const row of rows) if (row && row.found) out.push(toDoc(row.found));
+          continue;
+        }
+      }
+    } catch (_) { /* non-fatal */ }
+    for (let j = 0; j < chunk.length; j += 10) {
+      const subChunk = chunk.slice(j, j + 10);
+      const fallback = await Promise.all(subChunk.map((id) => fget(env, col, id, fields).catch(() => null)));
+      for (const d of fallback) if (d) out.push(d);
+    }
+  }
+  return out;
+}
 async function fset(env, col, id, obj) {
   const r = await F(env, "PATCH", "/" + col + "/" + eid(id), { fields: encF(obj) });
   if (!r.ok) throw new Error("db set " + r.status + " " + (await r.text()).slice(0, 120));
@@ -256,7 +284,7 @@ async function fq(env, col, where, limit, desc, sel) {
     if (sel) sq.select = { fields: sel.map((f) => ({ fieldPath: f })) };
     return sq;
   };
-  const run = async (sq) => { const t = await getToken(env); return fetch(BASE(t) + ":runQuery", { method: "POST", headers: { authorization: "Bearer " + t.token, "content-type": "application/json" }, body: JSON.stringify({ structuredQuery: sq }) }); };
+  const run = (sq) => F(env, "POST", ":runQuery", { structuredQuery: sq });
   let ordered = !!desc;
   let r = await run(build(ordered));
   if (!r.ok && ordered) { console.error("fq: ordered query rejected, falling back", col, r.status); ordered = false; r = await run(build(false)); } // احتياط: لو رفض Firestore الترتيب نرجع للسلوك القديم
@@ -345,7 +373,7 @@ async function botName(env) {
   if (env.BOT_USERNAME) return String(env.BOT_USERNAME).replace(/^@/, "");
   const m = MEM.get("botname");
   if (m && m.e > Date.now()) return m.v;
-  try { const j = await (await tg(env, "getMe")).json(); if (j.ok) { MEM.set("botname", { v: j.result.username, e: Date.now() + 3600000 }); return j.result.username; } } catch (e) {}
+  try { const j = await (await tg(env, "getMe")).json(); if (j.ok) { MEM.set("botname", { v: j.result.username, e: Date.now() + 3600000 }); return j.result.username; } } catch (e) { /* non-fatal */ }
   return "";
 }
 
@@ -437,7 +465,7 @@ async function login(env, req, b) {
   const pw = String(b.n || "");
   if (!code || !pw) return bad("أدخل الكود والاسم");
   // قيد صارم على المحاولات الخاطئة فقط: 3 محاولات خاطئة كل 10 دقائق لكل جهاز/IP (الدخول الصحيح لا يُقيّد)
-  const lims = [{ k: failKey(req, code), max: 3 }, { k: "adm_ip|" + ip, max: 3 }, { k: "code|" + code, max: 6 }];
+  const lims = [{ k: failKey(req, code), max: 3 }, { k: "adm_ip|" + ip, max: 3 }, { k: "code|" + code, max: (code === "owner" || code === "admin") ? 60 : 6 }];
   if (await rlBlocked(env, lims)) return bad("تجاوزت الحد المسموح للمحاولات الخاطئة (3 محاولات كل 10 دقائق). حاول بعد 10 دقائق.", 429);
   /** @type {any} */
   let user = null;
@@ -451,7 +479,9 @@ async function login(env, req, b) {
       let match = false;
       if (u.role === "assistant") match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : !!(env.ASSIST_PASS && teq(pw, env.ASSIST_PASS));
       else if (u.role === "deputy" || u.role === "teacher" || u.role === "group_admin") match = hp && teq(await pwHash(pw, u.pws), u.pwh);
-      else if (u.role === "grader") match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : norm(pw) === norm(u.name); // مصحح قديم بلا كلمة مرور: يبقى بالاسم حتى يضبط المدير له كلمة مرور
+      else if (u.role === "grader") {
+        match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : teq(pw, String(u.name || ""));
+      }
       else {
         return bad("تم إيقاف دخول الطلاب بالكود. يرجى التسجيل والدخول عبر حساب Google.", 403);
       }
@@ -823,16 +853,23 @@ async function api(env, req, url) {
     if (!idToken && !accessToken) return bad("رمز Google مفقود");
     let gj = {};
     let ok = false;
+    // معرّفات عملاء Google المسموحة (مفصولة بفواصل). بدونها نرفض الدخول (نفشل بأمان).
+    const allowedAud = String(env.GOOGLE_SERVER_CLIENT_ID || env.GOOGLE_CLIENT_IDS || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (!allowedAud.length) { console.error("login/google: GOOGLE_SERVER_CLIENT_ID غير مضبوط"); return bad("تسجيل Google غير مفعّل على الخادم", 503); }
     if (idToken) {
       const gr = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
       gj = await gr.json().catch(() => ({}));
-      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== "false";
+      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== "false" && gj.email_verified !== false && allowedAud.includes(String(gj.aud || ""));
     } else if (accessToken) {
-      const gr = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-        headers: { Authorization: "Bearer " + accessToken },
-      });
-      gj = await gr.json().catch(() => ({}));
-      ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== false;
+      // رمز الوصول: نتحقق من الجمهور (aud/azp) عبر tokeninfo قبل قبوله
+      const tr = await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(accessToken));
+      const tj = await tr.json().catch(() => ({}));
+      const audOk = tr.ok && (allowedAud.includes(String(tj.aud || "")) || allowedAud.includes(String(tj.azp || "")));
+      if (audOk) {
+        const gr = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + accessToken } });
+        gj = await gr.json().catch(() => ({}));
+        ok = gr.ok && Boolean(gj.sub) && gj.email_verified !== false && gj.email_verified !== "false" && String(gj.sub) === String(tj.sub || tj.user_id || gj.sub);
+      }
     }
     if (!ok) return bad("فشل التحقق من حساب Google", 401);
     const code = "g_" + String(gj.sub).slice(-10).toLowerCase();
@@ -859,6 +896,7 @@ async function api(env, req, url) {
   if (p === "/api/login/guest" && req.method === "POST") {
     const ip = req.headers.get("CF-Connecting-IP") || "x";
     if (!ipRate("login|" + ip, 2500, 60000)) return bad("طلبات كثيرة، حاول بعد قليل", 429);
+    if (!ipRate("guest_new|" + ip, 5, 600000)) return bad("طلبات كثيرة، حاول بعد قليل", 429); // منع توليد ضيوف بلا حد
     const guestCode = "guest_" + genCode(6).toLowerCase();
     const guestUser = { code: guestCode, name: "طالب تجريبي", role: "guest", gids: [], tg: false, locked: false };
     const tok = await mkToken(env, { r: "guest", n: guestUser.name, c: guestCode, e: Date.now() + 86400000 });
@@ -911,7 +949,7 @@ async function api(env, req, url) {
     if (new TextDecoder().decode(new Uint8Array(buf, 0, 4)) !== "%PDF") return bad("الملف ليس PDF");
     const id = genCode(20), name = String(url.searchParams.get("n") || "results.pdf").replace(/[\\/:*?"<>|\r\n]+/g, "_").slice(0, 120), at = Date.now();
     let saved = false;
-    if (env.R2) { try { await env.R2.put("dl/" + id, buf, { httpMetadata: { contentType: "application/pdf" }, customMetadata: { at: String(at), name, c: A.c } }); saved = true; } catch (x) {} }
+    if (env.R2) { try { await env.R2.put("dl/" + id, buf, { httpMetadata: { contentType: "application/pdf" }, customMetadata: { at: String(at), name, c: A.c } }); saved = true; } catch (x) { /* non-fatal */ } }
     if (!saved) { // بديل بدون R2: أجزاء 450KB في Firestore
       try {
         const CH = 450000, n = Math.ceil(buf.byteLength / CH);
@@ -924,7 +962,7 @@ async function api(env, req, url) {
       const M = await fq(env, "dlm", null, 50);
       for (const m of M.filter((m) => Date.now() - Number(m.at || 0) > 3600000)) { for (let k = 0; k < (m.n || 0); k++) await fdel(env, "dlc", m.id + "_" + k); await fdel(env, "dlm", m.id); }
       if (env.R2) { const L = await env.R2.list({ prefix: "dl/", limit: 200, include: ["customMetadata"] }); const old = L.objects.filter((o) => Date.now() - Number((o.customMetadata || {}).at || 0) > 3600000).map((o) => o.key); if (old.length) await env.R2.delete(old); }
-    } catch (x) {}
+    } catch (x) { /* non-fatal */ }
     return J({ id });
   }
   if (p === "/api/sendimg" && req.method === "POST" && A.r === "grader") {
@@ -1777,13 +1815,17 @@ if (p === "/api/ai/profile" && req.method === "GET") {
 // 1) المساعد الذكي المخصص لمنهج السادس إعدادي في العراق (نص + صور للتصحيح): POST /api/ai/ask
 if (p === "/api/ai/ask" && req.method === "POST") {
   if (A.r !== "student" && !ipRate("ai|" + A.c, 30, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+  if (A.r === "guest") { // الضيف: حدود على الجهاز/IP (لا يكفي حد كل ضيف لأن الضيوف يُنشَؤون بلا كلفة) + سقف عام
+    const gip = req.headers.get("CF-Connecting-IP") || "x";
+    if (!ipRate("ai_guest_min|" + gip, 3, 60000) || !ipRate("ai_guest_day|" + gip, 20, 86400000) || !ipRate("ai_guest_all", 600, 3600000)) return bad("حدّ الاستخدام التجريبي بلا حساب. سجّل بحساب Google للمتابعة.", 429);
+  }
   if (A.r === "student" && typeof examsFor === "function") {
     const now = Date.now();
     const exList = await examsFor(env, A).catch(() => []);
     for (const ex of exList) {
       if (isOpen(ex, now)) {
-        const sub = await fget(env, "sub", ex.id + "_" + A.c).catch(() => null);
-        if (!sub) {
+        const sub = await fget(env, "sub", sid(ex.id, A.c)).catch(() => null);
+        if (!sub || !sub.done) {
           return J({ reply: "خلص امتحان وتعال 😅", blockedByExam: true });
         }
       }
@@ -1879,7 +1921,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   const minRefs = findRelevantMinisterialRefs(msg, qbankCached);
   if (minRefs.length) {
     const refText = minRefs
-      .map((rf, idx) => `${idx + 1}) [${rf.subject} - ${rf.chapter} | ${rf.year}] س: ${rf.q} | الحل المعتمد: ${rf.a}`)
+      .map((rf, idx) => `${idx + 1}) [${rf.subject} - ${rf.chapter} | ${rf.year}] س: ${rf.q} | مرجع مرشح (تحقق من مطابقته لسؤال الطالب): ${rf.a}`)
       .join("\n");
     sysPromptLines.push("مراجع وزارية مطابقة من بنك الأسئلة ومركز الفحص (استند إليها في الدقة وذكر السنة إن طابقت سؤال الطالب):\n" + refText);
   }
@@ -1921,7 +1963,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
       const partsOut = imgRes.json?.candidates?.[0]?.content?.parts || [];
       const imgPart = partsOut.find((pt) => pt?.inlineData?.data);
       if (imgPart) generatedImage = String(imgPart.inlineData.data);
-    } catch (_) {}
+    } catch (_) { /* non-fatal */ }
   }
   let trialRemaining = null;
   if (A.r === "student" && aiRes.ok && studentProf) {
@@ -2330,7 +2372,7 @@ if (p === "/api/bank/delete" && req.method === "POST") {
     if (cfCache && typeof SH === "function") {
       await cfCache.delete(SH("qbank"));
     }
-  } catch (_) {}
+  } catch (_) { /* non-fatal */ }
   return J({ ok: true, id: ids[0], deletedCount: ids.length });
 }
 
@@ -2407,7 +2449,7 @@ if (p === "/api/bank/check" && req.method === "POST") {
   );
   const j = chkRes.json || {};
   let out = {};
-  try { out = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+  try { out = JSON.parse(j?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) { /* non-fatal */ }
   const ok = !!out.correct;
   let profileSummary = null;
   if (A.r === "student") {
@@ -2698,7 +2740,7 @@ if (p === "/api/ai/recite-check" && req.method === "POST") {
       getGeminiModelChain(env, false)
     );
     let parsed = {};
-    try { parsed = JSON.parse(recRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+    try { parsed = JSON.parse(recRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) { /* non-fatal */ }
     if (["correct", "half", "wrong"].includes(String(parsed.verdict || ""))) {
       verdict = String(parsed.verdict);
       score = verdict === "correct" ? 10 : (verdict === "half" ? 5 : 0);
@@ -2749,7 +2791,7 @@ if (p === "/api/ai/schedule" && req.method === "POST") {
       getGeminiModelChain(env, false)
     );
     let parsed = {};
-    try { parsed = JSON.parse(schRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) {}
+    try { parsed = JSON.parse(schRes.json?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"); } catch (_) { /* non-fatal */ }
     if (Array.isArray(parsed.days) && parsed.days.length) days = parsed.days;
     if (parsed.summaryBySubject && typeof parsed.summaryBySubject === "object") summaryBySubject = parsed.summaryBySubject;
     if (parsed.advice) advice = cleanAiReplyText(String(parsed.advice));
@@ -3132,8 +3174,9 @@ async function health(env) {
 }
 
 // @ts-check
+function bgRun(ctx, promise) { try { if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(Promise.resolve(promise).catch(() => {})); } catch (_) { /* non-fatal */ } }
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.pathname;
     const ok = !!env.WEBHOOK_SECRET && teq(request.headers.get("x-admin-key") || url.searchParams.get("k") || "", env.WEBHOOK_SECRET);
@@ -3165,7 +3208,7 @@ export default {
         out.headers.set("x-request-id", reqId);
         out.headers.set("server-timing", "total;dur=" + dur);
         if (res.status >= 500 || dur > 1500) {
-          console.log(JSON.stringify({ level: res.status >= 500 ? "error" : "warn", type: "http_obs", reqId, method: request.method, path: p, status: res.status, durationMs: dur }));
+          bgRun(ctx, Promise.resolve().then(() => console.log(JSON.stringify({ level: res.status >= 500 ? "error" : "warn", type: "http_obs", reqId, method: request.method, path: p, status: res.status, durationMs: dur }))));
         }
         return out;
       }
@@ -3365,8 +3408,8 @@ function buildStudentAiContext(prof, user) {
 }
 
 // ===== محرك المنهج العراقي وضوابط مركز الفحص + توجيه أحدث نماذج Gemini =====
-const GEMINI_LATEST_TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
-const GEMINI_LATEST_REASONING_MODELS = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_LATEST_TEXT_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
+const GEMINI_LATEST_REASONING_MODELS = ["gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"];
 const GEMINI_LATEST_IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-2.5-flash-image"];
 
 function getGeminiModelChain(env, isHeavyReasoning) {
@@ -3378,10 +3421,14 @@ function getGeminiModelChain(env, isHeavyReasoning) {
 
 async function callGeminiWithFallback(apiKey, payload, models) {
   const list = Array.isArray(models) && models.length ? models : GEMINI_LATEST_TEXT_MODELS;
+  const totalBudgetMs = 32000;
+  const deadline = Date.now() + totalBudgetMs;
   let lastJson = {};
   let lastStatus = 500;
   let lastModel = list[0];
   for (const model of list) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1500) break;
     lastModel = model;
     const cbKey = "gemini:" + model;
     if (typeof cbCanRun === "function" && !cbCanRun(cbKey)) continue;
@@ -3394,7 +3441,7 @@ async function callGeminiWithFallback(apiKey, payload, models) {
           headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify(payload),
         },
-        25000
+        Math.min(14000, remaining)
       );
       lastStatus = r.status;
       const j = await r.json().catch(() => ({}));
@@ -3404,7 +3451,9 @@ async function callGeminiWithFallback(apiKey, payload, models) {
         if (typeof cbSuccess === "function") cbSuccess(cbKey);
         return { ok: true, status: r.status, json: j, modelUsed: model };
       }
-      if (r.status === 429 || r.status >= 500) {
+      if (r.status === 404) {
+        if (typeof cbFailure === "function") cbFailure(cbKey, "HTTP 404", 1, 120000);
+      } else if (r.status === 429 || r.status >= 500) {
         if (typeof cbFailure === "function") cbFailure(cbKey, "HTTP " + r.status, 3, 20000);
       }
       // إذا كان الخطأ بسبب عدم توفر النموذج أو الضغط (404/429/500/503/504) ننتقل تلقائياً للنموذج التالي
@@ -3418,15 +3467,37 @@ async function callGeminiWithFallback(apiKey, payload, models) {
   return { ok: false, status: lastStatus, json: lastJson, modelUsed: lastModel };
 }
 
+function _arTokens(normStr) {
+  const raw = normStr.split(/[\s،؟.,!()\-:؛"']+/).filter(Boolean);
+  const out = new Set();
+  for (const w of raw) {
+    out.add(w);
+    if (w.length > 3 && w.startsWith("ال")) out.add(w.slice(2));
+  }
+  return out;
+}
+function _hasWord(tokens, phrases, rawNorm) {
+  for (const p of phrases) {
+    if (p.includes(" ")) { if (rawNorm.includes(p)) return true; }
+    else if (tokens.has(p)) return true;
+    else {
+      for (const tk of tokens) {
+        if (p.length >= 4 && tk.startsWith(p)) return true;
+      }
+    }
+  }
+  return false;
+}
 function detectIraqiSubject(text) {
-  const t = String(text || "").toLowerCase();
-  if (/متسع|حث|كهرومغناطيس|تيار متناوب|رنين|فراداي|لنز|بصريات|كم|فوتون|أطياف|ليزر|نووية|ترانزستور|فولت|فاراد|هنري|أوم|فيزياء/.test(t)) return "الفيزياء";
-  if (/ثرموداينمك|هيس|كبس|انتروبي|انثالبي|اتزان كيميائي|لوشاتليه|ايون مشترك|بفر|ذوبانية|ksp|نيرنست|تناسقية|vbt|تهجين|تسحيح|عضوية|كحولات|ألكين|كيمياء|مولاري/.test(t)) return "الكيمياء";
-  if (/أعداد مركبة|ديموافر|قطوع|قطع ناقص|قطع زائد|قطع مكافئ|تفاضل|معدلات مرتبطة|رول|قيمة متوسطة|تقريب|نهايات|تكامل|معادلات تفاضلية|هندسة فضائية|مبرهنة|رياضيات|مشتقة/.test(t)) return "الرياضيات";
-  if (/خلية|مايتوكوندريا|انقسام|أنسجة|تكاثر|أبواغ|تكوين جنيني|وراثة|مندل|dna|أليل|تضريب|أحياء|نواة|رايبوسوم/.test(t)) return "الأحياء";
-  if (/استفهام|نفي|تقديم|تأخير|توكيد|مدح|ذم|تعجب|إعراب|أدب|شعر|سياب|نازك|جواهري|محمود درويش|عربي|قواعد/.test(t)) return "اللغة العربية";
-  if (/grammar|unit|essay|literature|swing|canary|mustafa|tariq|samira|إنكليزي|انكليزي|انشاء|إنشاء|قطع كتاب/.test(t)) return "اللغة الإنكليزية";
-  if (/تلاوة|إظهار|ادغام|إدغام|إقلاب|إخفاء|نون ساكنة|تنوين|تفسير|حديث|إسلامية|اسلامية|سورة/.test(t)) return "التربية الإسلامية";
+  const t = normArSimple(text);
+  const tokens = _arTokens(t);
+  if (_hasWord(tokens, ["متسع", "متسعه", "متسعات", "حث", "الحث", "كهرومغناطيس", "تيار متناوب", "رنين", "فراداي", "لنز", "بصريات", "فوتون", "اطياف", "ليزر", "نوويه", "ترانزستور", "فولت", "فاراد", "هنري", "اوم", "فيزياء"], t)) return "الفيزياء";
+  if (_hasWord(tokens, ["ثرموداينمك", "هيس", "كبس", "انتروبي", "انثالبي", "اتزان كيميائي", "لوشاتليه", "ايون مشترك", "بفر", "ذوبانيه", "ksp", "نيرنست", "تناسقيه", "vbt", "تهجين", "تسحيح", "عضويه", "كحولات", "الكين", "كيمياء", "مولاري"], t)) return "الكيمياء";
+  if (_hasWord(tokens, ["اعداد مركبه", "ديموافر", "قطوع", "قطع ناقص", "قطع زائد", "قطع مكافئ", "تفاضل", "معدلات مرتبطه", "رول", "قيمه متوسطه", "تقريب", "نهايات", "تكامل", "معادلات تفاضليه", "هندسه فضائيه", "مبرهنه", "رياضيات", "مشتقه"], t)) return "الرياضيات";
+  if (_hasWord(tokens, ["خليه", "مايتوكوندريا", "انقسام", "انسجه", "تكاثر", "ابواغ", "تكوين جنيني", "وراثه", "مندل", "dna", "اليل", "تضريب", "احياء", "نواه", "رايبوسوم"], t)) return "الأحياء";
+  if (_hasWord(tokens, ["استفهام", "نفي", "تقديم", "تاخير", "توكيد", "مدح", "ذم", "تعجب", "اعراب", "ادب", "شعر", "سياب", "نازك", "جواهري", "محمود درويش", "عربي", "قواعد"], t)) return "اللغة العربية";
+  if (_hasWord(tokens, ["grammar", "unit", "essay", "literature", "swing", "canary", "mustafa", "tariq", "samira", "انكليزي", "انشاء", "قطع كتاب"], t)) return "اللغة الإنكليزية";
+  if (_hasWord(tokens, ["تلاوه", "اظهار", "ادغام", "اقلاب", "اخفاء", "نون ساكنه", "تنوين", "تفسير", "حديث", "اسلاميه", "سوره"], t)) return "التربية الإسلامية";
   return "عام";
 }
 
@@ -3474,7 +3545,7 @@ function getIraqiMinisterialProtocol(subject, mode) {
   };
 
   const modeNotes = {
-    grade: "وضع التصحيح الوزاري الدقيق (مركز الفحص): قيّم إجابة الطالب (نصاً أو صورةً) مقارنةً بالحل النموذجي بأسلوب إنساني مشجع، أعطِ درجة واضحة من 10، فصّل أين خُصمت الدرجة ولماذا، ثم اكتب الحل الوزاري النموذجي الكامل.",
+    grade: "وضع التصحيح الوزاري الدقيق (مركز الفحص): قيّم إجابة الطالب (نصاً أو صورةً) مقارنةً بالحل النموذجي بأسلوب إنساني مشجع، أعطِ درجة واضحة من 10، فصّل أين خُصمت الدرجة ولماذا، ثم اكتب الحل الوزاري النموذجي الكامل، واختم دائماً بهذا التنبيه: (ملاحظة: هذه الدرجة تقديرية لمساعدتك على المراجعة وليست درجة رسمية من مركز الفحص).",
     schedule: "وضع تخطيط المراجعة الذكية: صمّم جدولاً عملياً واقعياً يبدأ بنقاط الضعف المسجلة في حساب الطالب ومهامه المتبقية، مع تقسيم الوقت بين الحفظيات والفهميات وحل الوزاريات.",
     motivate: "وضع الدعم النفسي والتحفيز: خاطب الطالب بروح أستاذية دافئة وسلسة كأنك تجلس معه، اربط تشجيعك بحلمه ومعدله المستهدف، وخفّف توتره بخطوة عملية صغيرة يبدأ بها فوراً.",
     study: "وضع التدريس والحل الوزاري: اشرح الفكرة بسلاسة ودفء كأستاذ حقيقي، ثم قدّم الحل الوزاري تحت عنوان (خطوات الحل الوزاري:)، واكتب أي تنبيه أو فخ مهم تحت عنوان (تنبيه وزاري:)، واختم تحت عنوان (اختبر نفسك:) بسؤال قصير.",
@@ -3502,10 +3573,11 @@ const BUILTIN_MINISTERIAL_REFS = [
   { subject: "الأحياء", chapter: "الوراثة", year: "2025 د1", q: "حل مسائل الوراثة المندلية وما بعد مندل", a: "الخطوات الإلزامية: 1) الترميز (الرموز الوراثية)، 2) الاستنتاج مع ذكر السبب، 3) التضريب الوراثي P1 و G1 و F1." },
 ];
 
+const AI_STOP_WORDS = new Set(["ما", "هو", "هي", "هم", "هل", "من", "في", "على", "الى", "عن", "كيف", "لماذا", "متى", "اين", "كم", "اشرح", "وضح", "علل", "اذكر", "عرف", "بين", "اكتب", "سؤال", "جواب", "السادس", "منهج"]);
 function findRelevantMinisterialRefs(query, bankQuestions) {
-  const qNorm = String(query || "").trim().toLowerCase();
+  const qNorm = normArSimple(query);
   if (!qNorm || qNorm.length < 3) return [];
-  const words = qNorm.split(/[\s،؟.,!()\-]+/).filter((w) => w.length >= 3).slice(0, 8);
+  const words = [..._arTokens(qNorm)].filter((w) => w.length >= 2 && !AI_STOP_WORDS.has(w)).slice(0, 8);
   if (!words.length) return [];
 
   const pool = [];
@@ -3526,12 +3598,14 @@ function findRelevantMinisterialRefs(query, bankQuestions) {
 
   const scored = [];
   for (const item of pool) {
-    const hay = `${item.subject} ${item.chapter} ${item.q} ${item.a}`.toLowerCase();
+    const hay = normArSimple(`${item.subject} ${item.chapter} ${item.q} ${item.a}`);
+    const hayTokens = _arTokens(hay);
     let score = 0;
     for (const w of words) {
-      if (hay.includes(w)) score += 1;
+      if (hayTokens.has(w) || (w.length >= 4 && [...hayTokens].some((tk) => tk.startsWith(w)))) score += 1;
     }
-    if (score >= 2 || (words.length === 1 && score === 1)) {
+    const minNeeded = words.length <= 2 ? words.length : Math.max(2, Math.ceil(words.length * 0.5));
+    if (score >= minNeeded) {
       scored.push({ ...item, score });
     }
   }

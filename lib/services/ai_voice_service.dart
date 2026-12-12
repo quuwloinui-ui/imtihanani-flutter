@@ -77,7 +77,7 @@ class AiVoiceService {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) { /* non-fatal fallback */ }
 
       _tts.setCancelHandler(() {
         if (!_disposed) isSpeaking.value = false;
@@ -85,7 +85,7 @@ class AiVoiceService {
       _tts.setErrorHandler((_) {
         if (!_disposed) isSpeaking.value = false;
       });
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
   }
 
   static String cleanForSpeech(String raw) {
@@ -163,7 +163,7 @@ class AiVoiceService {
     _speakGen++;
     try {
       await _tts.stop();
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
     if (!_disposed) isSpeaking.value = false;
   }
 
@@ -214,7 +214,7 @@ class AiVoiceService {
       if (_stt.isListening) {
         await _stt.stop();
       }
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
     if (!_disposed) isListening.value = false;
   }
 

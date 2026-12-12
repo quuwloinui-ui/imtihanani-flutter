@@ -7,6 +7,7 @@ class AiChatMessage {
   final DateTime at;
   final Uint8List? imageBytes;
   final Uint8List? generatedImageBytes;
+  final String? localQuery;
 
   const AiChatMessage({
     required this.text,
@@ -14,6 +15,7 @@ class AiChatMessage {
     required this.at,
     this.imageBytes,
     this.generatedImageBytes,
+    this.localQuery,
   });
 }
 
@@ -133,8 +135,7 @@ class OnlineQuizModel {
       _declaredMaxPoints ?? questions.fold(0, (a, q) => a + q.points);
 
   String statusAt(int nowMs) {
-    if (ended || nowMs > start + mins * 60000) return 'end';
-    if (nowMs < start) return 'up';
+    if (ended) return 'end';
     return 'open';
   }
 

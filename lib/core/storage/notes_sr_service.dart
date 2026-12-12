@@ -45,7 +45,7 @@ class NotesSpacedRepetitionService {
         });
         return out;
       }
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
     return {};
   }
 

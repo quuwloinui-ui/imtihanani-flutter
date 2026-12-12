@@ -24,7 +24,7 @@ async function botName(env) {
   if (env.BOT_USERNAME) return String(env.BOT_USERNAME).replace(/^@/, "");
   const m = MEM.get("botname");
   if (m && m.e > Date.now()) return m.v;
-  try { const j = await (await tg(env, "getMe")).json(); if (j.ok) { MEM.set("botname", { v: j.result.username, e: Date.now() + 3600000 }); return j.result.username; } } catch (e) {}
+  try { const j = await (await tg(env, "getMe")).json(); if (j.ok) { MEM.set("botname", { v: j.result.username, e: Date.now() + 3600000 }); return j.result.username; } } catch (e) { /* non-fatal */ }
   return "";
 }
 

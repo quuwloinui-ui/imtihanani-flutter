@@ -49,9 +49,18 @@ class AppHeader extends StatelessWidget {
         12,
       ),
       decoration: BoxDecoration(
-        color: c.surface,
-        border: Border(bottom: BorderSide(color: c.border)),
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+        color: c.surface.withValues(alpha: 0.94),
+        border: Border(
+          bottom: BorderSide(color: c.border.withValues(alpha: 0.35)),
+        ),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -198,19 +207,15 @@ class _HeaderIconBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);
     return Material(
-      color: c.bg,
-      borderRadius: BorderRadius.circular(13),
+      color: c.primarySoft.withValues(alpha: 0.42),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(13),
-        child: Container(
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
           width: 40,
           height: 40,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: c.border),
-          ),
-          child: Icon(icon, size: 20, color: c.text),
+          child: Icon(icon, size: 19, color: c.text.withValues(alpha: 0.88)),
         ),
       ),
     );

@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'core/data/ministerial_questions_2027.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -63,6 +64,7 @@ Future<void> main() async {
         ),
       );
 
+  await ensureMinisterialQuestionsLoaded();
   runApp(
     MultiProvider(
       providers: [

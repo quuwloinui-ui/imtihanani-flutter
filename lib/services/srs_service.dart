@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../core/storage/prefs_storage.dart';
+import '../core/utils/app_log.dart';
 import '../models/quiz_model.dart';
 
 class SrsCardState {
@@ -60,14 +61,18 @@ class SrsService {
           });
         }
       }
-    } catch (_) {}
+    } catch (e, st) {
+      AppLog.error('srs_service', e, st);
+    }
   }
 
   Future<void> _save() async {
     try {
       final map = _cards.map((k, v) => MapEntry(k, v.toJson()));
       await PrefsStorage.setString(_storageKey, jsonEncode(map));
-    } catch (_) {}
+    } catch (e, st) {
+      AppLog.error('srs_service', e, st);
+    }
   }
 
   Future<SrsCardState> recordAttempt(String qId, bool correct) async {

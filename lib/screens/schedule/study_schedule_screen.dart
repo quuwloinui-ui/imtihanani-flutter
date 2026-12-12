@@ -159,7 +159,7 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
           'blocks': _blocks.map((b) => b.toJson()).toList(),
         }),
       );
-    } catch (_) {}
+    } catch (_) { /* non-fatal fallback */ }
   }
 
   Future<void> _generateAiSchedule() async {
