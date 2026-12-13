@@ -244,6 +244,9 @@ void main() {
         'feedback': 'توليد قوة دافعة كهربائية محتثة.',
       };
 
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     final auth = await _signedInAuth(gw);
     await tester.pumpWidget(_wrap(
       child: BookletQaScreen(repository: QuizRepository(gw)),
@@ -253,6 +256,7 @@ void main() {
 
     expect(find.text('عرّف الحث الكهرومغناطيسي'), findsOneWidget);
     await tester.ensureVisible(find.text('إظهار الجواب'));
+    await tester.pump();
     await tester.tap(find.text('إظهار الجواب'));
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('توليد قوة دافعة كهربائية محتثة.'), findsOneWidget);

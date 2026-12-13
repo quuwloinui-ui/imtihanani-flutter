@@ -166,9 +166,11 @@ void main() {
     await tester
         .pumpWidget(_host(child: const OnlineQuizzesScreen(), auth: auth));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('🏆 المسابقات'), findsOneWidget);
-    await tester.tap(find.text('📊 الترتيب الشهري (50)'));
+    expect(find.text('البطولات'), findsOneWidget);
+    await tester.ensureVisible(find.text('أفضل 50'));
+    await tester.tap(find.text('أفضل 50'));
     await tester.pump(const Duration(milliseconds: 100));
+    await tester.ensureVisible(find.text('تحميل الترتيب الشهري'));
     await tester.tap(find.text('تحميل الترتيب الشهري'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(fake.calls, contains('GET quiz/monthly-leaderboard'));
