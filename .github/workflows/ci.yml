@@ -9,10 +9,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci --no-audit --no-fund
-      - run: npm test   # يتحقق أن _worker.js مطابق لـ src/ ثم يشغّل الاختبارات
+      - run: npm test
   flutter:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
