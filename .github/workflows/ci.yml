@@ -1,26 +1,45 @@
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
 jobs:
   backend:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: backend_addon } }
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend_addon
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend_addon/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm test
+
   flutter:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
-        with: { flutter-version: 3.29.3, channel: stable }
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: |
+      - name: Run Flutter tests
+        run: |
+          failed=0
           for f in test/*_test.dart; do
             echo "=== Running $f ==="
-            flutter test --timeout 30s "$f" || exit 1
+            timeout 90s flutter test --reporter expanded --timeout 20s "$f" || failed=1
           done
+          exit $failed
