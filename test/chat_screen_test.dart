@@ -108,14 +108,10 @@ void main() {
         ]
       }
       ..getResponses['chat?room=general'] = {'msgs': [], 'v': 'v1'};
-    print('CHAT_STEP_1_BEFORE_AUTH');
-    final auth = await _authFor(fake);
-    print('CHAT_STEP_2_AFTER_AUTH');
+    final auth = (await tester.runAsync(() => _authFor(fake)))!;
 
     await tester.pumpWidget(_host(child: const ChatScreen(), auth: auth));
-    print('CHAT_STEP_3_AFTER_PUMP_WIDGET');
     await tester.pump(const Duration(milliseconds: 100));
-    print('CHAT_STEP_4_AFTER_PUMP_100');
     expect(find.text('غرفة تجريبية'), findsOneWidget);
 
     await tester.tap(find.text('غرفة تجريبية'));
@@ -129,12 +125,9 @@ void main() {
   testWidgets('Chat displays the API error when loading rooms fails',
       (tester) async {
     final fake = _FakeApiGateway()..failingGets.add('rooms');
-    print('CHAT_STEP_1_BEFORE_AUTH');
-    final auth = await _authFor(fake);
-    print('CHAT_STEP_2_AFTER_AUTH');
+    final auth = (await tester.runAsync(() => _authFor(fake)))!;
 
     await tester.pumpWidget(_host(child: const ChatScreen(), auth: auth));
-    print('CHAT_STEP_3_AFTER_PUMP_WIDGET');
     await tester.pump(const Duration(milliseconds: 100));
     expect(fake.calls, contains('GET rooms'));
     expect(find.textContaining('شبكة اختبارية'), findsOneWidget);

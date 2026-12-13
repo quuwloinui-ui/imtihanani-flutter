@@ -116,9 +116,7 @@ void main() {
   testWidgets('grading paper loads submission and renders student identity',
       (tester) async {
     final fake = FakeApiGateway();
-    print('P1_STEP_1_BEFORE_AUTH');
-    final auth = await _authFor(fake);
-    print('P1_STEP_2_AFTER_AUTH');
+    final auth = (await tester.runAsync(() => _authFor(fake)))!;
     await tester.pumpWidget(_host(
       child: GradingPaperScreen(
         exam: _exam(id: 'grading', ended: false),
@@ -128,18 +126,14 @@ void main() {
       ),
       auth: auth,
     ));
-    print('P1_STEP_3_AFTER_PUMP_WIDGET');
     await tester.pump(const Duration(milliseconds: 100));
-    print('P1_STEP_4_AFTER_PUMP_100');
     expect(fake.calls.any((c) => c == 'GET sub?exam=grading&code=S1'), isTrue);
     expect(find.text('طالب تجريبي'), findsWidgets);
   });
 
   testWidgets('grading paper reports API errors', (tester) async {
     final fake = FakeApiGateway()..failingGets.add('sub?exam=grading');
-    print('P1_STEP_1_BEFORE_AUTH');
-    final auth = await _authFor(fake);
-    print('P1_STEP_2_AFTER_AUTH');
+    final auth = (await tester.runAsync(() => _authFor(fake)))!;
     await tester.pumpWidget(_host(
       child: GradingPaperScreen(
         exam: _exam(id: 'grading', ended: false),
@@ -156,7 +150,7 @@ void main() {
   testWidgets('account screen shows identity and reports request failure',
       (tester) async {
     final fake = FakeApiGateway()..failingGets.add('subscription/requests');
-    final auth = await _authFor(fake);
+    final auth = (await tester.runAsync(() => _authFor(fake)))!;
     await tester.pumpWidget(_host(child: const AccountScreen(), auth: auth));
     expect(find.text('مستخدم اختباري'), findsOneWidget);
     await tester.tap(find.text('طلبات تفعيل الاشتراك'));
@@ -168,7 +162,7 @@ void main() {
   testWidgets('online quizzes tabs render and monthly tab handles API error',
       (tester) async {
     final fake = FakeApiGateway()..failingGets.add('quiz/monthly-leaderboard');
-    final auth = await _authFor(fake, role: 'student');
+    final auth = (await tester.runAsync(() => _authFor(fake, role: 'student')))!;
     await tester
         .pumpWidget(_host(child: const OnlineQuizzesScreen(), auth: auth));
     await tester.pump(const Duration(milliseconds: 100));
@@ -186,7 +180,7 @@ void main() {
       ..getResponses['sub?exam=finish-test'] = {
         'sub': {'exam': 'finish-test', 'n': 1, 'pages': []}
       };
-    final auth = await _authFor(fake, role: 'student');
+    final auth = (await tester.runAsync(() => _authFor(fake, role: 'student')))!;
     await tester.pumpWidget(_host(
       child: StudentExamDetailScreen(
         exam: _exam(id: 'finish-test', ended: false),
@@ -204,7 +198,7 @@ void main() {
 
   testWidgets('expired exam does not offer the finish action', (tester) async {
     final fake = FakeApiGateway();
-    final auth = await _authFor(fake, role: 'student');
+    final auth = (await tester.runAsync(() => _authFor(fake, role: 'student')))!;
     await tester.pumpWidget(_host(
       child: StudentExamDetailScreen(
         exam: _exam(id: 'expired', ended: true),
@@ -223,7 +217,7 @@ void main() {
       ..getResponses['sub?exam=double-test'] = {
         'sub': {'exam': 'double-test', 'n': 1, 'pages': []}
       };
-    final auth = await _authFor(fake, role: 'student');
+    final auth = (await tester.runAsync(() => _authFor(fake, role: 'student')))!;
     fake.postGate = Completer<void>();
     await tester.pumpWidget(_host(
       child: StudentExamDetailScreen(

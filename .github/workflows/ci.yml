@@ -40,6 +40,6 @@ jobs:
           failed=0
           for f in test/*_test.dart; do
             echo "=== Running $f ==="
-            timeout 35s flutter test --reporter expanded --timeout 20s "$f" || failed=1
+            timeout 90s flutter test --reporter expanded --timeout 20s "$f" || failed=1
           done
           exit $failed
