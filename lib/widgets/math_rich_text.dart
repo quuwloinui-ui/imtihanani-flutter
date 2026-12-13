@@ -18,7 +18,7 @@ class MathRichText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!text.contains('$')) {
+    if (!text.contains(r'$')) {
       return Text(text, style: style, textAlign: textAlign);
     }
 

@@ -15,4 +15,3 @@ linter:
     unawaited_futures: true
     cancel_subscriptions: true
     close_sinks: true
-    use_build_context_synchronously: true
