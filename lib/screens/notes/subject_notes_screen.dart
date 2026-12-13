@@ -4376,20 +4376,14 @@ class _SubjectNotesScreenState extends State<SubjectNotesScreen> {
                                 child: OutlinedButton.icon(
                                   onPressed: () {
                                     final tableTxt = item.hasTable
-                                        ? '
-
-${item.tableHeaders.join(' | ')}
-' +
+                                        ? '\n\n${item.tableHeaders.join(' | ')}\n' +
                                             item.tableRows
                                                 .map((r) => r.join(' | '))
-                                                .join('
-')
+                                                .join('\n')
                                         : '';
                                     Clipboard.setData(ClipboardData(
                                       text:
-                                          '${item.question}
-
-${item.answer}$tableTxt',
+                                          '${item.question}\n\n${item.answer}$tableTxt',
                                     ));
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
