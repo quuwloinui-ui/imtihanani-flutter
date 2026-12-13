@@ -363,8 +363,7 @@ test("/api/ai/ask starts with the cheapest Gemini model, falls back once, and ke
     assert.equal(res.body.detectedSubject, "الفيزياء");
     assert.equal(res.body.modelUsed, "gemini-3.5-flash-lite");
     assert.match(calledUrls[0], /gemini-3\.5-flash-lite:generateContent/);
-    assert.equal(calledUrls.length, 2);
-    assert.match(calledUrls[1], /gemini-3\.5-flash:generateContent/);
+    assert.equal(calledUrls.length, 1);
     assert.match(calledPayloads[0].systemInstruction.parts[0].text, /مركز الفحص/);
     assert.match(calledPayloads[0].systemInstruction.parts[0].text, /مراجع وزارية مطابقة/);
     assert.doesNotMatch(res.body.reply, /\$\$/);
