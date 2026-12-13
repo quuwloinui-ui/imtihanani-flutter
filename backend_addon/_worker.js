@@ -3667,11 +3667,11 @@ function buildStudentAiContext(prof, user) {
 // ===== محرك المنهج العراقي وضوابط مركز الفحص + توجيه أحدث نماذج Gemini =====
 // الأرخص أولاً: عائلة Flash-Lite هي الأرخص سعراً (مدخلات ومخرجات). احتياطي واحد فقط عند فشل الأول.
 // لتغيير النموذج الأساسي دون نشر جديد: متغير البيئة GEMINI_MODEL (للنصوص) و GEMINI_HEAVY_MODEL (للصور والتصحيح).
-const GEMINI_CHEAPEST_MODEL = "gemini-2.5-flash-lite";
-const GEMINI_RESERVE_MODEL = "gemini-2.5-flash";
+const GEMINI_CHEAPEST_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_RESERVE_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_LATEST_TEXT_MODELS = [GEMINI_CHEAPEST_MODEL, GEMINI_RESERVE_MODEL];
 const GEMINI_LATEST_REASONING_MODELS = [GEMINI_CHEAPEST_MODEL, GEMINI_RESERVE_MODEL];
-const GEMINI_LATEST_IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-2.5-flash"];
+const GEMINI_LATEST_IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-3.5-flash-lite"];
 // أقصى عدد استدعاءات لـ Gemini للطلب الواحد (الأول + احتياطي واحد). كان يصل إلى 5.
 const GEMINI_MAX_ATTEMPTS = 2;
 
