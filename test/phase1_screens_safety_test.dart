@@ -116,7 +116,9 @@ void main() {
   testWidgets('grading paper loads submission and renders student identity',
       (tester) async {
     final fake = FakeApiGateway();
+    print('P1_STEP_1_BEFORE_AUTH');
     final auth = await _authFor(fake);
+    print('P1_STEP_2_AFTER_AUTH');
     await tester.pumpWidget(_host(
       child: GradingPaperScreen(
         exam: _exam(id: 'grading', ended: false),
@@ -126,14 +128,18 @@ void main() {
       ),
       auth: auth,
     ));
+    print('P1_STEP_3_AFTER_PUMP_WIDGET');
     await tester.pump(const Duration(milliseconds: 100));
+    print('P1_STEP_4_AFTER_PUMP_100');
     expect(fake.calls.any((c) => c == 'GET sub?exam=grading&code=S1'), isTrue);
     expect(find.text('طالب تجريبي'), findsWidgets);
   });
 
   testWidgets('grading paper reports API errors', (tester) async {
     final fake = FakeApiGateway()..failingGets.add('sub?exam=grading');
+    print('P1_STEP_1_BEFORE_AUTH');
     final auth = await _authFor(fake);
+    print('P1_STEP_2_AFTER_AUTH');
     await tester.pumpWidget(_host(
       child: GradingPaperScreen(
         exam: _exam(id: 'grading', ended: false),
