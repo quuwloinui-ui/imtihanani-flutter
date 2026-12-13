@@ -3,6 +3,7 @@ import '../../../core/theme/app_theme.dart';
 import '../online_quizzes_controller.dart';
 import '../../../models/quiz_model.dart';
 import 'online_quizzes_tabs.dart';
+import '../../../widgets/skeleton_loader.dart';
 
 class OnlineQuizzesView extends StatelessWidget {
   const OnlineQuizzesView({
