@@ -70,7 +70,7 @@ class UserModel {
       exp: (j['exp'] as num?)?.toInt(),
       trialEnd: (j['trialEnd'] as num?)?.toInt() ?? 0,
       subEnd: (j['subEnd'] as num?)?.toInt() ?? 0,
-      subActive: j['subActive'] != false,
+      subActive: j['subActive'] == true,
       subStatus: (j['subStatus'] ?? 'active').toString(),
       subRemainingMs: (j['subRemainingMs'] as num?)?.toInt() ?? 0,
       own: j['own'] == true,

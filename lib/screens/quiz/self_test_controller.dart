@@ -154,7 +154,7 @@ class SelfTestController extends ChangeNotifier {
         final qs = all
             .where((q) =>
                 q.subject == selectedSubject &&
-                q.chapter == selectedChapter)
+                (selectedChapter == AppStrings.all || q.chapter == selectedChapter))
             .toList();
         if (qIndex < qs.length) {
           revealBookletAnswer(qs[qIndex], timedOut: true);
@@ -256,29 +256,38 @@ class SelfTestController extends ChangeNotifier {
       onError('اكتب إجابتك أو سجّلها صوتياً أولاً');
       return;
     }
-    if (LocalBankExporter.isLocalQuestionId(q.id)) {
-      final res = LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: ans);
-      final sc = (res['score'] as num?)?.toInt() ?? 0;
-      final ok = res['correct'] == true;
-      await StudyStreakService.recordActivity(questions: 1);
-      if (ok) {
-        await MistakeNotebookService.recordCorrect(q.text);
-      } else {
-        await MistakeNotebookService.recordMistake(
-          subject: q.subject,
-          chapter: q.chapter,
-          question: q.text,
-          modelAnswer: q.modelAnswer,
-          userAnswer: ans,
-        );
-      }
-      totalPoints += sc;
-      result = (
-        correct: ok,
-        score: sc,
-        feedback: (res['feedback'] ?? q.modelAnswer).toString(),
-      );
+    if (LocalBankExporter.isLocalQuestionId(q.id) || q.modelAnswer.trim().isNotEmpty) {
+      checking = true;
       _notify();
+      try {
+        final res = LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: ans);
+        final sc = (res['score'] as num?)?.toInt() ?? 0;
+        final ok = res['correct'] == true;
+        await StudyStreakService.recordActivity(questions: 1);
+        if (ok) {
+          await MistakeNotebookService.recordCorrect(q.text);
+        } else {
+          await MistakeNotebookService.recordMistake(
+            subject: q.subject,
+            chapter: q.chapter,
+            question: q.text,
+            modelAnswer: q.modelAnswer,
+            userAnswer: ans,
+          );
+        }
+        if (_disposed) return;
+        totalPoints += sc;
+        result = (
+          correct: ok,
+          score: sc,
+          feedback: (res['feedback'] ?? q.modelAnswer).toString(),
+        );
+      } finally {
+        if (!_disposed) {
+          checking = false;
+          _notify();
+        }
+      }
       return;
     }
     checking = true;

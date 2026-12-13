@@ -30,6 +30,9 @@ dependencies:
   confetti: ^0.8.0
   speech_to_text: ^7.0.0
   flutter_tts: ^4.2.0
+  record: ^5.2.0
+  just_audio: ^0.9.42
+  flutter_math_fork: ^0.7.2
   pdf: ^3.11.1
   printing: ^5.13.3
   share_plus: ^10.0.2
@@ -53,6 +56,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/images/grammar_charts/
     - assets/db/imtihanani_kb.db
     - assets/data/ministerial_questions_2027.json
 

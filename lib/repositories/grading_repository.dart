@@ -40,7 +40,7 @@ class GradingRepository extends BaseRepository {
 
   Future<Map<String, dynamic>> uploadPage(
           String examId, String key, Uint8List bytes) =>
-      api.postBytes('upload?e=${BaseRepository.q(examId)}&k=$key', bytes);
+      api.postBytes('upload?e=${BaseRepository.q(examId)}&k=${BaseRepository.q(key)}', bytes);
   Future<Map<String, dynamic>> replacePage(
           String examId, int index, String key, Uint8List bytes) =>
       api.postBytes(

@@ -345,5 +345,13 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
       ),
     ),
   );
+  titleCtrl.dispose();
+  minsCtrl.dispose();
+  qTextCtrl.dispose();
+  modelAnsCtrl.dispose();
+  ptsCtrl.dispose();
+  for (final c in optCtrls) {
+    c.dispose();
+  }
   return created;
 }

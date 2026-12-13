@@ -175,6 +175,7 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   Future<void> _toggleRecite(MinisterialQaItem item) async {
     if (_reciting) {
       await _voice.stopListening();
+      if (!mounted) return;
       setState(() => _reciting = false);
       if (_spokenText.trim().isNotEmpty) {
         await _gradeRecitation(item, _spokenText.trim());

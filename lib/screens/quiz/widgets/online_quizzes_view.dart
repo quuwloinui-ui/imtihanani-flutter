@@ -1,4 +1,3 @@
-import '../../../widgets/skeleton_loader.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../online_quizzes_controller.dart';

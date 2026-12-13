@@ -73,17 +73,35 @@ class MistakeNotebookService {
     );
   }
 
+  static Future<void> _lock = Future.value();
+
+  static Future<T> _synchronized<T>(Future<T> Function() fn) {
+    final next = _lock.then((_) => fn());
+    _lock = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
+  static String _stableId(String text) {
+    var hash = 0xcbf29ce484222325;
+    for (final unit in text.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+    }
+    return hash.toRadixString(16);
+  }
+
   static Future<void> recordMistake({
     required String subject,
     required String chapter,
     required String question,
     required String modelAnswer,
     required String userAnswer,
-  }) async {
+  }) => _synchronized(() async {
+    await PrefsStorage.init();
     final qTrim = question.trim();
     if (qTrim.isEmpty) return;
     final items = loadAll();
-    final id = qTrim.hashCode.toString();
+    final id = _stableId(qTrim);
     final idx = items.indexWhere((e) => e.id == id || e.question.trim() == qTrim);
     final now = DateTime.now().millisecondsSinceEpoch;
     final entry = MistakeItem(
@@ -102,9 +120,10 @@ class MistakeNotebookService {
       items.insert(0, entry);
     }
     await _saveAll(items);
-  }
+  });
 
-  static Future<void> recordCorrect(String question) async {
+  static Future<void> recordCorrect(String question) => _synchronized(() async {
+    await PrefsStorage.init();
     final qTrim = question.trim();
     final items = loadAll();
     final idx = items.indexWhere((e) => e.question.trim() == qTrim);
@@ -127,10 +146,11 @@ class MistakeNotebookService {
       );
     }
     await _saveAll(items);
-  }
+  });
 
-  static Future<void> removeById(String id) async {
+  static Future<void> removeById(String id) => _synchronized(() async {
+    await PrefsStorage.init();
     final items = loadAll()..removeWhere((e) => e.id == id);
     await _saveAll(items);
-  }
+  });
 }

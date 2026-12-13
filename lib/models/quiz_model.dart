@@ -135,7 +135,8 @@ class OnlineQuizModel {
       _declaredMaxPoints ?? questions.fold(0, (a, q) => a + q.points);
 
   String statusAt(int nowMs) {
-    if (ended) return 'end';
+    if (ended || (start > 0 && nowMs > start + mins * 60000)) return 'end';
+    if (start > 0 && nowMs < start) return 'up';
     return 'open';
   }
 
@@ -155,6 +156,7 @@ class OnlineQuizModel {
             : const [],
         myScore: (j['myScore'] as num?)?.toInt(),
         myRank: (j['myRank'] as num?)?.toInt(),
+        maxPoints: (j['maxPoints'] as num?)?.toInt(),
       );
 }
 

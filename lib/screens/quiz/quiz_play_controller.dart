@@ -75,10 +75,12 @@ class QuizPlayController extends ChangeNotifier {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_disposed || finished) return;
       elapsedSec++;
-      if (remainingSec > 0) {
+      if (remainingSec > 1) {
         remainingSec--;
         _notify();
       } else {
+        remainingSec = 0;
+        _notify();
         submitQuiz();
       }
     });
@@ -216,7 +218,7 @@ class QuizPlayController extends ChangeNotifier {
     } catch (e, st) {
       AppLog.error('quiz.submit', e, st);
       if (!_disposed) {
-        _startTimer();
+        if (remainingSec > 0) _startTimer();
         submitting = false;
         _notify();
         onError(e.toString());

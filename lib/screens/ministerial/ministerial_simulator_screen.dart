@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/data/local_bank_exporter.dart';
+import '../../models/quiz_model.dart';
 import '../../core/data/ministerial_questions_2027.dart';
 import '../../core/storage/achievements_service.dart';
 import '../../core/storage/study_streak_service.dart';
@@ -30,6 +31,7 @@ class _MinisterialSimulatorScreenState
 
   bool _started = false;
   bool _submitted = false;
+  bool _submitting = false;
   List<MinisterialQaItem> _questions = [];
   List<TextEditingController> _ctrls = [];
   int? _skippedIdx;
@@ -84,8 +86,11 @@ class _MinisterialSimulatorScreenState
   }
 
   Future<void> _submitExam() async {
+    if (_submitting || _submitted) return;
+    _submitting = true;
     _timer?.cancel();
     final perQ = <int>[];
+    try {
     for (var i = 0; i < _questions.length; i++) {
       if (_skippedIdx == i) {
         perQ.add(-1); // متروك
@@ -94,11 +99,16 @@ class _MinisterialSimulatorScreenState
       final ans = _ctrls[i].text.trim();
       final q = _questions[i];
       final res = LocalBankExporter.gradeLocalBankAnswer(
-        // نستخدم نموذج تقييم السؤال المحلي مباشرة
-        // 20 درجة لكل سؤال، ومجموع أعلى 5 أسئلة = 100
-        LocalBankExporter.filterBankQuestions(subject: q.subject).firstWhere(
-          (b) => b.text == q.question,
-          orElse: () => LocalBankExporter.allBankQuestions().first,
+        BankQuestionModel(
+          id: 'sim_$i',
+          subject: q.subject,
+          chapter: q.chapter,
+          type: 'written',
+          text: q.question,
+          options: const [],
+          correctIndex: -1,
+          modelAnswer: q.answer,
+          points: 20,
         ),
         writtenAnswer: ans,
       );
@@ -142,7 +152,7 @@ class _MinisterialSimulatorScreenState
       _totalScore = sum;
       _submitted = true;
     });
-    await StudyStreakService.recordActivity(questions: 5);
+    await StudyStreakService.recordActivity(questions: activeScores.length);
     final b1 = await AchievementsService.incrementMetric('ministerial_sims');
     final b2 = sum >= 90
         ? await AchievementsService.incrementMetric('ministerial_90')
@@ -150,6 +160,9 @@ class _MinisterialSimulatorScreenState
     final allNew = [...b1, ...b2];
     if (allNew.isNotEmpty && mounted) {
       await showAchievementCelebration(context, allNew.first);
+    }
+    } finally {
+      _submitting = false;
     }
   }
 

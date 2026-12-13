@@ -16,7 +16,7 @@ class DreamRadarSummaryCard extends StatelessWidget {
     final predicted = radar.predictedAverage;
     final target = radar.targetAverage;
     final gap = radar.gapToTarget;
-    final progress = (predicted / target).clamp(0.0, 1.0);
+    final progress = target > 0 ? (predicted / target).clamp(0.0, 1.0) : 0.0;
     final qualified = radar.isQualified;
 
     return Card(

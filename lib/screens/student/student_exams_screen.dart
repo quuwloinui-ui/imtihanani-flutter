@@ -61,6 +61,7 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
 
   void _openExam(ExamModel exam) async {
     await AppNav.push(context, StudentExamDetailScreen(exam: exam));
+    if (!mounted) return;
     _load();
   }
 

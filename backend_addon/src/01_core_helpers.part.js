@@ -41,12 +41,12 @@ function bust(p) {
   const ks = new Set([...MEM.keys(), "stu", "gps", "usr:student", "usr:grader", "usr:assistant"]);
   for (const k of ks) if (k.startsWith(p)) { MEM.delete(k); ERRU.delete(k); try { /** @type {any} */ (caches).default.delete(SH(k)).catch(() => {}); } catch (e) { /* ignore */ } }
 }
-function teq(a, b) { a = String(a == null ? "" : a); b = String(b == null ? "" : b); if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; } // مقارنة بزمن ثابت (لا تكشف الفرق بالتوقيت)
+function teq(a, b) { a = String(a == null ? "" : a); b = String(b == null ? "" : b); const len = Math.max(a.length, b.length); let d = a.length ^ b.length; for (let i = 0; i < len; i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; } // مقارنة بزمن ثابت (لا تكشف الفرق بالتوقيت)
 const norm = (s) => String(s || "").normalize("NFKD").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
 const lc = (s) => String(s || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
 function genCode(n) { const a = new Uint8Array(n || 8); crypto.getRandomValues(a); return [...a].map((x) => ALPHA[x % ALPHA.length]).join(""); }
 function b64u(x) {
-  const s = typeof x === "string" ? btoa(unescape(encodeURIComponent(x))) : btoa(String.fromCharCode(...new Uint8Array(x)));
+  const s = typeof x === "string" ? btoa(unescape(encodeURIComponent(x))) : b64std(x);
   return s.replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 function b64std(buf) { // base64 عادي لمصفوفة كبيرة (على دفعات لتجنّب تجاوز حد المكدّس)
@@ -123,28 +123,39 @@ async function withIdempotency(req, fn) {
   const rawKey = String(req.headers.get("idempotency-key") || "").trim();
   if (!rawKey || rawKey.length < 8 || rawKey.length > 128) return fn();
   const url = new URL(req.url);
-  const scope = (req.headers.get("cookie") || req.headers.get("CF-Connecting-IP") || "anon").slice(-24);
+  if (url.pathname === "/api/login" || url.pathname === "/api/login/google" || url.pathname === "/api/logout") return fn();
+  const sess = cookieValue(req, "__Host-session");
+  const rawScope = sess || req.headers.get("CF-Connecting-IP") || "anon";
+  const scopeBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawScope));
+  const scope = b64u(scopeBuf).slice(0, 24);
   const ck = url.pathname + "|" + scope + "|" + rawKey;
+  const mkReplayHeaders = (d) => {
+    const h = new Headers({ "content-type": d.ct, "cache-control": "no-store", "x-idempotent-replay": "true" });
+    if (d.sc) h.set("set-cookie", d.sc);
+    return h;
+  };
   const hit = IDEMP.get(ck);
   if (hit && hit.exp > Date.now()) {
-    return new Response(hit.body, { status: hit.status, headers: { "content-type": hit.ct, "cache-control": "no-store", "x-idempotent-replay": "true" } });
+    return new Response(hit.body, { status: hit.status, headers: mkReplayHeaders(hit) });
   }
   if (IDEMP_INF.has(ck)) {
     const resData = await IDEMP_INF.get(ck);
-    return new Response(resData.body, { status: resData.status, headers: { "content-type": resData.ct, "cache-control": "no-store", "x-idempotent-replay": "true" } });
+    return new Response(resData.body, { status: resData.status, headers: mkReplayHeaders(resData) });
   }
   const pr = (async () => {
     const r = await fn();
-    const body = await r.text();
+    const body = await r.arrayBuffer();
     const ct = r.headers.get("content-type") || "application/json";
+    const sc = r.headers.get("set-cookie") || "";
     if (r.status >= 200 && r.status < 300) {
       if (IDEMP.size > 2000) {
         const now = Date.now();
         for (const [x, y] of IDEMP) if (y.exp < now) IDEMP.delete(x);
+        while (IDEMP.size > 2000) { const first = IDEMP.keys().next().value; if (first !== undefined) IDEMP.delete(first); else break; }
       }
-      IDEMP.set(ck, { status: r.status, body, ct, exp: Date.now() + 60000 });
+      IDEMP.set(ck, { status: r.status, body, ct, sc, exp: Date.now() + 60000 });
     }
-    return { status: r.status, body, ct, origHeaders: r.headers };
+    return { status: r.status, body, ct, sc, origHeaders: r.headers };
   })().finally(() => { IDEMP_INF.delete(ck); });
   IDEMP_INF.set(ck, pr);
   const d = await pr;

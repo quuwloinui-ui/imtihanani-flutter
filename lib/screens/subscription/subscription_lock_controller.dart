@@ -41,11 +41,19 @@ class SubscriptionLockController extends ChangeNotifier {
   Future<void> refresh() async {
     refreshing = true;
     _notify();
-    await authProvider.refreshUser();
-    await loadStatus();
+    try {
+      await authProvider.refreshUser();
+      await loadStatus();
+    } catch (e) {
+      if (!_disposed) onMessage(e.toString(), isError: true);
+      return;
+    } finally {
+      if (!_disposed) {
+        refreshing = false;
+        _notify();
+      }
+    }
     if (_disposed) return;
-    refreshing = false;
-    _notify();
     final st = authProvider.user?.subStatus ?? '';
     if (st == 'active') {
       onMessage('تم تفعيل اشتراكك الشهري بنجاح! 🎉');

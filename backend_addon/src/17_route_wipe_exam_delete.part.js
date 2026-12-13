@@ -35,7 +35,7 @@
         await fcommit(env, ws); budget--; n += L.length;
       }
       if (!more) {
-        outer: for (const col of ["sub", "pgi", "img", "cimg", "msg", "obj", "exm", "rem", "grp", "dup"]) {
+        outer: for (const col of ["sub", "pgi", "img", "cimg", "msg", "obj", "exm", "rem", "gp", "mem", "asgn", "subreq", "actcode", "frnd", "cl", "sb", "dup"]) {
           step = col; const ch = CH[col] || 300;
           for (;;) {
             if (budget < 2) { more = true; break outer; }
@@ -50,12 +50,23 @@
         }
       }
     } catch (e) { return J({ error: "تعذّر الحذف عند «" + step + "»: " + String(e && e.message || e).slice(0, 200), n }, 500); }
+    if (!more && env.R2) {
+      step = "r2";
+      for (;;) {
+        if (budget < 2) { more = true; break; }
+        const listed = await env.R2.list({ prefix: "p/", limit: 500 }); budget--;
+        const keys = (listed.objects || []).map((o) => o.key);
+        if (!keys.length) break;
+        await env.R2.delete(keys); budget--; n += keys.length;
+      }
+    }
     const done = !more;
-    if (done) { MEM.clear(); PIC.clear(); TGU.clear(); SUBM.clear(); }
+    if (done) { MEM.clear(); PIC.clear(); TGU.clear(); SUBM.clear(); bust(""); await audit(env, A, "wipe.complete", { n }); }
     return J({ ok: true, done, n, step });
   }
   if (p === "/api/exam/del" && (FULL.includes(A.r) || A.r === "teacher")) {
-    const examId = String(body.id || "");
+    const examId = String(body.id || "").trim();
+    if (!examId) return bad("معرّف الامتحان مطلوب");
     const ex0 = await fget(env, "exm", examId);
     if (!ex0) return bad("الامتحان غير موجود", 404);
     if (A.r === "teacher" && (ex0.by !== A.c || !(await canEditEx(env, A, ex0)))) return bad("يمكنك حذف الامتحانات التي أنشأتها لمجموعتك فقط", 403);

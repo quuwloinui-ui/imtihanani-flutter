@@ -19,6 +19,7 @@
     const mine = await myGroupIds(env, A); if (!gid || !mine.includes(gid)) return bad("المجموعة غير مسموحة", 403);
     const g = (await groups(env)).find((x) => x.id === gid), u = await fget(env, "usr", user);
     if (!g || !u || u.role !== role) return bad("المستخدم أو الدور غير صحيح", 400);
+    if (A.r === "teacher" && u.own && u.own !== A.c) return bad("المستخدم غير مسموح", 403);
     const active = body.active !== false, canGrade = role === "grader" && body.canGrade !== false, canMonitor = body.canMonitor !== false;
     const next = Object.assign({}, g, { graders: g.graders.slice(), assts: g.assts.slice() });
     next[role === "grader" ? "graders" : "assts"] = active ? uniq([...next[role === "grader" ? "graders" : "assts"].filter((x) => x !== user), user]) : next[role === "grader" ? "graders" : "assts"].filter((x) => x !== user);
@@ -32,6 +33,7 @@
     const name = String(body.name || "").trim().slice(0, 60); if (!name) return bad("اسم المجموعة مطلوب");
     const gl = await groups(env), mine = await myGroupIds(env, A);
     const id = body.id ? lc(body.id) : "g" + Date.now().toString(36);
+    if (body.id && (!/^[a-z0-9_-]{1,40}$/.test(id) || id.includes("__"))) return bad("معرّف غير صالح");
     const old = gl.find((x) => x.id === id) || null;
     if ((A.r === "teacher" || A.r === "group_admin") && !(old && mine.includes(id))) return bad("يمكنك تعديل مجموعاتك فقط", 403);
     let classId = old ? old.classId || "" : "", subjectId = old ? old.subjectId || "" : "";
@@ -60,6 +62,7 @@
   }
   if (p === "/api/group/del" && FULL.includes(A.r)) {
     const id = lc(body.id);
+    if (!id) return bad("المعرف مطلوب");
     const st = (await fq(env, "usr", [["role", "student"]], 20000, false, ["gid", "gids"])).filter((u) => sg(u).includes(id));
     const ws = st.map((u) => { const nx = sg(u).filter((x) => x !== id); return (root) => ({ update: { name: root + "usr/" + eid(u.id), fields: encF({ gids: nx, gid: nx[0] || "" }) }, updateMask: { fieldPaths: ["gids", "gid"] } }); });
     for (let i = 0; i < ws.length; i += 400) await fcommit(env, ws.slice(i, i + 400));

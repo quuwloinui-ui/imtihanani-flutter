@@ -165,4 +165,10 @@ class ThemeProvider extends ChangeNotifier {
     _quickPhrases = [];
     notifyListeners();
   }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    super.dispose();
+  }
 }

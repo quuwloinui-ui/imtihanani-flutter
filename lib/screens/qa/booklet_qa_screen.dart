@@ -151,47 +151,10 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                   onPickPdf: _pickPdf,
                   onExtract: _extractBooklet,
                 ),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [c.primarySoft, c.surface],
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                  ),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: c.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.menu_book_rounded, color: c.primary),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'بنك الأسئلة والملازم (4 أنماط تلقائية)',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15.5,
-                                color: c.text),
-                          ),
-                        ),
-                        if (canManageBank)
-                          FilterChip(
-                            selected: _ctrl.soloMode,
-                            label: Text(_ctrl.soloMode
-                                ? 'تحدي فردي'
-                                : 'قائمة الإدارة'),
-                            onSelected: _ctrl.setSoloMode,
-                          )
-                        else
-                          StatusTag('سؤال بسؤال ⚡', tone: TagTone.primary),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
                       onChanged: (v) {
                         _searchDebounce?.cancel();
                         _searchDebounce = Timer(
@@ -201,32 +164,32 @@ class _BookletQaScreenState extends State<BookletQaScreen> {
                           },
                         );
                       },
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'ابحث في الأسئلة أو الفصول…',
-                        prefixIcon: Icon(Icons.search_rounded),
+                        prefixIcon: const Icon(Icons.search_rounded),
                         isDense: true,
+                        filled: true,
+                        fillColor: c.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: c.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: c.border),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: ['الكل', ...AppConstants.iraqi6thSubjects]
-                            .map((subj) {
-                          final active = _ctrl.selectedSubject == subj;
-                          return Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: ChoiceChip(
-                              label: Text(subj),
-                              selected: active,
-                              onSelected: (_) => _ctrl.setSubject(subj),
-                            ),
-                          );
-                        }).toList(),
-                      ),
+                  ),
+                  if (canManageBank) ...[
+                    const SizedBox(width: 8),
+                    FilterChip(
+                      selected: _ctrl.soloMode,
+                      label: Text(_ctrl.soloMode ? 'فردي' : 'الإدارة'),
+                      onSelected: _ctrl.setSoloMode,
                     ),
                   ],
-                ),
+                ],
               ),
               const SizedBox(height: 12),
               if (_ctrl.loading)

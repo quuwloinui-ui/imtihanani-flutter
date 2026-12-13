@@ -44,14 +44,18 @@ class RemoteErrorReporter {
     final key = '$where|${text.length > 120 ? text.substring(0, 120) : text}';
     if (_sending || _sent >= _maxPerSession || _seen.contains(key)) return;
     if (_last != null && t.difference(_last!) < _minGap) return;
-    _seen.add(key);
-    _last = t;
     _sending = true;
     try {
+      String redact(String input) => input
+          .replaceAll(RegExp(r'(Bearer\s+|tk=|code=|password=|cookie=)\S+', caseSensitive: false), r'$1[REDACTED]');
+      final cleanErr = redact(text);
+      final safeErr = cleanErr.length > 1000 ? cleanErr.substring(0, 1000) : cleanErr;
+      final rawStack = redact(stack?.toString() ?? '');
+      final safeStack = rawStack.length > 4000 ? rawStack.substring(0, 4000) : rawStack;
       final body = <String, dynamic>{
         'where': where,
-        'error': text,
-        'stack': stack?.toString() ?? '',
+        'error': safeErr,
+        'stack': safeStack,
         'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
         'version': _version,
       };
@@ -60,6 +64,8 @@ class RemoteErrorReporter {
       } else {
         await ApiClient.instance.post('client-log', body);
       }
+      _seen.add(key);
+      _last = t;
       _sent++;
     } catch (e, st) {
       // فشل الإرسال لا يجوز أن يسبب حلقة تسجيل جديدة.

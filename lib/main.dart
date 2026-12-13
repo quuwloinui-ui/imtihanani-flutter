@@ -92,13 +92,18 @@ class _ImtihananiAppState extends State<ImtihananiApp> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       final auth = context.read<AuthProvider>();
       final theme = context.read<ThemeProvider>();
       final uq = context.read<UploadQueueProvider>();
       AuthRepository.instance.onUnauthorized = () {
         auth.forceLogout(theme);
       };
-      await NotificationService.instance.init();
+      try {
+        await NotificationService.instance.init();
+      } catch (e, st) {
+        AppLog.error('notifications.init', e, st);
+      }
       await auth.boot(theme);
       if (auth.isLoggedIn) {
         uq.restoreQueue();

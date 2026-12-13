@@ -40,7 +40,7 @@ class StrokePainter extends CustomPainter {
       if (s.points.length < 4) {
         path.lineTo(s.points[0] * k + 0.1, s.points[1] * k);
       } else {
-        for (int i = 2; i < s.points.length; i += 2) {
+        for (int i = 2; i + 1 < s.points.length; i += 2) {
           path.lineTo(s.points[i] * k, s.points[i + 1] * k);
         }
       }

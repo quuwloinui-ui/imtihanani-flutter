@@ -4,12 +4,19 @@
     return J({ prefs: await prefsGet(env, A.c) });
   }
   if (p === "/api/stats" && isStaff) {
-    const st = await examStats(env, A, String(url.searchParams.get("exam")));
-    if (st && A.r === "assistant" && !(await canMonitorExam(env, A, await examGet(env, A, String(url.searchParams.get("exam")))))) return bad("لا تملك صلاحية متابعة هذا الامتحان", 403);
+    const e = String(url.searchParams.get("exam") || "").trim();
+    const ex = await examGet(env, A, e);
+    if (!ex) return bad("غير موجود", 404);
+    if (A.r === "assistant" && !(await canMonitorExam(env, A, ex))) return bad("لا تملك صلاحية متابعة هذا الامتحان", 403);
+    const st = await examStats(env, A, e);
     return st ? J(st) : bad("غير موجود", 404);
   }
   if (p === "/api/obj" && req.method === "POST" && A.r === "student") {
-    const e = String(body.exam), text = String(body.text || "").trim().slice(0, 500), q = Number.isInteger(body.q) ? body.q : -1;
+    const e = String(body.exam || "").trim(), text = String(body.text || "").trim().slice(0, 500);
+    if (!e) return bad("معرّف الامتحان مطلوب");
+    const exObj = await examGet(env, A, e);
+    if (!exObj) return bad("الامتحان غير موجود", 404);
+    const q = Number.isInteger(body.q) && body.q >= 0 && body.q < exObj.qs.length ? body.q : -1;
     if (!text) return bad("اكتب سبب الطلب");
     const s = await fget(env, "sub", sid(e, A.c));
     if (!s || !s.graded) return bad("لا يمكن الطلب قبل تصحيح الورقة");
@@ -21,11 +28,13 @@
     return J({ ok: true, obj: objView(o) });
   }
   if (p === "/api/obj/reply" && req.method === "POST" && (A.r === "grader" || MGR.includes(A.r))) {
-    const e = String(body.exam), c = lc(body.code), reply = String(body.reply || "").trim().slice(0, 500);
+    const e = String(body.exam || "").trim(), c = lc(body.code), reply = String(body.reply || "").trim().slice(0, 500);
+    if (!e || !c) return bad("بيانات غير مكتملة");
     if (!reply) return bad("اكتب الرد");
-    if (!(await canSeeSubmission(env, A, e, c))) return bad("غير مسموح", 403);
+    if (A.r === "grader" ? !(await canGradeSubmission(env, A, e, c)) : !(await canSeeSubmission(env, A, e, c))) return bad("غير مسموح", 403);
     const o = await fget(env, "obj", sid(e, c));
     if (!o) return bad("لا يوجد طلب", 404);
+    if (o.status === "done") return bad("تم الرد على هذا الطلب مسبقاً", 409);
     await fupd(env, "obj", sid(e, c), { status: "done", reply, repliedBy: A.n, repAt: Date.now() }); bust("objs:" + e);
     const ex = (await exams(env)).find((x) => x.id === e), u = await fget(env, "usr", c);
     const sent = await say(env, u, "📩 رد على طلب مراجعة درجتك" + (ex ? " في امتحان: " + ex.title : "") + "\n\n" + reply);

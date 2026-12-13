@@ -43,11 +43,17 @@ async function rlBlocked(env, lims) { // lims: [{ k, max }]
   return false;
 }
 async function rlFail(env, lims) {
+  const now = Date.now();
   for (const l of lims) {
     fail(l.k);
     try {
       const id = await rlId(l.k);
-      await finc(env, "rl", id, "n", 1, { t: Date.now() + RL_WIN });
+      const cur = await fget(env, "rl", id).catch(() => null);
+      if (!cur || Number(cur.t || 0) <= now) {
+        await fset(env, "rl", id, { n: 1, t: now + RL_WIN });
+      } else {
+        await finc(env, "rl", id, "n", 1, { t: now + RL_WIN });
+      }
     } catch (e) { /* ignore */ }
   }
 }
@@ -57,7 +63,7 @@ async function rlClear(env, lims) { // عند نجاح الدخول نصفّر �
 }
 
 async function login(env, req, b) {
-  const ip = (req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "x").split(",")[0].trim() || "x";
+  const ip = req.headers.get("CF-Connecting-IP") || "x";
   const code = lc(b.c);
   const pw = String(b.n || "");
   if (!code || !pw) return bad("أدخل الكود والاسم");

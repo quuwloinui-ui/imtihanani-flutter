@@ -10,6 +10,7 @@ import '../providers/dream_radar_provider.dart';
 import '../widgets/app_header.dart';
 import '../widgets/skeleton_loader.dart';
 import '../widgets/status_tag.dart';
+import '../widgets/assistant_welcome_overlay.dart';
 import 'account/account_screen.dart';
 import 'account/profile_setup_sheet.dart';
 import 'admin/admin_exams_screen.dart';
@@ -67,6 +68,9 @@ class _MainShellState extends State<MainShell> {
       context.read<DreamRadarProvider>().ensureLoaded(user?.code ?? 'guest');
       if (user != null && role == 'student' && !user.profileCompleted) {
         ProfileSetupSheet.show(context, mandatory: true);
+      } else if (mounted) {
+        final c = context.read<ThemeProvider>().colors(context);
+        AssistantWelcomeOverlay.show(context, c);
       }
     });
   }
@@ -138,7 +142,7 @@ class _MainShellState extends State<MainShell> {
       'ex' => 'الامتحانات',
       'min' => 'الوزاريات ومولد الأسئلة',
       'qa' => 'بنك الأسئلة والملازم',
-      'notes' => 'ملاحظات المواد',
+      'notes' => 'دليل المواد',
       'mistakes' => 'دفتر الأخطاء الذكي',
       'min_sim' => 'محاكي الوزاري (من 100)',
       'sr_notes' => 'خطة الإنقاذ والتكرار المتباعد',
@@ -384,25 +388,8 @@ class _MainShellState extends State<MainShell> {
 
   Widget _buildBody(String cur) {
     final user = context.read<AuthProvider>().user;
-    if (user != null && user.role == 'student' && !user.isSubscriptionActive) {
-      if (cur == 'ex' ||
-          cur == 'min' ||
-          cur == 'qa' ||
-          cur == 'sr' ||
-          cur == 'sch' ||
-          cur == 'qz' ||
-          cur == 'ai' ||
-          cur == 'notes' ||
-          cur == 'mistakes' ||
-          cur == 'min_sim' ||
-          cur == 'sr_notes' ||
-          cur == 'dream' ||
-          cur == 'badges' ||
-          cur == 'night_rev' ||
-          cur == 'st_try' ||
-          cur == 'ch') {
-        return const SubscriptionLockScreen();
-      }
+    if (user != null && user.role == 'student' && !user.isSubscriptionActive && cur != 'ac') {
+      return const SubscriptionLockScreen();
     }
     return switch (cur) {
       'home' => StudentHomeHub(onOpenTab: _selectTab),

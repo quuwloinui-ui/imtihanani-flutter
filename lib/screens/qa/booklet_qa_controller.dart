@@ -139,6 +139,25 @@ class BookletQaController extends ChangeNotifier {
     load();
   }
 
+  void selectSubjectAndChapter(String subject, String chapter) {
+    selectedSubject = subject;
+    selectedChapter = chapter;
+    load();
+  }
+
+  Map<String, int> chaptersWithCountsFor(String subject) {
+    final map = LocalBankExporter.chapterCountsForSubject(subject);
+    if (map.isNotEmpty) return map;
+    final out = <String, int>{};
+    for (final q in questions) {
+      if (q.subject == subject && q.chapter.trim().isNotEmpty) {
+        final ch = q.chapter.trim();
+        out[ch] = (out[ch] ?? 0) + 1;
+      }
+    }
+    return out;
+  }
+
   void setUploadSubject(String subject) {
     uploadSubject = subject;
     _notify();
@@ -230,7 +249,7 @@ class BookletQaController extends ChangeNotifier {
       return;
     }
     if (checking || isQuestionAnswered(q.id)) return;
-    if (LocalBankExporter.isLocalQuestionId(q.id)) {
+    if (LocalBankExporter.isLocalQuestionId(q.id) || q.modelAnswer.trim().isNotEmpty) {
       _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: trimmed));
       _notify();
       return;
@@ -256,7 +275,7 @@ class BookletQaController extends ChangeNotifier {
 
   Future<void> giveUpSolo(BankQuestionModel q) async {
     if (checking || isQuestionAnswered(q.id)) return;
-    if (LocalBankExporter.isLocalQuestionId(q.id)) {
+    if (LocalBankExporter.isLocalQuestionId(q.id) || q.modelAnswer.trim().isNotEmpty) {
       _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, giveUp: true));
       _notify();
       return;
@@ -314,6 +333,66 @@ class BookletQaController extends ChangeNotifier {
       streak = (prof['streak'] as num?)?.toInt() ?? streak;
       bestStreak = (prof['bestStreak'] as num?)?.toInt() ?? bestStreak;
     }
+  }
+
+  Future<void> submitFlashcardRating(BankQuestionModel q, int rating) async {
+    // rating: 4 = سهل, 3 = جيد, 2 = صعب, 1 = مرة ثانية
+    if (checking || isQuestionAnswered(q.id)) return;
+    final isOk = rating >= 3;
+    final shownAns = q.modelAnswer.trim().isNotEmpty
+        ? q.modelAnswer.trim()
+        : (q.options.isNotEmpty &&
+                q.correctIndex >= 0 &&
+                q.correctIndex < q.options.length
+            ? q.options[q.correctIndex]
+            : 'تمت المراجعة');
+    final pts = rating == 4
+        ? q.points
+        : (rating == 3 ? (q.points * 0.8).round() : 0);
+    _applyGradeResult(q.id, {
+      'correct': isOk,
+      'score': pts,
+      'feedback': shownAns,
+      'correctIndex': q.correctIndex,
+      'flashcardRating': rating,
+    });
+    _notify();
+    if (currentIndex + 1 < questions.length || hasMore) {
+      await nextSoloQuestion();
+    }
+  }
+
+  void overrideSoloResult(BankQuestionModel q, {required bool markCorrect}) {
+    final prev = gradedResults[q.id];
+    if (prev == null) return;
+    final wasOk = prev['correct'] == true;
+    if (wasOk == markCorrect) return;
+    _srs.recordAttempt(q.id, markCorrect);
+    if (!markCorrect && soloMode) {
+      final idx = questions.indexWhere((x) => x.id == q.id);
+      if (idx >= 0) {
+        final copy = questions[idx];
+        final insertAt = (idx + 3 < questions.length) ? idx + 3 : questions.length;
+        if (!questions.sublist(idx + 1).any((x) => x.id == q.id)) {
+          questions.insert(insertAt, copy);
+        }
+      }
+    }
+    if (markCorrect) {
+      sessionCorrect++;
+      streak++;
+      if (streak > bestStreak) bestStreak = streak;
+    } else {
+      if (sessionCorrect > 0) sessionCorrect--;
+      streak = 0;
+    }
+    gradedResults[q.id] = {
+      ...prev,
+      'correct': markCorrect,
+      'score': markCorrect ? q.points : 0,
+      'selfVerified': true,
+    };
+    _notify();
   }
 
   Future<void> nextSoloQuestion() async {

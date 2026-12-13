@@ -20,32 +20,51 @@ class ApiClient implements ApiGateway {
   ApiClient._();
   static final ApiClient instance = ApiClient._();
 
-  late final Dio dio;
+  Dio? _dio;
+  Dio get dio => _dio!;
   VoidCallback? onUnauthorized;
+  bool _unauthorizedInFlight = false;
   Future<void>? _initFuture;
   final Random _rng = Random();
   final Map<String, Future<Map<String, dynamic>>> _inFlightGets = {};
   final Map<String, Future<Map<String, dynamic>>> _inFlightPosts = {};
 
   /// آمن عند الاستدعاء المتزامن من أكثر من مكان (يُنفَّذ مرة واحدة فقط)
-  Future<void> init() => _initFuture ??= _doInit();
+  Future<void> init() => _initFuture ??= _doInit().catchError((Object e, StackTrace st) {
+        _initFuture = null;
+        Error.throwWithStackTrace(e, st);
+      });
 
   Future<void> _doInit() async {
-    dio = Dio(
+    final instance = Dio(
       BaseOptions(
         baseUrl: '${AppConfig.baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/',
         connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 30),
         sendTimeout: const Duration(seconds: 30),
         headers: {'content-type': 'application/json'},
         validateStatus: (s) => s != null && s < 600,
       ),
     );
 
-    await configurePersistentCookies(dio);
+    await configurePersistentCookies(instance);
+    _dio = instance;
+  }
+
+  void _triggerUnauthorized() {
+    if (_unauthorizedInFlight) return;
+    _unauthorizedInFlight = true;
+    try {
+      onUnauthorized?.call();
+    } finally {
+      Future.delayed(const Duration(seconds: 2), () {
+        _unauthorizedInFlight = false;
+      });
+    }
   }
 
   Future<void> clearCookies() async {
+    _unauthorizedInFlight = false;
     await clearPersistentCookies();
   }
 
@@ -128,11 +147,11 @@ class ApiClient implements ApiGateway {
     try {
       final res = await dio.post(
         path,
-        data: Stream.fromIterable([bytes]),
+        data: kIsWeb ? bytes : Stream.fromIterable([bytes]),
         options: Options(
           headers: {
             'content-type': contentType,
-            'content-length': bytes.length,
+            if (!kIsWeb) 'content-length': bytes.length,
           },
         ),
       );
@@ -151,8 +170,8 @@ class ApiClient implements ApiGateway {
           path,
           options: Options(responseType: ResponseType.bytes),
         );
-        if (res.statusCode == 401) {
-          onUnauthorized?.call();
+        if (res.statusCode == 401 && !path.startsWith('login') && !path.startsWith('client-log')) {
+          _triggerUnauthorized();
           throw ApiException(AppStrings.sessionExpired, 401);
         }
         if ((res.statusCode == 429 || (res.statusCode ?? 500) >= 500) &&
@@ -184,8 +203,8 @@ class ApiClient implements ApiGateway {
         ? data
         : (data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{});
 
-    if (status == 401 && !path.startsWith('login')) {
-      onUnauthorized?.call();
+    if (status == 401 && !path.startsWith('login') && !path.startsWith('client-log')) {
+      _triggerUnauthorized();
       throw ApiException(AppStrings.sessionExpired, 401);
     }
     if (status >= 400) {

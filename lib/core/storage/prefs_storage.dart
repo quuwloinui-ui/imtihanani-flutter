@@ -89,9 +89,14 @@ class PrefsStorage {
       setString('cf_${code}_$examId', '1');
 
   static Future<void> clearUserSessionPrefs() async {
+    await init();
     await SecureStorage.delete('tk');
-    for (final k in ['tk', 'thm', 'thc', 'ink', 'qc']) {
+    for (final k in ['tk', 'thm', 'thc', 'ink', 'qc', 'nwSeen', 'chSeen']) {
       await setString(k, '');
+    }
+    final keys = _prefs?.getKeys().toList() ?? const <String>[];
+    for (final k in keys) {
+      if (k.startsWith('cf_')) await _prefs?.remove(k);
     }
   }
 }

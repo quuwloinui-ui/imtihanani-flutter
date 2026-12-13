@@ -41,8 +41,8 @@ class StudentHomeHub extends StatelessWidget {
       ),
       _HubItem(
         keyName: 'notes',
-        title: 'ملاحظات المواد',
-        subtitle: 'ملخصات وقوانين المواد الـ 7',
+        title: 'دليل المواد',
+        subtitle: 'تعاريف · تعاليل · ملاحظات · مسائل',
         icon: Icons.sticky_note_2_rounded,
         accent: const Color(0xFF059669),
       ),

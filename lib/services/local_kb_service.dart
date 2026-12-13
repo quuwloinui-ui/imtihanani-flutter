@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../core/utils/app_log.dart';
+import 'student_intent.dart';
 
 class LocalKbHit {
   const LocalKbHit({
@@ -51,6 +52,7 @@ class LocalKbResult {
     this.solutionNotes = '',
     this.contextBlocks = const [],
     this.sources = const [],
+    this.intent = StudentIntent.none,
   });
 
   /// 'out_of_scope' | 'local_answer' | 'gemini_fallback'
@@ -64,6 +66,9 @@ class LocalKbResult {
   final String solutionNotes;
   final List<String> contextBlocks;
   final List<LocalKbHit> sources;
+
+  /// نية الطالب المكتشفة (اشرح/بسّط/لخّص...). تُرسل للخادم ليكتب الرد بالأسلوب المناسب.
+  final StudentIntent intent;
 }
 
 class LocalKbService {
@@ -118,89 +123,6 @@ class LocalKbService {
     'سؤال',
     'جواب',
     'يعني',
-    'اشحرلي',
-    'اشرحلنا',
-    'اشرحها',
-    'وضحلنا',
-    'وضحها',
-    'لخصها',
-    'اختصرها',
-    'فهمنا',
-    'افهم',
-    'مافهمت',
-    'مفهمت',
-    'صحح',
-    'صححلي',
-    'اذكرلي',
-    'عددلي',
-    'بينلي',
-    'عرفلي',
-    'علللي',
-    'فسرلي',
-    'بسطلي',
-    'عيدلي',
-    'كررلي',
-    'گولي',
-    'قولي',
-    'علمني',
-    'ساعدني',
-    'وياي',
-    'اريدك',
-    'تقدر',
-    'سمحت',
-    'رجاء',
-    'فدوة',
-    'عفية',
-    'يلا',
-    'زين',
-    'تمام',
-    'استاذ',
-    'أستاذ',
-    'دكتور',
-    'معلم',
-    'مساعد',
-    'يا',
-    'ببساطة',
-    'مختصر',
-    'مفصل',
-    'بالتفصيل',
-    'سريع',
-    'بسرعة',
-    'الي',
-    'إلي',
-    'بيها',
-    'بها',
-    'عليه',
-    'عليها',
-    'هاي',
-    'هذي',
-    'هذني',
-    'ذني',
-    'هيج',
-    'هيجي',
-    'لو',
-    'تكفى',
-    'حبوب',
-    'غالي',
-    'اخوي',
-    'أخوي',
-    'حبيبي',
-    'اشرحلي',
-    'وضحلي',
-    'بسطها',
-    'بسّطها',
-    'عيدها',
-    'تفاهم',
-    'معي',
-    'لي',
-    'لك',
-    'عطيني',
-    'اعطيني',
-    'ممكن',
-    'اريد',
-    'أريد',
-    'فهمني',
-    'فهمت',
     'معنى',
     'تعريف',
     'الفرق',
@@ -266,6 +188,12 @@ class LocalKbService {
     'or',
     'for',
     'an',
+  };
+
+  /// كلمات التوقف بعد التطبيع نفسه الذي يُطبَّق على السؤال (على→علي، مسألة→مساله ...)
+  /// وإلا لا تتطابق وتبقى كلمات حشو تُضعف نسبة التطابق.
+  static final Set<String> _stopWordsNorm = {
+    for (final w in _stopWords) normalizeAr(w),
   };
 
   static const Set<String> _solutionIntentKeywords = {
@@ -532,7 +460,10 @@ class LocalKbService {
     final seen = <String>{};
     final result = <String>[];
     for (final token in norm.split(' ')) {
-      if (token.length >= 2 && !_stopWords.contains(token)) {
+      if (token.length >= 2 &&
+          !_stopWords.contains(token) &&
+          !_stopWordsNorm.contains(token) &&
+          !StudentIntentDetector.isFiller(token)) {
         if (seen.add(token)) {
           result.add(token);
         }
@@ -686,6 +617,71 @@ class LocalKbService {
     return '${cut.trim()}…';
   }
 
+  /// يقطّع نصاً إلى نقاط قصيرة (للتلخيص والحفظ). يعيد النص كما هو إن لم يتجزأ.
+  static String _asBullets(String text, {int maxItems = 4}) {
+    final parts = text
+        .split(RegExp(r'\n+|(?<=[.؟!؛])\s+'))
+        .map((e) => e.trim())
+        .where((e) => e.length >= 8)
+        .toList();
+    if (parts.length < 2) return text;
+    return parts
+        .take(maxItems)
+        .map((e) => '• ${e.replaceAll(RegExp(r'…+$'), '').trim()}')
+        .join('\n');
+  }
+
+  /// يستخرج مثالاً من نص الصفحة إن وُجد، وإلا يعيد نصاً فارغاً.
+  static String _extractExample(String rawText) {
+    final cleaned = cleanDisplayText(rawText);
+    final m = RegExp('مثال').firstMatch(cleaned);
+    if (m == null) return '';
+    var start = cleaned.lastIndexOf('\n', m.start);
+    if (start < 0) start = 0;
+    return _truncateCleanly(cleaned.substring(start).trim(), 520);
+  }
+
+  /// يختار طول وشكل المقطع المحلي حسب ما طلبه الطالب.
+  static String formatSnippetForIntent(
+    String rawText,
+    List<String> keywords,
+    StudentIntent intent,
+  ) {
+    if (intent == StudentIntent.simplify) {
+      return extractRelevantAnswer(rawText, keywords, maxLength: 230);
+    }
+    if (intent == StudentIntent.summarize || intent == StudentIntent.memorize) {
+      return _asBullets(
+        extractRelevantAnswer(rawText, keywords, maxLength: 520),
+      );
+    }
+    if (intent == StudentIntent.define) {
+      return extractRelevantAnswer(rawText, keywords, maxLength: 280);
+    }
+    if (intent == StudentIntent.reason) {
+      return extractRelevantAnswer(rawText, keywords, maxLength: 420);
+    }
+    if (intent == StudentIntent.example) {
+      return _extractExample(rawText);
+    }
+    if (intent == StudentIntent.explain ||
+        intent == StudentIntent.compare ||
+        intent == StudentIntent.solve) {
+      return extractRelevantAnswer(rawText, keywords, maxLength: 700);
+    }
+    return extractRelevantAnswer(rawText, keywords, maxLength: 380);
+  }
+
+  static String _leadFor(StudentIntent intent) {
+    if (intent == StudentIntent.summarize || intent == StudentIntent.memorize) {
+      return 'ملخص نقاط من';
+    }
+    if (intent == StudentIntent.simplify) return 'مختصر سريع من';
+    if (intent == StudentIntent.example) return 'مثال من';
+    if (intent == StudentIntent.define) return 'التعريف بحسب';
+    return 'بحسب';
+  }
+
   Future<List<LocalKbHit>> searchLocal(
     String query, {
     String? subjectFilter,
@@ -833,6 +829,7 @@ class LocalKbService {
       );
     }
 
+    final intent = StudentIntentDetector.detect(query);
     final keywords = extractKeywords(query);
     final hits = await searchLocal(
       query,
@@ -840,13 +837,14 @@ class LocalKbService {
       limit: 4,
     );
 
-    if (hits.isNotEmpty) {
+    // "وسّع/اختبرني" لا يلبيها المرجع المحلي: نكمل للذكاء لكن مع مقاطع الكتب كسياق.
+    if (hits.isNotEmpty && !intent.needsOnline) {
       final top = hits.first;
       final isEnAcronym = keywords.length == 1 &&
           keywords.first.length >= 3 &&
           RegExp(r'^[a-z0-9]+$').hasMatch(keywords.first);
       final strongSingle = keywords.length == 1 &&
-          (keywords.first.length >= 3 || isEnAcronym) &&
+          (keywords.first.length >= 4 || isEnAcronym) &&
           top.matchedKeywords >= 1 &&
           top.coverage >= 1.0 &&
           top.qualityScore >= 0.70;
@@ -854,16 +852,15 @@ class LocalKbService {
           top.coverage >= 0.75 && top.matchedKeywords >= 2 && top.qualityScore >= 0.65;
 
       if (strongMulti || strongSingle) {
-        final snippet = extractRelevantAnswer(
-          top.rawText,
-          keywords,
-          maxLength: 380,
-        );
+        final snippet = formatSnippetForIntent(top.rawText, keywords, intent);
         final label = formatSourceLabel(top.subject, top.docType);
-        final intro = hasSolutionIntent(query)
-            ? 'أكيد، هذه خطوات الحل والتوضيح من $label (ص${top.pageNum}):'
-            : 'بكل سرور، إليك الشرح المبسط من $label (ص${top.pageNum}):';
-        final buf = StringBuffer('$intro\n\n$snippet');
+        // طلب مثال ولا يوجد مثال في الصفحة → نترك الجواب للذكاء بدل عرض نص لا يلبي الطلب.
+        if (snippet.trim().isEmpty) {
+          return _fallbackResult(hits, keywords, intent);
+        }
+        final buf = StringBuffer(
+          '${_leadFor(intent)} **$label** (صفحة ${top.pageNum}):\n\n$snippet',
+        );
 
         var notesBlock = top.solutionNotes.trim();
         if (notesBlock.isEmpty) {
@@ -888,10 +885,19 @@ class LocalKbService {
           confidence: double.parse(top.coverage.toStringAsFixed(2)),
           solutionNotes: notesBlock,
           sources: hits,
+          intent: intent,
         );
       }
     }
 
+    return _fallbackResult(hits, keywords, intent);
+  }
+
+  LocalKbResult _fallbackResult(
+    List<LocalKbHit> hits,
+    List<String> keywords,
+    StudentIntent intent,
+  ) {
     final contextBlocks = <String>[];
     for (final h in hits) {
       final rawCut = extractRelevantAnswer(
@@ -914,6 +920,7 @@ class LocalKbService {
       answeredLocally: false,
       contextBlocks: contextBlocks,
       sources: hits,
+      intent: intent,
     );
   }
 }

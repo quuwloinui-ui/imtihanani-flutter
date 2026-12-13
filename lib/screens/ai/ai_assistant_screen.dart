@@ -19,6 +19,7 @@ import '../../providers/student_exams_provider.dart';
 import '../../repositories/ai_repository.dart';
 import '../../services/ai_voice_service.dart';
 import '../../services/local_kb_service.dart';
+import '../../services/student_intent.dart';
 import '../../widgets/status_tag.dart';
 
 class AiAssistantScreen extends StatefulWidget {
@@ -38,7 +39,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Uint8List? _pendingImageBytes;
   String _activeMode = 'study';
   Timer? _streamTimer;
-  String? _lastTopicQuery;
 
   final AiVoiceService _voice = AiVoiceService();
   bool _autoSpeak = false;
@@ -192,34 +192,34 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     String? localQueryForExpand;
     Uint8List? genImgBytes;
     LocalKbResult? kbRes;
+    final intent = StudentIntentDetector.detect(text);
     final forceOnline = text.contains('اشرح أكثر') ||
         text.contains('توسع') ||
-        text.contains('بالذكاء');
+        text.contains('بالذكاء') ||
+        intent.needsOnline;
 
-    final isFollowUp = RegExp(r"(اشرحلي|وضحلي|بسطها|بسّطها|عيدها|ما فهمت|تفاهم|مثال|توضيح)").hasMatch(text);
-    final effectiveLocalQuery = (isFollowUp && _lastTopicQuery != null && text.length < 22)
-        ? "$_lastTopicQuery $text"
-        : text;
     if (imgBytes == null &&
         mode == 'study' &&
-        effectiveLocalQuery.length >= 4 &&
+        text.length >= 4 &&
         !forceOnline) {
-      kbRes = await LocalKbService.instance.answer(effectiveLocalQuery);
+      kbRes = await LocalKbService.instance.answer(text);
       if (kbRes.answeredLocally && (kbRes.answer ?? '').trim().isNotEmpty) {
-        if (!isFollowUp) _lastTopicQuery = text;
         reply = kbRes.answer!.trim();
         if (kbRes.mode == 'local_answer' && kbRes.subject != null) {
-          localQueryForExpand = effectiveLocalQuery;
+          localQueryForExpand = text;
           reply =
-              '$reply\n\n📚 المرجع المحلي (${kbRes.subject} - ص${kbRes.pageNum})\n💬 هل الفكرة واضحة الآن؟ تقدر تكتب "وضحلي" أو "اشرح أكثر".';
+              '$reply\n\n📚 إجابة فورية من المرجع المحلي (${kbRes.subject} - صفحة ${kbRes.pageNum})';
         }
       }
     }
 
     if (reply.isEmpty) {
       try {
-        final history = _messages
-            .take(_messages.length > 10 ? 10 : _messages.length)
+        final prior = _messages.length > 1
+            ? _messages.sublist(0, _messages.length - 1)
+            : const <AiChatMessage>[];
+        final recent = prior.length > 10 ? prior.sublist(prior.length - 10) : prior;
+        final history = recent
             .map((m) => {'role': m.isUser ? 'user' : 'model', 'text': m.text})
             .toList();
         final res = await AiRepository.instance.ask({
@@ -231,6 +231,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           if (imgBytes != null) 'img': base64Encode(imgBytes),
           if (kbRes != null && kbRes.contextBlocks.isNotEmpty)
             'localContext': kbRes.contextBlocks.join('\n---\n'),
+          // نية الطالب (اشرح/بسّط/لخّص...) ليكتب الخادم رداً بالأسلوب والطول المناسبين
+          if (intent != StudentIntent.none) 'intent': intent.name,
           if (mounted && context.read<AuthProvider>().user?.role == 'student')
             'dreamContext':
                 _buildDreamContext(context.read<DreamRadarProvider>()),
@@ -295,7 +297,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         wordCount = (wordCount + 2).clamp(1, words.length);
         setState(() {
           _messages[msgIdx] = AiChatMessage(
-            text: words.take(wordCount).join(' '),
+            text: wordCount >= words.length ? reply : words.take(wordCount).join(' '),
             isUser: false,
             at: msgAt,
             generatedImageBytes: wordCount >= words.length ? genImgBytes : null,
@@ -335,16 +337,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     if (mode == 'motivate' || q.contains('حفز') || q.contains('تعب')) {
       return 'أنت قدّها يا بطل السادس! 💪\nركّز اليوم على خطوة واحدة واضحة، وكل ساعة دراسة الآن تقرّبك من معدلك وحلمك بإذن الله.';
     }
-    if (RegExp(r"(مرحبا|هلو|السلام|شلونك|اهلا)").hasMatch(q)) {
-      return 'أهلاً بك يا بطل السادس! 😊 أنا جاهز نتحاور وندرس معاً. اكتب اسم الموضوع أو السؤال المنهجي الذي تريد أن نشرحه أو نراجعه الآن.';
-    }
-    if (RegExp(r"(تفاهم|ساعدني|اشرحلي|وضحلي|ما فهمت|بسط)").hasMatch(q)) {
-      return 'أكيد، خلّينا نتحاور خطوة بخطوة! اكتب اسم الموضوع أو القاعدة (مثلاً: أسلوب النفي ليس، قانون هيس، ديموافر) وسأوضحها لك بأبسط صورة.';
-    }
     if (mode == 'grade' || q.contains('صحح')) {
       return 'اكتب إجابتك أو أرفق صورة الورقة وسأصححها لك مباشرة مع توضيح تقسيم الدرجة.';
     }
-    return 'تعذّر الوصول للخادم حالياً، لكن تقدر تكتب اسم الموضوع المنهجي بوضوح وسأبحث لك عنه فوراً في المرجع المحلي أو أعد الإرسال عند توفر الإنترنت.';
+    return 'تأكد من اتصالك بالإنترنت وأعد إرسال سؤالك وسأشرحه لك بأسلوب مبسط وواضح.';
   }
 
   void _scrollToBottom() {

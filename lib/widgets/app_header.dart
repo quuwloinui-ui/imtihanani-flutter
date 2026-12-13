@@ -206,16 +206,23 @@ class _HeaderIconBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);
-    return Material(
-      color: c.primarySoft.withValues(alpha: 0.42),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Icon(icon, size: 19, color: c.text.withValues(alpha: 0.88)),
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: c.primarySoft.withValues(alpha: 0.42),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Icon(icon, size: 19, color: c.text.withValues(alpha: 0.88)),
+            ),
+          ),
         ),
       ),
     );

@@ -1,0 +1,510 @@
+class EnglishMatchingPair {
+  final String left;
+  final String leftAr;
+  final String right;
+  final String rightAr;
+  final String? combined;
+
+  const EnglishMatchingPair({
+    required this.left,
+    this.leftAr = '',
+    required this.right,
+    this.rightAr = '',
+    this.combined,
+  });
+}
+
+class EnglishMatchingExercise {
+  final String id;
+  final String unit;
+  final String title;
+  final String type; // 'pairs', 'compound', 'choices'
+  final String? note;
+  final List<EnglishMatchingPair> pairs;
+
+  const EnglishMatchingExercise({
+    required this.id,
+    required this.unit,
+    required this.title,
+    this.type = 'pairs',
+    this.note,
+    required this.pairs,
+  });
+}
+
+const List<EnglishMatchingExercise> kEnglishMatching2027 = [
+  EnglishMatchingExercise(
+    id: 'm_intro',
+    unit: 'مقدمة',
+    title: 'أهمية التوصيلات وأشكالها الوزارية',
+    type: 'pairs',
+    note:
+        'موقعها في السؤال الثالث فرع C (أو B)، حصتها بالوزاري 5 درجات بمجموع 6 نقاط وترك واحدة. تأتي نصاً من تمارين كتاب النشاط، ولها 3 أشكال: عمودين A و B بجمل طويلة، كلمات مركبة من عمودين، أو اختيارات.',
+    pairs: [
+      EnglishMatchingPair(
+        left: 'الشكل الأول: عمودين A و B (جمل طويلة)',
+        right: 'مثال: booth ↔ the box-like room where interpreters work | balance ↔ the total amount of money in your account',
+      ),
+      EnglishMatchingPair(
+        left: 'الشكل الثاني: الكلمات المركبة (عمودين قصيرين)',
+        right: 'مثال: metal ↔ detector | speed ↔ limit | course ↔ fees | boarding ↔ card',
+      ),
+      EnglishMatchingPair(
+        left: 'الشكل الثالث: الاختيارات',
+        right: 'مثال: You must be 18 years old to ( belong / join ) the military → join',
+      ),
+    ],
+  ),
+  // ─── اليونت الأول ───
+  EnglishMatchingExercise(
+    id: 'm_u1_1',
+    unit: 'اليونت الأول',
+    title: 'توصيلات اليونت الأول',
+    pairs: [
+      EnglishMatchingPair(left: 'Diet (noun)', leftAr: 'النظام الغذائي (اسم)', right: 'what you eat', rightAr: 'ما تأكله'),
+      EnglishMatchingPair(left: 'Overweight (adjective)', leftAr: 'زيادة بالوزن (صفة)', right: 'weighing more than you should', rightAr: 'وزن زائد عن الحد الطبيعي'),
+      EnglishMatchingPair(left: 'Regular (adjective)', leftAr: 'منتظم (صفة)', right: 'when you do something often', rightAr: 'عندما تفعل شيئاً ما بشكل متكرر'),
+      EnglishMatchingPair(left: 'Lungs (noun)', leftAr: 'الرئة (اسم)', right: 'the part of your body responsible for breathing', rightAr: 'الجزء المسؤول عن التنفس في جسمك'),
+      EnglishMatchingPair(left: 'Nonsmokers (noun)', leftAr: 'غير مدخنين (اسم)', right: 'people who don\'t smoke', rightAr: 'الناس الذين لا يدخنون'),
+      EnglishMatchingPair(left: 'Bring up (phrasal verb)', leftAr: 'يربي (فعل مركب)', right: 'to raise (children)', rightAr: 'يربي الأطفال'),
+    ],
+  ),
+  // ─── اليونت الثاني ───
+  EnglishMatchingExercise(
+    id: 'm_u2_1',
+    unit: 'اليونت الثاني',
+    title: 'تمرين A / صفحة 30',
+    pairs: [
+      EnglishMatchingPair(left: 'that everybody in the country must follow rules', leftAr: 'القواعد التي يجب على الجميع في البلاد اتباعها', right: 'laws', rightAr: 'القوانين'),
+      EnglishMatchingPair(left: 'get information about a crime', leftAr: 'الحصول على معلومات عن جريمة', right: 'investigate', rightAr: 'يحقق'),
+      EnglishMatchingPair(left: 'put someone in prison', leftAr: 'وضع شخص في سجن', right: 'arrest', rightAr: 'يعتقل'),
+      EnglishMatchingPair(left: 'a person who saw or heard something at the time of a crime', leftAr: 'شخص رأى أو سمع بشيء وقت حصول الجريمة', right: 'witness', rightAr: 'شاهد عيان'),
+      EnglishMatchingPair(left: 'a person who steals money from your pocket', leftAr: 'شخص يسرق المال من جيبك', right: 'pick pocket', rightAr: 'نشال'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_2',
+    unit: 'اليونت الثاني',
+    title: 'تمرين A / صفحة 32',
+    pairs: [
+      EnglishMatchingPair(left: 'without someone looking after it', leftAr: 'بدون شخص يراقبها', right: 'unattended', rightAr: 'مهمل / بدون رقابة'),
+      EnglishMatchingPair(left: 'bags and suitcases that carry your possessions on a journey', leftAr: 'حقائب والأكياس التي تحمل بها أشياءك خلال الرحلة', right: 'baggage', rightAr: 'أمتعة'),
+      EnglishMatchingPair(left: 'there is nothing in it', leftAr: 'لا شيء فيه', right: 'empty', rightAr: 'فارغ'),
+      EnglishMatchingPair(left: 'throw away / get rid of', leftAr: 'يرمي / يتخلص من', right: 'dispose of', rightAr: 'يتخلص من'),
+      EnglishMatchingPair(left: 'say you are carrying something you need to pay duty on', leftAr: 'تقول بأنك تحمل شيء تحتاج أن تدفع رسوم عليه', right: 'declare', rightAr: 'يعلن / يصرح'),
+      EnglishMatchingPair(left: 'when passengers or bags are inspected', leftAr: 'عند تفتيش الحقائب والركاب', right: 'screening', rightAr: 'التفتيش الأمني'),
+      EnglishMatchingPair(left: 'the amount of liquid are allowed to carry in their bags', leftAr: 'كمية السوائل التي يسمح للأشخاص بحملها في حقائبهم', right: 'liquids rule', rightAr: 'قاعدة السوائل'),
+      EnglishMatchingPair(left: 'they are responsible for regulation international trade', leftAr: 'إنهم مسؤولون عن تنظيم التجارة الدولية', right: 'customs', rightAr: 'الجمارك'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_3',
+    unit: 'اليونت الثاني',
+    title: 'تمرين A / صفحة 36',
+    pairs: [
+      EnglishMatchingPair(left: 'branches', leftAr: 'فروع', right: 'parts', rightAr: 'أقسام'),
+      EnglishMatchingPair(left: 'join', leftAr: 'ينضم', right: 'become a member of', rightAr: 'يصبح عضواً في'),
+      EnglishMatchingPair(left: 'install', leftAr: 'ينصب', right: 'put in', rightAr: 'ينزل'),
+      EnglishMatchingPair(left: 'maintain', leftAr: 'يديم', right: 'make sure it keeps working', rightAr: 'التأكد من استمرار عمل شيئاً'),
+      EnglishMatchingPair(left: 'officer', leftAr: 'ضابط', right: 'someone in higher position', rightAr: 'شخص ما في موقع عالي'),
+      EnglishMatchingPair(left: 'supervise', leftAr: 'يشرف على', right: 'be in charge of', rightAr: 'يكون مسؤولاً على'),
+      EnglishMatchingPair(left: 'civilian', leftAr: 'مدني', right: 'outside the military', rightAr: 'خارج الجيش'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_4',
+    unit: 'اليونت الثاني',
+    title: 'تمرين B / صفحة 48 (كلمات مركبة)',
+    type: 'compound',
+    pairs: [
+      EnglishMatchingPair(left: 'security', right: 'camera', combined: 'security camera (كاميرا أمنية)'),
+      EnglishMatchingPair(left: 'metal', right: 'detector', combined: 'metal detector (كاشف معادن)'),
+      EnglishMatchingPair(left: 'x-ray', right: 'machine', combined: 'x-ray machine (جهاز الأشعة السينية)'),
+      EnglishMatchingPair(left: 'speed', right: 'limit', combined: 'speed limit (الحد الأقصى للسرعة)'),
+      EnglishMatchingPair(left: 'speeding', right: 'ticket', combined: 'speeding ticket (غرامة سرعة)'),
+      EnglishMatchingPair(left: 'radar speed', right: 'gun', combined: 'radar speed gun (مسدس قياس السرعة)'),
+      EnglishMatchingPair(left: 'conveyor', right: 'belt', combined: 'conveyor belt (الحزام الناقل)'),
+      EnglishMatchingPair(left: 'seat', right: 'belt', combined: 'seat belt (حزام الأمان)'),
+      EnglishMatchingPair(left: 'crime', right: 'scene', combined: 'crime scene (مسرح الجريمة)'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_5',
+    unit: 'اليونت الثاني',
+    title: 'تمرين D / صفحة 49',
+    pairs: [
+      EnglishMatchingPair(left: 'I must get up early tomorrow', leftAr: 'يجب أن أستيقظ مبكراً غداً', right: 'because I don\'t want to be late again', rightAr: 'لأنني لا أريد أن أتأخر مرة أخرى'),
+      EnglishMatchingPair(left: 'You needn\'t take so much baggage', leftAr: 'لا تحتاج أن تأخذ حقائب كثيرة', right: 'on a weekend trip', rightAr: 'في رحلة نهاية الأسبوع'),
+      EnglishMatchingPair(left: 'We mustn\'t forget', leftAr: 'لا يجب أن ننسى', right: 'to take our passports', rightAr: 'أن نأخذ جوازات سفرنا'),
+      EnglishMatchingPair(left: 'You need to get a special licence', leftAr: 'تحتاج أن تحصل على إجازة خاصة', right: 'to drive a lorry', rightAr: 'لقيادة شاحنة'),
+      EnglishMatchingPair(left: 'She has to', leftAr: 'يجب عليها أن', right: 'wear a uniform at her new job', rightAr: 'ترتدي زي رسمي في عملها الجديد'),
+      EnglishMatchingPair(left: 'I don\'t have to', leftAr: 'ليس عليّ أن', right: 'leave so soon', rightAr: 'أغادر قريباً'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_6',
+    unit: 'اليونت الثاني',
+    title: 'تمرين E / صفحة 35',
+    pairs: [
+      EnglishMatchingPair(left: 'You shouldn\'t have any trouble doing the work.', leftAr: 'يجب ألا تواجه أي مشكلة في القيام بالعمل', right: 'because it\'s very easy', rightAr: 'لأنه سهل للغاية'),
+      EnglishMatchingPair(left: 'It shouldn\'t take me more than 15 minutes to drive there', leftAr: 'لا ينبغي أن يستغرق الأمر أكثر من 15 دقيقة للقيادة هناك', right: 'because there isn\'t much traffic', rightAr: 'لأنه لا يوجد الكثير من الازدحام'),
+      EnglishMatchingPair(left: 'They should be very comfortable', leftAr: 'أتوقعهم مرتاحين جداً', right: 'because it\'s a very nice hotel', rightAr: 'لأنه فندق لطيف للغاية'),
+      EnglishMatchingPair(left: 'I can speak English and Arabic', leftAr: 'أستطيع التحدث باللغة الإنجليزية والعربية', right: 'so I should be able to talk to most of the visitors', rightAr: 'لذلك يجب أن أكون قادراً على التحدث مع معظم الزائرين'),
+      EnglishMatchingPair(left: 'If he\'s used computers before', leftAr: 'إذا كان قد استخدم أجهزة الحاسوب من قبل', right: 'he should know how to use this software', rightAr: 'فعليه أن يعرف كيفية استخدام هذا البرنامج'),
+      EnglishMatchingPair(left: 'If you send the letter today', leftAr: 'إذا أرسلت الرسالة اليوم', right: 'She should get it by Monday', rightAr: 'فيجب أن تصل بحلول يوم الاثنين'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_7',
+    unit: 'اليونت الثاني',
+    title: 'تمرين B / صفحة 40',
+    pairs: [
+      EnglishMatchingPair(left: 'expensive items like gold rings and necklaces', leftAr: 'أشياء غالية مثل الخواتم والقلائد الذهبية', right: 'jewellery', rightAr: 'مجوهرات'),
+      EnglishMatchingPair(left: 'how you feel about an object', leftAr: 'شعورك تجاه شيئاً ما', right: 'sentimental value', rightAr: 'قيمة معنوية / عاطفية'),
+      EnglishMatchingPair(left: 'things you do for a specific reason', leftAr: 'أشياء تفعلها لسبب محدد', right: 'measures', rightAr: 'إجراءات'),
+      EnglishMatchingPair(left: 'thieves who break into homes', leftAr: 'اللصوص الذين يقتحمون المنازل', right: 'burglars', rightAr: 'لصوص'),
+      EnglishMatchingPair(left: 'extremely, so much that you can\'t believe it', leftAr: 'أشياء بالغة الأهمية لدرجة أنك لا تصدقها', right: 'unbelievable', rightAr: 'لا يصدق'),
+      EnglishMatchingPair(left: 'very important', leftAr: 'مهم جداً', right: 'essential', rightAr: 'أساسي'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_8',
+    unit: 'اليونت الثاني',
+    title: 'تمرين D / صفحة 45',
+    pairs: [
+      EnglishMatchingPair(left: 'not friendly', leftAr: 'غير ودود', right: 'enemy', rightAr: 'عدو'),
+      EnglishMatchingPair(left: 'people who break the speed limit', leftAr: 'الناس الذين يتجاوزون الحد الأقصى للسرعة', right: 'speeders', rightAr: 'مسرعون'),
+      EnglishMatchingPair(left: 'to measure using math\'s', leftAr: 'القياس باستخدام الرياضيات', right: 'calculate', rightAr: 'يحسب'),
+      EnglishMatchingPair(left: 'considers', leftAr: 'يعتبر', right: 'take into account', rightAr: 'يأخذ في الاعتبار'),
+      EnglishMatchingPair(left: 'a fine you receive for going over the speed limit', leftAr: 'الغرامة التي تحصل عليها نتيجة تجاوزك الحد الأقصى للسرعة', right: 'speeding ticket', rightAr: 'غرامة سرعة'),
+      EnglishMatchingPair(left: 'not allowed by law', leftAr: 'غير مسموح به قانوناً', right: 'illegal', rightAr: 'غير قانوني'),
+      EnglishMatchingPair(left: 'to say something is true', leftAr: 'قول شيء صحيح', right: 'claim', rightAr: 'ادعاء'),
+      EnglishMatchingPair(left: 'actions taken to keep something in good condition', leftAr: 'الإجراءات المتخذة للحفاظ على شيئاً في حالة جيدة', right: 'maintenance', rightAr: 'صيانة'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_9',
+    unit: 'اليونت الثاني',
+    title: 'تمرين A / صفحة 48 (الاختيارات)',
+    type: 'choices',
+    pairs: [
+      EnglishMatchingPair(left: 'The land force, the Navy and the air force are all (branches / types) of the military.', leftAr: 'القوات البرية والبحرية والقوات الجوية كلها فروع من الجيش', right: 'branches'),
+      EnglishMatchingPair(left: 'You must be 18 years old to (belong / join) the military', leftAr: 'يجب أن يكون عمرك 18 عاماً لتنضم إلى العسكرية', right: 'join'),
+      EnglishMatchingPair(left: 'The military needs people to (care for / maintain) its equipment and vehicles.', leftAr: 'تحتاج العسكرية إلى الناس لصيانة معداته ومركباته', right: 'maintain'),
+      EnglishMatchingPair(left: 'In the military, you can take a test to become an (officer / official).', leftAr: 'في العسكرية، يمكنك إجراء اختبار لتصبح ضابطاً', right: 'officer'),
+      EnglishMatchingPair(left: 'If you pass this test, you have more responsibility and you (investigate / supervise) other people.', leftAr: 'إذا نجحت في هذا الاختبار، فأنت تتحمل مسؤولية أكبر وتشرف على أشخاص آخرين', right: 'supervise'),
+      EnglishMatchingPair(left: 'When you leave the military, your training can help you find a (criminal / civilian) job.', leftAr: 'عندما تترك العسكرية، يمكن أن يساعدك التدريب في العثور على وظيفة مدنية', right: 'civilian'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u2_10',
+    unit: 'اليونت الثاني',
+    title: 'تمرين D / صفحة 35 (الاختيارات)',
+    type: 'choices',
+    pairs: [
+      EnglishMatchingPair(left: '(Could I speak to / I want to talk to) Mr. Hazim?', leftAr: 'هل يمكنني أن أتحدث إلى السيد حازم؟', right: 'Could I speak to'),
+      EnglishMatchingPair(left: '(Will / may) I ask who\'s calling?', leftAr: 'هل لي أن أسأل من يتصل؟', right: 'may'),
+      EnglishMatchingPair(left: '(This / that) is Samir Esam.', leftAr: 'هذا سمير عصام', right: 'This'),
+      EnglishMatchingPair(left: '(Just a moment / just wait) , please.', leftAr: 'لحظة، من فضلك', right: 'Just a moment'),
+      EnglishMatchingPair(left: 'Good morning. (Is that / are you) Mr. Hazim?', leftAr: 'صباح الخير هل هذا السيد حازم؟', right: 'Is that'),
+      EnglishMatchingPair(left: 'I\'m calling (about / because) your advert in yesterday paper.', leftAr: 'أنا أتصل حول إعلانكم الخاص في جريدة الأمس', right: 'about'),
+      EnglishMatchingPair(left: 'All right then (would / do) you like to come in for an appointment?', leftAr: 'حسناً، هل ترغب في الحضور لموعد؟', right: 'would'),
+      EnglishMatchingPair(left: 'Yes, I would. (What is a good time / when do I come) ?', leftAr: 'نعم سأفعل. ما هو الوقت المناسب؟', right: 'What is a good time'),
+    ],
+  ),
+  // ─── اليونت الثالث ───
+  EnglishMatchingExercise(
+    id: 'm_u3_1',
+    unit: 'اليونت الثالث',
+    title: 'تمرين A / صفحة 54',
+    pairs: [
+      EnglishMatchingPair(left: 'I can\'t get to sleep', leftAr: 'لا أستطيع النوم', right: 'if I drink a lot of coffee', rightAr: 'إذا شربت الكثير من القهوة'),
+      EnglishMatchingPair(left: 'if I lend my brother my earphones', leftAr: 'إذا أقرضت أخي سماعاتي', right: 'he always loses them', rightAr: 'هو دائماً يضيعها'),
+      EnglishMatchingPair(left: 'if you work in marketing', leftAr: 'إذا كنت تعمل في التسويق', right: 'your job will be to encourage people to buy', rightAr: 'عملك يكون تشجيع الناس على الشراء'),
+      EnglishMatchingPair(left: 'if you are good at languages', leftAr: 'إذا كنت جيداً في اللغات', right: 'you can work in the tourist industry', rightAr: 'يمكنك أن تعمل في قطاع السياحة'),
+      EnglishMatchingPair(left: 'my parents get worried', leftAr: 'والداي يشعران بالقلق', right: 'if I come home late', rightAr: 'إذا عدت للبيت متأخراً'),
+      EnglishMatchingPair(left: 'you need to improve your English', leftAr: 'تحتاج إلى تحسين لغتك الإنكليزية', right: 'if you want to pass the exam', rightAr: 'إذا كنت تريد اجتياز الاختبار'),
+      EnglishMatchingPair(left: 'food goes bad', leftAr: 'الطعام يتلف', right: 'unless you put it in the fridge', rightAr: 'ما لم تضعه في الثلاجة'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u3_2',
+    unit: 'اليونت الثالث',
+    title: 'تمرين A / صفحة 62',
+    pairs: [
+      EnglishMatchingPair(left: 'I would have trained as a pilot if I had passed', leftAr: 'كنت أتدرب لأصبح طياراً لو أني اجتزت', right: 'the eye test', rightAr: 'اختبار النظر'),
+      EnglishMatchingPair(left: 'I would have been a doctor if I hadn\'t been', leftAr: 'كنت سأصبح طبيب لو لم أكن', right: 'scared of blood', rightAr: 'أخاف من الدم'),
+      EnglishMatchingPair(left: 'I might have become an engineer if I hadn\'t been', leftAr: 'ربما كنت سأصبح مهندساً لو لم أكن', right: 'scared of heights', rightAr: 'أخاف المرتفعات'),
+      EnglishMatchingPair(left: 'I would have stayed in the police force if I hadn\'t been', leftAr: 'كنت سأبقى في سلك الشرطة لو لم أكن', right: 'so unfit', rightAr: 'غير لائق بدنياً'),
+      EnglishMatchingPair(left: 'I could have been a good tour guide if I\'d spoken', leftAr: 'كان بإمكاني أن أصبح مرشداً سياحياً لو كنت أتحدث', right: 'more language', rightAr: 'لغات أكثر'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u3_3',
+    unit: 'اليونت الثالث',
+    title: 'تمرين D / صفحة 69',
+    pairs: [
+      EnglishMatchingPair(left: 'Things you put over your ears to listen privately', leftAr: 'أشياء تضعها على أذنيك لتستمع بشكل خاص', right: 'headphones', rightAr: 'سماعات'),
+      EnglishMatchingPair(left: 'The box-like room where interpreter work', leftAr: 'صندوق يشبه الغرفة حيث يعمل به المترجمون', right: 'booth', rightAr: 'كرفان'),
+      EnglishMatchingPair(left: 'Give an idea of the meaning', leftAr: 'يعطي فكرة عن المعنى', right: 'convey the sense', rightAr: 'يوصل المعنى'),
+      EnglishMatchingPair(left: 'yearly', leftAr: 'سنوي', right: 'annual', rightAr: 'دوري'),
+      EnglishMatchingPair(left: 'in a difficult situation', leftAr: 'في موقف صعب', right: 'under pressure', rightAr: 'تحت الضغط'),
+      EnglishMatchingPair(left: 'wanted and needed', leftAr: 'مطلوب ومرغوب', right: 'in demand', rightAr: 'مطلوب'),
+      EnglishMatchingPair(left: 'unemployed', leftAr: 'بلا وظيفة', right: 'out of job', rightAr: 'بلا عمل'),
+    ],
+  ),
+  // ─── اليونت الرابع ───
+  EnglishMatchingExercise(
+    id: 'm_u4_1',
+    unit: 'اليونت الرابع',
+    title: 'تمرين كتاب النشاط / صفحة 42',
+    pairs: [
+      EnglishMatchingPair(left: 'If you want to have a successful restaurant', leftAr: 'إذا كنت تريد أن يكون مطعمك ناجحاً', right: 'you must employ a good chef', rightAr: 'يجب توظيف طاهٍ جيد'),
+      EnglishMatchingPair(left: 'To make a good impression at a job interview', leftAr: 'لتعطي انطباعاً جيداً في مقابلة عمل', right: 'you should dress well and be punctual', rightAr: 'يجب أن ترتدي ملابس جيدة وتبين أنك شخص منضبط'),
+      EnglishMatchingPair(left: 'If you want to have a successful party', leftAr: 'إذا كنت تريد أن يكون لك حفلة ناجحة', right: 'you should make sure there is plenty of good food.', rightAr: 'يجب عليك التأكد من أن هناك الكثير من الطعام الجيد'),
+      EnglishMatchingPair(left: 'If you want to be successful in business', leftAr: 'إذا كنت تريد أن تكون ناجحاً في مجال الأعمال التجارية', right: 'you have to be ambitious', rightAr: 'عليك أن تكون طموحاً'),
+      EnglishMatchingPair(left: 'To be a good secretary', leftAr: 'حتى تكون سكرتيراً جيداً', right: 'you need good computer skills', rightAr: 'تحتاج مهارات في الكومبيوتر'),
+      EnglishMatchingPair(left: 'If you want to be healthy', leftAr: 'حتى تكون بصحة جيدة', right: 'you must do a lot of exercise', rightAr: 'يجب أن تقوم بالتمارين الرياضية'),
+      EnglishMatchingPair(left: 'If you work for an airline', leftAr: 'إذا كنت تعمل في شركة طيران', right: 'you don\'t have to pay for plane tickets', rightAr: 'لن تحتاج لدفع أسعار التذاكر'),
+      EnglishMatchingPair(left: 'When you are in a meeting', leftAr: 'حين تكون في اجتماع', right: 'you should turn your mobile off', rightAr: 'ينبغي عليك غلق الهاتف'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u4_2',
+    unit: 'اليونت الرابع',
+    title: 'تمرين A / صفحة 84',
+    pairs: [
+      EnglishMatchingPair(left: 'personal trainer', leftAr: 'مدرب شخصي', right: 'a professional who supervises how you exercise in a gym', rightAr: 'محترف يشرف على كيفية ممارستك للتمارين'),
+      EnglishMatchingPair(left: 'profit', leftAr: 'الربح', right: 'the money you make in a business', rightAr: 'المال الذي تكسبه في عمل تجاري'),
+      EnglishMatchingPair(left: 'previous experience', leftAr: 'الخبرة السابقة', right: 'what you have done before (companies you worked for, etc.)', rightAr: 'ما قمت به من قبل (شركات عملت بها إلخ...)'),
+      EnglishMatchingPair(left: 'fitness app', leftAr: 'تطبيق لياقة', right: 'a program that helps you do exercise', rightAr: 'برنامج يساعدك على ممارسة الرياضة'),
+      EnglishMatchingPair(left: 'punctual', leftAr: 'منضبط', right: 'always arriving on time', rightAr: 'دائماً يصل في الوقت المحدد'),
+      EnglishMatchingPair(left: 'designer', leftAr: 'مصمم', right: 'a person who decides what clothes will look like', rightAr: 'الشخص الذي يقرر كيف ستبدو الملابس'),
+      EnglishMatchingPair(left: 'ambitious', leftAr: 'طموح', right: 'determined to be successful', rightAr: 'عازم أن يكون ناجحاً'),
+      EnglishMatchingPair(left: 'stationary bike', leftAr: 'دراجة ثابتة', right: 'a fitness machine that looks like a bicycle', rightAr: 'آلة رياضية تشبه الدراجة الهوائية'),
+      EnglishMatchingPair(left: 'score', leftAr: 'يسجل', right: 'to win goals in a game', rightAr: 'يحرز أهدافاً في لعبة'),
+      EnglishMatchingPair(left: 'personal assistant', leftAr: 'مساعد شخصي', right: 'a person who works as a secretary for another', rightAr: 'شخص يعمل كسكرتير لشخص آخر'),
+      EnglishMatchingPair(left: 'calories', leftAr: 'السعرات الحرارية', right: 'a unit that measures how much energy people burn with exercise', rightAr: 'وحدة تقيس مقدار الطاقة التي يحرقها الناس في التمارين'),
+      EnglishMatchingPair(left: 'compete', leftAr: 'ينافس', right: 'to try to be more successful than other businesses in the same area', rightAr: 'تحاول أن تكون أكثر نجاحاً من الشركات الأخرى في نفس المنطقة'),
+    ],
+  ),
+  // ─── اليونت الخامس ───
+  EnglishMatchingExercise(
+    id: 'm_u5_1',
+    unit: 'اليونت الخامس',
+    title: 'تمرين صفحة 86 (كلمات مركبة)',
+    type: 'compound',
+    pairs: [
+      EnglishMatchingPair(left: 'boarding', right: 'card', combined: 'boarding card (تذكرة طيران)'),
+      EnglishMatchingPair(left: 'travel', right: 'agency', combined: 'travel agency (مكتب سفر)'),
+      EnglishMatchingPair(left: 'five-star', right: 'hotel', combined: 'five-star hotel (فندق 5 نجوم)'),
+      EnglishMatchingPair(left: 'package', right: 'deal', combined: 'package deal (سفرة شاملة)'),
+      EnglishMatchingPair(left: 'ski', right: 'resort', combined: 'ski resort (منتجع تزلج)'),
+      EnglishMatchingPair(left: 'car', right: 'hire', combined: 'car hire (تأجير سيارة)'),
+      EnglishMatchingPair(left: 'self-catering', right: 'apartment', combined: 'self-catering apartment (شقة ذاتية الخدمة)'),
+      EnglishMatchingPair(left: 'sight', right: 'seeing', combined: 'sightseeing (تجوال)'),
+      EnglishMatchingPair(left: 'sea', right: 'front', combined: 'sea front (ساحل البحر)'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u5_2',
+    unit: 'اليونت الخامس',
+    title: 'تمرين A / صفحة 106',
+    pairs: [
+      EnglishMatchingPair(left: 'If you lose this, you can\'t get on airplane.', leftAr: 'إذا فقدت هذا لا يمكنك ركوب الطائرة', right: 'boarding card', rightAr: 'تذكرة طيران'),
+      EnglishMatchingPair(left: 'You can have a winter holiday here.', leftAr: 'يمكنك قضاء عطلة شتائية هنا', right: 'ski resort', rightAr: 'منتجع تزلج'),
+      EnglishMatchingPair(left: 'A luxurious place to stay.', leftAr: 'مكان فخم للإقامة', right: 'five-star hotel', rightAr: 'فندق 5 نجوم'),
+      EnglishMatchingPair(left: 'A place to stay where you cook your own food.', leftAr: 'مكان للإقامة حيث يمكنك طهي طعامك الخاص', right: 'self-catering apartment', rightAr: 'شقة ذاتية الخدمة'),
+      EnglishMatchingPair(left: 'Hotels will often give you this if you\'re going on a full day excursion.', leftAr: 'غالباً سوف تعطيك الفنادق هذا إذا ذهبت بنزهة ليوم كامل', right: 'packed lunch', rightAr: 'غداء سفري'),
+      EnglishMatchingPair(left: 'This protects you when you are driving or flying.', leftAr: 'هذا يحميك عندما تقود أو تطير', right: 'seat belt', rightAr: 'حزام الأمان'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u5_3',
+    unit: 'اليونت الخامس',
+    title: 'تمرين C / صفحة 96',
+    pairs: [
+      EnglishMatchingPair(left: 'A boat that transports people and goods', leftAr: 'قارب ينقل الناس والبضائع', right: 'ferry', rightAr: 'عبارة'),
+      EnglishMatchingPair(left: 'Extremely comfortable', leftAr: 'مريح للغاية', right: 'luxurious', rightAr: 'فخم'),
+      EnglishMatchingPair(left: 'Something which is wonderful to look at', leftAr: 'شيء رائع للنظر إليه', right: 'spectacular', rightAr: 'خلاب'),
+      EnglishMatchingPair(left: 'Something, special to a locality', leftAr: 'شيء يختص به السكان المحليين', right: 'specialty', rightAr: 'اختصاص'),
+      EnglishMatchingPair(left: 'A fine welcome', leftAr: 'ترحيب جيد', right: 'hospitality', rightAr: 'ضيافة'),
+      EnglishMatchingPair(left: 'A show / performance', leftAr: 'عرض/أداء', right: 'display', rightAr: 'عرض'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u5_4',
+    unit: 'اليونت الخامس',
+    title: 'تمرين A / صفحة 90 (كلمات مركبة)',
+    type: 'compound',
+    pairs: [
+      EnglishMatchingPair(left: 'thoroughly', right: 'enjoy', combined: 'thoroughly enjoy (استمتعنا تماماً)'),
+      EnglishMatchingPair(left: 'I can honestly', right: 'say', combined: 'I can honestly say (أستطيع أن أقولها بصراحة)'),
+      EnglishMatchingPair(left: 'lived up to my', right: 'expectations', combined: 'lived up to my expectations (ارتقت إلى مستوى توقعاتي)'),
+      EnglishMatchingPair(left: 'to name a', right: 'few', combined: 'to name a few (على سبيل المثال)'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u5_5',
+    unit: 'اليونت الخامس',
+    title: 'تمرين C / صفحة 106 (الاختيارات)',
+    type: 'choices',
+    pairs: [
+      EnglishMatchingPair(left: 'When the plane takes off, you have to (fasten / attach) your seatbelt.', leftAr: 'عندما تقلع الطائرة يجب عليك (ربط/توصيل) حزام الأمان', right: 'fasten'),
+      EnglishMatchingPair(left: 'To cross the river, we had to (sail / board) a ferry.', leftAr: 'لعبور النهر اضطررنا (للإبحار/لركوب) العبارة', right: 'board'),
+      EnglishMatchingPair(left: 'The ferry (works / operates) throughout the year.', leftAr: 'العبارة (تشتغل/تعمل) على مدار العام', right: 'operates'),
+      EnglishMatchingPair(left: 'The holiday completely lived up to my (wishes / expectations).', leftAr: 'العطلة وصلت كلياً إلى مستوى (توقعاتي/أمنياتي)', right: 'expectations'),
+      EnglishMatchingPair(left: 'I can (honestly / absolutely) say that it was the best holiday I ever had.', leftAr: 'أستطيع أن أقولها (بصراحة/قطعاً) أنها أفضل عطلة بحياتي', right: 'honestly'),
+      EnglishMatchingPair(left: 'We (considerably / thoroughly) enjoyed all the entertainment.', leftAr: 'نحن استمتعنا (كثيراً/تماماً) بكل وسائل الترفيه.', right: 'thoroughly'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u5_6',
+    unit: 'اليونت الخامس',
+    title: 'تمرين كتاب الطالب / صفحة 49',
+    pairs: [
+      EnglishMatchingPair(left: 'Have you ever stayed', leftAr: 'هل سبق لك أن أقمت', right: 'in a really unusual hotel?', rightAr: 'في فندق غير اعتيادي'),
+      EnglishMatchingPair(left: 'Have you ever camped on', leftAr: 'هل سبق لك أن خيمت', right: 'a beach?', rightAr: 'على الشاطئ'),
+      EnglishMatchingPair(left: 'Have you ever flown in a', leftAr: 'هل سبق لك أن حلقت', right: 'helicopter?', rightAr: 'بهليكوبتر'),
+      EnglishMatchingPair(left: 'Have you ever been sightseeing in an', leftAr: 'هل سبق لك مشاهدة المعالم السياحية', right: 'open-top bus?', rightAr: 'في حافلة مكشوفة'),
+      EnglishMatchingPair(left: 'Have you ever been cheated', leftAr: 'هل سبق لك أن خُدعت', right: 'by a taxi driver?', rightAr: 'من قبل سائق تكسي'),
+      EnglishMatchingPair(left: 'Have you ever lost your', leftAr: 'هل سبق لك أنك فقدت', right: 'passport while on holiday?', rightAr: 'جواز سفرك أثناء العطلة'),
+      EnglishMatchingPair(left: 'What\'s the best holiday destination', leftAr: 'ما هي أفضل وجهة للعطلات', right: 'you\'ve ever been to?', rightAr: 'سبق لك زيارتها'),
+      EnglishMatchingPair(left: 'What\'s the strangest food', leftAr: 'ما أغرب طعام', right: 'you\'ve ever eaten abroad?', rightAr: 'سبق لك أن أكلته بالخارج'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u5_7',
+    unit: 'اليونت الخامس',
+    title: 'تمرين كتاب الطالب / صفحة 52',
+    pairs: [
+      EnglishMatchingPair(left: 'We couldn\'t get a room', leftAr: 'لم نتمكن من الحصول على الغرفة', right: 'because we hadn\'t booked.', rightAr: 'لأننا لم نحجز'),
+      EnglishMatchingPair(left: 'I couldn\'t board the plane', leftAr: 'لم أستطع ركوب الطائرة', right: 'because I had lost my boarding card.', rightAr: 'لأنني فقدت تذكرة الطيران'),
+      EnglishMatchingPair(left: 'She was nervous on the plane', leftAr: 'كانت متوترة على متن الطائرة', right: 'because she hadn\'t flown before.', rightAr: 'لأنها لم تسافر من قبل'),
+      EnglishMatchingPair(left: 'The airline company gave me a new suitcase', leftAr: 'أعطتني شركة الطيران حقيبة جديدة', right: 'because mine had been damaged on the plane.', rightAr: 'لأن حقيبتي قد تضررت على متن الطائرة'),
+      EnglishMatchingPair(left: 'I didn\'t go on the excursion to Khor Al Zubair in Basra', leftAr: 'لم أذهب في الرحلة إلى خور الزبير في البصرة', right: 'because I had already been there twice.', rightAr: 'لأنني كنت هناك مرتين'),
+      EnglishMatchingPair(left: 'We complained to the manager', leftAr: 'لقد اشتكينا إلى المدير', right: 'because our room hadn\'t been cleaned.', rightAr: 'لأنه لم يتم تنظيف غرفتنا'),
+      EnglishMatchingPair(left: 'We couldn\'t hire a car', leftAr: 'لم نتمكن من استئجار سيارة', right: 'because we\'d left our driving licences behind.', rightAr: 'لأننا تركنا رخصة القيادة خلفنا'),
+      EnglishMatchingPair(left: 'I didn\'t recognize the place', leftAr: 'لم أتعرف على المكان', right: 'because it had changed so much.', rightAr: 'لأنه تغير كثيراً'),
+    ],
+  ),
+  // ─── اليونت السادس ───
+  EnglishMatchingExercise(
+    id: 'm_u6_1',
+    unit: 'اليونت السادس',
+    title: 'تمرين A / صفحة 110',
+    pairs: [
+      EnglishMatchingPair(left: 'Bank statement', leftAr: 'كشف الحساب البنكي', right: 'Paper that tells you about what happened to your bank account in the past month.', rightAr: 'ورقة تخبرك بما حدث لحسابك البنكي في الشهر الماضي'),
+      EnglishMatchingPair(left: 'Account number', leftAr: 'رقم الحساب', right: 'The number that is used to identify your account.', rightAr: 'الرقم المستخدم لتحديد / لتعريف حسابك'),
+      EnglishMatchingPair(left: 'balance', leftAr: 'الرصيد', right: 'The total amount of money in your account.', rightAr: 'المبلغ الإجمالي للمال في حسابك'),
+      EnglishMatchingPair(left: 'Transactions', leftAr: 'العمليات / التعاملات', right: 'Activity in your bank account.', rightAr: 'النشاط في حسابك'),
+      EnglishMatchingPair(left: 'withdrawal', leftAr: 'سحب نقدي', right: 'Money taken out of your account', rightAr: 'الأموال المأخوذة من حسابك'),
+      EnglishMatchingPair(left: 'deposit', leftAr: 'إيداع', right: 'Money that you put in your bank account.', rightAr: 'الأموال التي تضعها في حسابك'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u6_2',
+    unit: 'اليونت السادس',
+    title: 'تمرين B / صفحة 120',
+    pairs: [
+      EnglishMatchingPair(left: 'Downpayment', leftAr: 'دفعة أولى', right: 'Part of the total cost that is paid first.', rightAr: 'جزء من التكلفة الإجمالية التي يتم دفعها أولاً'),
+      EnglishMatchingPair(left: 'Monthly installments', leftAr: 'الأقساط الشهرية', right: 'Part of the total cost that is paid every month.', rightAr: 'جزء من التكلفة الإجمالية التي تدفع كل شهر'),
+      EnglishMatchingPair(left: 'investment', leftAr: 'الاستثمار', right: 'Something you buy that makes money.', rightAr: 'شيء تشتريه يجلب لك المال'),
+      EnglishMatchingPair(left: 'go up in value', leftAr: 'ارتفاع في القيمة', right: 'The amount you can sell something for increases.', rightAr: 'المبلغ الذي يمكنك بيع شيء ما مقابل زيادته'),
+      EnglishMatchingPair(left: 'car insurance', leftAr: 'تأمين السيارة', right: 'Money you pay to a company so you can get money if your car is lost or damaged.', rightAr: 'الأموال التي تدفعها لشركة حتى تتمكن من الحصول على المال إذا فقدت سيارتك أو تضررت'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u6_3',
+    unit: 'اليونت السادس',
+    title: 'تمرين B / صفحة 112 (كلمات مركبة)',
+    type: 'compound',
+    pairs: [
+      EnglishMatchingPair(left: 'open', right: 'an account', combined: 'open an account (فتح حساب)'),
+      EnglishMatchingPair(left: 'pay', right: 'interest', combined: 'pay interest (يدفع فائدة)'),
+      EnglishMatchingPair(left: 'deposit', right: '5 million Iraqi dinars', combined: 'deposit 5 million Iraqi dinars (يودع 5 ملايين)'),
+      EnglishMatchingPair(left: 'make', right: 'a withdrawal', combined: 'make a withdrawal (يعمل سحب نقدي)'),
+      EnglishMatchingPair(left: 'maintain', right: 'a minimum balance', combined: 'maintain a minimum balance (يحافظ على الحد الأدنى للرصيد)'),
+      EnglishMatchingPair(left: 'charge', right: 'a fee', combined: 'charge a fee (يفرض رسوم)'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u6_4',
+    unit: 'اليونت السادس',
+    title: 'تمرين A / صفحة 130 (الاختيارات)',
+    type: 'choices',
+    pairs: [
+      EnglishMatchingPair(left: 'My father (opened / made) an account for me when I was quite young', leftAr: 'والدي (فتح / عمل) حساب لي عندما كنت صغيراً', right: 'opened'),
+      EnglishMatchingPair(left: 'I (deposited / installed) 5 million Iraqi dinars this morning', leftAr: 'أنا (أودعتُ / نزلتُ) 5 ملايين دينار عراقي هذا الصباح', right: 'deposited'),
+      EnglishMatchingPair(left: 'Banks usually (pay / charge) a fee if you are overdrawn', leftAr: 'البنوك عادةً (تدفع / تخصم) رسوماً إذا تجاوزت رصيدك المتاح.', right: 'charge'),
+      EnglishMatchingPair(left: 'If you (stay / maintain) a minimum balance, you don\'t have to pay a fee', leftAr: 'إذا أنت (أبقيت / حافظت) على الحد الأدنى للرصيد فلن تضطر لدفع رسوم.', right: 'maintain'),
+      EnglishMatchingPair(left: 'I can (take / make) a withdrawal at an ATM at any time', leftAr: 'يمكنني (أخذ / عمل) سحب نقدي من أي جهاز صراف آلي.', right: 'make'),
+      EnglishMatchingPair(left: 'Some accounts (cost / pay) more interest than other', leftAr: 'بعض الحسابات (تكلف / تدفع) فائدة أكثر من غيرها.', right: 'pay'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u6_5',
+    unit: 'اليونت السادس',
+    title: 'تمرين C / صفحة 111',
+    pairs: [
+      EnglishMatchingPair(left: 'bank card', leftAr: 'بطاقة بنك', right: 'A piece of plastic you can use to pay for things or get money in the street', rightAr: 'قطعة من البلاستيك يمكنك استخدامها لدفع ثمن الأشياء أو الحصول على المال من الشارع'),
+      EnglishMatchingPair(left: 'ATM', leftAr: 'جهاز الصراف الآلي', right: 'Somewhere you can get money using a bank card', rightAr: 'مكان يمكنك الحصول على المال منه باستخدام بطاقة البنك'),
+      EnglishMatchingPair(left: 'PIN', leftAr: 'الرقم السري', right: 'A secret number you can use with bank card to stop others using it', rightAr: 'الرقم السري الذي يمكنك استخدامه مع بطاقة المصرفية لمنع الآخرين من استخدامها'),
+      EnglishMatchingPair(left: 'cheque', leftAr: 'الصك / الشيك', right: 'A piece of paper you can use to pay for things', rightAr: 'ورقة يمكنك استخدامها لدفع ثمن الأشياء'),
+      EnglishMatchingPair(left: 'credit card', leftAr: 'بطاقة الائتمان', right: 'A piece of plastic you can use to buy things and pay for them later', rightAr: 'قطعة من البلاستيك يمكنك استخدامها لشراء الأشياء ودفع ثمنها لاحقاً'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u6_6',
+    unit: 'اليونت السادس',
+    title: 'تمرين B / صفحة 124',
+    pairs: [
+      EnglishMatchingPair(left: 'Could you please let me know', leftAr: 'هل يمكنك أن تخبرني', right: 'When I will receive my card?', rightAr: 'متى سأستلم بطاقتي'),
+      EnglishMatchingPair(left: 'I was told that', leftAr: 'تم إخباري', right: 'I would receive it within a week.', rightAr: 'سأستلمها خلال أسبوع'),
+      EnglishMatchingPair(left: 'I am writing to inquire', leftAr: 'أنا أكتب إليكم للاستفسار', right: 'About my ATM card', rightAr: 'حول بطاقة الصراف الآلي الخاصة بي'),
+      EnglishMatchingPair(left: 'If I had an ATM card', leftAr: 'لو كان لدي بطاقة صراف آلي', right: 'I could withdraw money on my way to work.', rightAr: 'يمكنني سحب المال في طريقي للعمل'),
+      EnglishMatchingPair(left: 'If I could check my account balance by telephone', leftAr: 'لو تمكنت من التحقق من الرصيد عبر الهاتف', right: 'I would save a lot of time.', rightAr: 'سأوفر الكثير من الوقت'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u6_7',
+    unit: 'اليونت السادس',
+    title: 'تمرين B / صفحة 118',
+    pairs: [
+      EnglishMatchingPair(left: 'If the cases are too heavy', leftAr: 'إذا كانت الحقائب ثقيلة جداً', right: 'You have to pay extra.', rightAr: 'يجب عليك دفع رسوم أكثر'),
+      EnglishMatchingPair(left: 'If the traffic isn\'t too heavy', leftAr: 'إذا الطريق ليس مزدحماً', right: 'I\'ll be at the airport at 12:30', rightAr: 'سأكون في المطار في الساعة 12:30'),
+      EnglishMatchingPair(left: 'If I had the time and the money', leftAr: 'إذا كان لدي المال والوقت', right: 'I\'d come with you.', rightAr: 'لكنت قد أتيت معك'),
+      EnglishMatchingPair(left: 'If you spend a lot of money on me', leftAr: 'إذا أنفقت الكثير من المال عليّ', right: 'I\'ll be very cross.', rightAr: 'سأكون غاضباً جداً'),
+      EnglishMatchingPair(left: 'If you\'d told me, you were going to London', leftAr: 'إذا أخبرتني أنك كنت ذاهباً إلى لندن', right: 'I would have lent you my guidebook', rightAr: 'كنت سأعطيك كتاب الدليل'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u6_8',
+    unit: 'اليونت السادس',
+    title: 'تمرين D / صفحة 127',
+    pairs: [
+      EnglishMatchingPair(left: 'put in our minds gradually', leftAr: 'إدخاله في عقولنا تدريجياً', right: 'instilled', rightAr: 'غرس'),
+      EnglishMatchingPair(left: 'level of material comfort', leftAr: 'مستوى الراحة المالية', right: 'standard of living', rightAr: 'مستوى المعيشة'),
+      EnglishMatchingPair(left: 'money you pay for a loan', leftAr: 'المال الذي تدفعه مقابل قرض', right: 'interest', rightAr: 'فائدة'),
+      EnglishMatchingPair(left: 'money that you make in a financial transaction', leftAr: 'المال الذي تكسبه في صفقة مالية', right: 'profit', rightAr: 'ربح'),
+      EnglishMatchingPair(left: 'regular payments that you make to pay for something', leftAr: 'الدفعات المنتظمة التي تدفعها لسداد شيء ما', right: 'installment', rightAr: 'أقساط'),
+      EnglishMatchingPair(left: 'able to make good decisions', leftAr: 'قادر على اتخاذ قرارات جيدة', right: 'sensible', rightAr: 'منطقي'),
+    ],
+  ),
+  EnglishMatchingExercise(
+    id: 'm_u6_9',
+    unit: 'اليونت السادس',
+    title: 'تمرين E / صفحة 127',
+    pairs: [
+      EnglishMatchingPair(left: 'put some aside', right: 'وضع بعض المال جانباً'),
+      EnglishMatchingPair(left: 'pension plans', right: 'خطط التقاعد'),
+      EnglishMatchingPair(left: 'regular savers', right: 'المدخرين المنتظمين'),
+      EnglishMatchingPair(left: 'a fixed sum', right: 'مبلغ ثابت'),
+      EnglishMatchingPair(left: 'financially minded', right: 'ذو عقلية مالية'),
+      EnglishMatchingPair(left: 'a risky business', right: 'عمل ذو مخاطرة'),
+      EnglishMatchingPair(left: 'major players', right: 'اللاعبون الرئيسيون'),
+      EnglishMatchingPair(left: 'break even', right: 'تعادل'),
+      EnglishMatchingPair(left: 'realize the profit', right: 'إدراك الربح'),
+    ],
+  ),
+];

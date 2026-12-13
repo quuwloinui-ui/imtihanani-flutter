@@ -23,7 +23,9 @@
     return J({ subjects: L });
   }
   if (p === "/api/class" && ADM.includes(A.r)) {
-    const oldId = body.id ? lc(body.id) : "", id = oldId || "cl_" + genCode(10), name = String(body.name || "").trim().slice(0, 100);
+    const oldId = body.id ? lc(body.id) : "";
+    if (oldId && (!/^[a-z0-9_-]{1,40}$/.test(oldId) || oldId.includes("__"))) return bad("معرّف غير صالح");
+    const id = oldId || "cl_" + genCode(10), name = String(body.name || "").trim().slice(0, 100);
     if (!name) return bad("اسم الصف مطلوب");
     const obj = { id, name, code: String(body.code || "").trim().slice(0, 30), active: body.active !== false, order: Number(body.order) || 0 };
     if (oldId && !(await fget(env, "cl", id))) return bad("الصف غير موجود", 404);
@@ -36,7 +38,9 @@
     await fdel(env, "cl", id); bust("classes"); return J({ ok: true });
   }
   if (p === "/api/subject" && ADM.includes(A.r)) {
-    const oldId = body.id ? lc(body.id) : "", id = oldId || "sb_" + genCode(10), name = String(body.name || "").trim().slice(0, 100);
+    const oldId = body.id ? lc(body.id) : "";
+    if (oldId && (!/^[a-z0-9_-]{1,40}$/.test(oldId) || oldId.includes("__"))) return bad("معرّف غير صالح");
+    const id = oldId || "sb_" + genCode(10), name = String(body.name || "").trim().slice(0, 100);
     if (!name) return bad("اسم المادة مطلوب");
     const obj = { id, name, code: String(body.code || "").trim().slice(0, 30), active: body.active !== false, order: Number(body.order) || 0 };
     if (oldId && !(await fget(env, "sb", id))) return bad("المادة غير موجودة", 404);
@@ -65,13 +69,25 @@
     return J({ exam: e });
   }
   if (p === "/api/exam/end" && [...MGR, "assistant"].includes(A.r)) {
-    const ex0 = await examGet(env, A, String(body.id));
+    const ex0 = await examGet(env, A, String(body.id || ""));
     if (!ex0) return bad("الامتحان غير موجود", 404);
-    if ((A.r === "teacher" || A.r === "group_admin") && !(await canEditEx(env, A, ex0))) return bad("هذا امتحان موحّد من الإدارة", 403); // بدون هذا الفحص كان PATCH ينشئ وثيقة امتحان فارغة
+    if (A.r === "assistant") {
+      const xg = exG(ex0), mg = await monitorGroups(env, A, ex0);
+      if (!xg.length || !xg.every((g) => mg.has(g))) return bad("هذا امتحان موحّد من الإدارة", 403);
+    } else if (!(await canEditEx(env, A, ex0))) return bad("هذا امتحان موحّد من الإدارة", 403);
     await fupd(env, "exm", String(body.id), { ended: true }); bust("exams");
     return J({ ok: true });
   }
-  if (p === "/api/exam/pub" && [...MGR, "assistant"].includes(A.r)) { const ex0 = await examGet(env, A, String(body.id)); if (!ex0) return bad("الامتحان غير موجود", 404); if ((A.r === "teacher" || A.r === "group_admin") && !(await canEditEx(env, A, ex0))) return bad("هذا امتحان موحّد من الإدارة", 403); await fupd(env, "exm", String(body.id), { pub: !!body.v }); bust("exams"); return J({ ok: true }); }
+  if (p === "/api/exam/pub" && [...MGR, "assistant"].includes(A.r)) {
+    const ex0 = await examGet(env, A, String(body.id || ""));
+    if (!ex0) return bad("الامتحان غير موجود", 404);
+    if (A.r === "assistant") {
+      const xg = exG(ex0), mg = await monitorGroups(env, A, ex0);
+      if (!xg.length || !xg.every((g) => mg.has(g))) return bad("هذا امتحان موحّد من الإدارة", 403);
+    } else if (!(await canEditEx(env, A, ex0))) return bad("هذا امتحان موحّد من الإدارة", 403);
+    await fupd(env, "exm", String(body.id), { pub: !!body.v }); bust("exams");
+    return J({ ok: true });
+  }
   if (p === "/api/imgup" && MGR.includes(A.r)) {
     const ex = await examGet(env, A, String(body.exam)); const k = body.kind === "a" ? "aimgs" : "qimgs";
     if (!ex) return bad("الامتحان غير موجود", 404);

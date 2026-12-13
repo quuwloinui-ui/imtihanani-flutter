@@ -31,6 +31,7 @@ class _NetBannerState extends State<NetBanner> {
   }
 
   void _onChanged(List<ConnectivityResult> results, {bool initial = false}) {
+    if (!mounted) return;
     final isOff =
         results.isEmpty || results.every((r) => r == ConnectivityResult.none);
     if (isOff == _offline) return;

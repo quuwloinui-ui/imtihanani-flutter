@@ -18,7 +18,7 @@ async function canSee(env, A, code) {
     if (A.r === "grader" && u.grd === A.c) return true;
     return hit(sg(u), await myGroupIds(env, A));
   }
-  return true;
+  return ADM.includes(A.r);
 }
 // صلاحية موحّدة للوصول إلى ورقة/صورة: يجب أن يملك المستخدم صلاحية الطالب والامتحان معاً.
 async function canSeeSubmission(env, A, examId, code) {

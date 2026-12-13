@@ -63,3 +63,135 @@ test("إنشاء الضيوف محدود لكل IP", async () => {
   assert.equal(codes.filter((c) => c === 200).length, 5);
   assert.equal(codes[6], 429);
 });
+
+test("GET /api/bank/qa لا يسرب الإجابات للطلاب حتى بدون paged=1", async () => {
+  const { db, env } = makeApp(); const w = await loadWorker();
+  db.seed("qbk", "q_secret_1", { id: "q_secret_1", subject: "الكيمياء", chapter: "الأول", type: "mcq", t: "سؤال؟", opts: ["أ", "ب"], ans: 1, modelAnswer: "ب لأن...", pts: 10 });
+  withGoogle("client-1");
+  env.GOOGLE_SERVER_CLIENT_ID = "client-1";
+  const gr = await post(w, env, "/api/login/google", { idToken: "x" }, "6.6.6.1");
+  const cookie = (gr.headers.get("set-cookie") || "").split(";")[0];
+  assert.ok(cookie);
+  const res = await w.fetch(new Request("https://app.test/api/bank/qa?subject=" + encodeURIComponent("الكيمياء"), {
+    headers: { cookie },
+  }), env);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.questions.length, 1);
+  assert.equal(data.questions[0].ans, undefined);
+  assert.equal(data.questions[0].modelAnswer, undefined);
+});
+
+test("المصحح لا يستطيع مسح غرفة الدردشة عبر /api/chat/clear", async () => {
+  const { db, env } = makeApp(); const w = await loadWorker();
+  db.seed("usr", "gr_chat_1", { name: "مصحح دردشة", role: "grader", locked: false, gids: ["g1"] });
+  const lr = await post(w, env, "/api/login", { c: "gr_chat_1", n: "مصحح دردشة" }, "6.6.6.2");
+  assert.equal(lr.status, 200);
+  const cookie = (lr.headers.get("set-cookie") || "").split(";")[0];
+  const res = await w.fetch(new Request("https://app.test/api/chat/clear", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ room: "g_g1" }),
+  }), env);
+  assert.equal(res.status, 403);
+});
+
+test("الملفات الداخلية للباك اند محجوبة عبر ASSETS (404)", async () => {
+  const { env } = makeApp(); const w = await loadWorker();
+  const r1 = await w.fetch(new Request("https://app.test/src/01_core_helpers.part.js"), env);
+  const r2 = await w.fetch(new Request("https://app.test/wrangler.toml"), env);
+  assert.equal(r1.status, 404);
+  assert.equal(r2.status, 404);
+});
+
+test("توليد كود التفعيل وتفعيله متطابقان في حالة الأحرف ويُعلَّم actcode كمستخدم", async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    const { db, env } = makeApp(); const w = await loadWorker();
+    withGoogle("client-1");
+    env.GOOGLE_SERVER_CLIENT_ID = "client-1";
+    const gr = await post(w, env, "/api/login/google", { idToken: "x" }, "7.7.7.1");
+    assert.equal(gr.status, 200);
+    const stCookie = (gr.headers.get("set-cookie") || "").split(";")[0];
+    const stUser = (await gr.json()).user;
+
+    const adm = await post(w, env, "/api/login", { c: "admin", n: env.ADMIN_PASS }, "7.7.7.10");
+    assert.equal(adm.status, 200);
+    const admCookie = (adm.headers.get("set-cookie") || "").split(";")[0];
+
+    const genRes = await w.fetch(new Request("https://app.test/api/subscription/generate-code", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: admCookie },
+      body: JSON.stringify({ code: stUser.code }),
+    }), env);
+    assert.equal(genRes.status, 200);
+    const genData = await genRes.json();
+    assert.equal(genData.monthlyCode, genData.monthlyCode.toUpperCase());
+
+    const redRes = await w.fetch(new Request("https://app.test/api/subscription/redeem", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: stCookie },
+      body: JSON.stringify({ code: genData.monthlyCode.toLowerCase() }),
+    }), env);
+    assert.equal(redRes.status, 200);
+    const redRes2 = await w.fetch(new Request("https://app.test/api/subscription/redeem", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: stCookie },
+      body: JSON.stringify({ code: genData.monthlyCode.toLowerCase() }),
+    }), env);
+    assert.equal(redRes2.status, 400);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("الضيف مقيّد بالتصحيح الكتابي عبر /api/bank/check ولا يكرر استهلاك الذكاء الاصطناعي", async () => {
+  const { db, env } = makeApp(); const w = await loadWorker();
+  db.seed("qbk", "q_wr_1", { id: "q_wr_1", subject: "الكيمياء", type: "written", t: "عرف طاقة كبس", opts: [], ans: 0, modelAnswer: "دالة حالة ثرموداينمكية", pts: 10 });
+  const gRes = await post(w, env, "/api/login/guest", {}, "7.7.7.2");
+  assert.equal(gRes.status, 200);
+  const gCookie = (gRes.headers.get("set-cookie") || "").split(";")[0];
+
+  const r1 = await w.fetch(new Request("https://app.test/api/bank/check", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: gCookie, "cf-connecting-ip": "7.7.7.2" },
+    body: JSON.stringify({ id: "q_wr_1", answer: "دالة حالة" }),
+  }), env);
+  assert.equal(r1.status, 200);
+
+  const r2 = await w.fetch(new Request("https://app.test/api/bank/check", {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: gCookie, "cf-connecting-ip": "7.7.7.2" },
+    body: JSON.stringify({ id: "q_wr_1", answer: "دالة حالة أخرى" }),
+  }), env);
+  assert.equal(r2.status, 429);
+});
+
+test("غرفة الدراسة ترفض دعوة غير الطلاب أو الحسابات المقفلة", async () => {
+  const origFetch = globalThis.fetch;
+  try {
+    const { db, env } = makeApp(); const w = await loadWorker();
+    withGoogle("client-1");
+    env.GOOGLE_SERVER_CLIENT_ID = "client-1";
+    db.seed("usr", "gr_sr_1", { code: "gr_sr_1", name: "مصحح 1", role: "grader", locked: false });
+    const gr = await post(w, env, "/api/login/google", { idToken: "x" }, "7.7.7.3");
+    assert.equal(gr.status, 200);
+    const stCookie = (gr.headers.get("set-cookie") || "").split(";")[0];
+    const res = await w.fetch(new Request("https://app.test/api/study-room/create", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: stCookie },
+      body: JSON.stringify({ title: "مذاكرة", friendCodes: ["gr_sr_1"] }),
+    }), env);
+    assert.equal(res.status, 404);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("حجب ملفات المشروع الحساسة (_worker.js و firestore.rules و lib/) عبر ASSETS", async () => {
+  const { env } = makeApp(); const w = await loadWorker();
+  for (const path of ["/_worker.js", "/firestore.rules", "/firebase.json", "/lib/main.dart", "/FINAL_REPORT.md"]) {
+    const r = await w.fetch(new Request("https://app.test" + path), env);
+    assert.equal(r.status, 404, "Expected 404 for " + path);
+  }
+});

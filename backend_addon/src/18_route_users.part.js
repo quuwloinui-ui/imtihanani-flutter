@@ -9,7 +9,11 @@
     if (role === "deputy" && !FULL.includes(A.r)) return bad("غير مسموح", 403);
     if (url.searchParams.get("fresh") === "1" && MGR.includes(A.r) && Date.now() - FRESH_AT > 700) { FRESH_AT = Date.now(); bust("stu"); bust("usr:"); }
     let list = await usersOf(env, A, role);
-    if (A.r === "teacher" && role !== "student") list = list.filter((u) => u.id === A.c || !u.own || u.own === A.c); // المدرس: مصححوه الخاصون + العامون
+    if ((A.r === "teacher" || A.r === "group_admin") && role !== "student") {
+      const gl = (await groups(env)).filter((g) => (A.r === "teacher" ? g.teachers : g.admins).includes(A.c));
+      const assigned = new Set(gl.flatMap((g) => (role === "grader" ? g.graders : g.assts)));
+      list = list.filter((u) => u.id === A.c || !u.own || u.own === A.c || assigned.has(u.id));
+    }
     if (role === "teacher" && A.r === "teacher") list = list.filter((u) => u.id === A.c);
     return J({ users: list.map(fullU) });
   }
@@ -42,7 +46,7 @@
     const code = lc(body.code) || genCode(8);
     if (["owner", "admin"].includes(code)) return bad("كود محجوز");
     if (code.includes("__")) return bad("كود غير صالح");
-    if (body.code && code.length < 8) return bad("الكود المخصص 8 أحرف على الأقل");
+    if (body.code && (code.length < 8 || !/^[a-z0-9_-]{8,40}$/.test(code))) return bad("الكود المخصص 8 أحرف على الأقل");
     const own = (A.r === "teacher" || A.r === "group_admin") && role !== "student" ? A.c : "";
     if (!(await fcreate(env, "usr", code, { code, name, role, grd: "", gid: role === "student" ? gids[0] || "" : "", gids: role === "student" ? gids : [], own, prov: String(body.prov || "").slice(0, 40), pph: String(body.pph || "").slice(0, 20), sph: String(body.sph || "").slice(0, 20), tgid: "", dev: "", locked: false, exp: role === "student" ? addMonth(Date.now()) : 0, at: Date.now(), ...cred }))) return bad("الكود مستخدم");
     if (role === "student" && gids.length) await syncMemberships(env, code, [], gids, A.c);
@@ -101,11 +105,13 @@
     if (body.unlink) { patch.tgid = ""; patch.dev = ""; if (u.tgid) await fdel(env, "tgu", u.tgid); }
     if (body.unbind) patch.dev = "";
     if (Object.keys(patch).length) await fupd(env, "usr", code, patch);
+    if (patch.gids !== undefined && u.role === "student") await syncMemberships(env, code, sg(u), patch.gids, A.c);
     bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
     return J({ ok: true });
   }
   if (p === "/api/user/del" && FULL.includes(A.r)) {
-    const code = lc(body.code); const u = await fget(env, "usr", code);
+    const code = lc(body.code); if (!code) return bad("المعرف مطلوب");
+    const u = await fget(env, "usr", code);
     if (u && u.tgid) await fdel(env, "tgu", u.tgid);
     await fdel(env, "usr", code); bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
     return J({ ok: true });
@@ -135,7 +141,17 @@
       return bad("يرجى كتابة الاسم الثلاثي الكامل");
     }
     const prov = String(body.prov || u.prov || "").trim().slice(0, 40);
-    const avatar = typeof body.avatar === "string" && body.avatar.length <= 350000 ? body.avatar : (u.avatar || "");
+    let avatar = u.avatar || "";
+    if (body.avatar !== undefined) {
+      const raw = String(body.avatar || "");
+      if (raw === "") {
+        avatar = "";
+      } else {
+        const m = raw.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+        if (!m || raw.length > 350000) return bad("صورة الملف الشخصي غير صالحة");
+        avatar = raw;
+      }
+    }
     await fupd(env, "usr", A.c, { name: fullName, prov, avatar, profileCompleted: true });
     bust("stu"); bust("usr:"); bust("acc:");
     const updated = { ...u, name: fullName, prov, avatar, profileCompleted: true };
@@ -168,18 +184,24 @@
     if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
     const nx = addMonth(Date.now());
     await fupd(env, "usr", code, { locked: false, subEnd: nx, exp: nx, lastActivatedAt: Date.now() });
-    if (body.requestId) {
-      await fupd(env, "subreq", String(body.requestId), { status: "approved", by: A.c, approvedAt: Date.now() }).catch(() => {});
+    const reqId = String(body.requestId || "").trim();
+    if (reqId && !reqId.includes("/")) {
+      await fupd(env, "subreq", reqId, { status: "approved", by: A.c, approvedAt: Date.now() }).catch(() => {});
     }
     bust("stu"); bust("usr:"); bust("acc:");
     return J({ ok: true, subEnd: nx });
   }
   if (p === "/api/subscription/reject" && req.method === "POST" && ADM.includes(A.r)) {
-    if (body.requestId) {
-      await fupd(env, "subreq", String(body.requestId), { status: "rejected", by: A.c, rejectedAt: Date.now() }).catch(() => {});
+    const reqId = String(body.requestId || "").trim();
+    if (reqId && !reqId.includes("/")) {
+      await fupd(env, "subreq", reqId, { status: "rejected", by: A.c, rejectedAt: Date.now() }).catch(() => {});
     }
     if (body.lock === true && body.code) {
-      await fupd(env, "usr", lc(body.code), { locked: true }).catch(() => {});
+      const targetCode = lc(body.code);
+      const targetU = await fget(env, "usr", targetCode, ["role"]).catch(() => null);
+      if (targetU && (targetU.role === "student" || FULL.includes(A.r))) {
+        await fupd(env, "usr", targetCode, { locked: true }).catch(() => {});
+      }
     }
     bust("stu"); bust("usr:"); bust("acc:");
     return J({ ok: true });
@@ -188,7 +210,7 @@
     const code = lc(body.code);
     const u = await fget(env, "usr", code);
     if (!u || u.role !== "student") return bad("الطالب غير موجود", 404);
-    const monthlyCode = genCode(8);
+    const monthlyCode = genCode(8).toUpperCase();
     await fset(env, "actcode", monthlyCode, { code: monthlyCode, targetUser: code, used: false, by: A.c, at: Date.now() });
     await fupd(env, "usr", code, { monthlyCode, monthlyCodeUsed: false, codeGeneratedAt: Date.now() });
     bust("stu"); bust("usr:"); bust("acc:");
@@ -201,9 +223,9 @@
     const u = await fget(env, "usr", A.c);
     if (!u || u.role !== "student") return bad("الحساب غير موجود", 404);
     const ac = await fget(env, "actcode", inputCode);
+    const redemptionId = inputCode + "_" + A.c;
     if (ac) {
       if (ac.used === true || (ac.targetUser && !sameCode(ac.targetUser, A.c))) return bad("رمز التفعيل غير صحيح أو مخصص لطالب آخر");
-      await fupd(env, "actcode", inputCode, { used: true, usedBy: A.c, usedAt: Date.now() });
     } else {
       const expected = String(u.monthlyCode || "").trim().toUpperCase();
       if (!expected || u.monthlyCodeUsed === true || expected !== inputCode) {
@@ -211,7 +233,23 @@
       }
     }
     const nx = addMonth(Date.now());
-    await fupd(env, "usr", A.c, { locked: false, subEnd: nx, exp: nx, monthlyCode: inputCode, monthlyCodeUsed: true, lastActivatedAt: Date.now() });
+    try {
+      await fcommit(env, [(root) => ({
+        update: { name: root + "red/" + eid(redemptionId), fields: encF({ code: inputCode, user: A.c, at: Date.now() }) },
+        currentDocument: { exists: false },
+      }), (root) => ({
+        update: { name: root + "usr/" + eid(A.c), fields: encF({ locked: false, subEnd: nx, exp: nx, monthlyCode: inputCode, monthlyCodeUsed: true, lastActivatedAt: Date.now() }) },
+        updateMask: { fieldPaths: ["locked", "subEnd", "exp", "monthlyCode", "monthlyCodeUsed", "lastActivatedAt"] },
+      }), ...(ac ? [(root) => ({
+        update: { name: root + "actcode/" + eid(inputCode), fields: encF({ used: true, usedBy: A.c, usedAt: Date.now() }) },
+        updateMask: { fieldPaths: ["used", "usedBy", "usedAt"] },
+      })] : [])]);
+    } catch (e) {
+      if (/409|ALREADY_EXISTS|FAILED_PRECONDITION/i.test(String(e?.message || e))) {
+        return bad("تم استخدام رمز التفعيل مسبقاً", 409);
+      }
+      throw e;
+    }
     bust("stu"); bust("usr:"); bust("acc:");
     return J({ ok: true, subEnd: nx });
   }
@@ -222,7 +260,8 @@
     if (u && u.tgid) await fdel(env, "tgu", u.tgid).catch(() => {});
     await fdel(env, "usr", A.c);
     await fdel(env, "frnd", A.c).catch(() => {});
+    await fdel(env, "prf", A.c).catch(() => {});
+    await fdel(env, "ai_prof", A.c).catch(() => {});
     bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
     return clearSessionResponse();
   }
-

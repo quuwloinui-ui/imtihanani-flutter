@@ -9,6 +9,16 @@ PersistCookieJar? _cookieJar;
 
 bool localFileExistsSync(String path) => File(path).existsSync();
 
+Future<String> copyToPersistentStorage(String sourcePath, String key) async {
+  final dir = await getApplicationDocumentsDirectory();
+  final queueDir = Directory('${dir.path}/upload_queue');
+  await queueDir.create(recursive: true);
+  final safeKey = key.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
+  final target = File('${queueDir.path}/$safeKey.jpg');
+  await File(sourcePath).copy(target.path);
+  return target.path;
+}
+
 Future<void> configurePersistentCookies(Dio dio) async {
   final dir = await getApplicationDocumentsDirectory();
   final cookieDir = Directory('${dir.path}/cookies');

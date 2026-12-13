@@ -18,8 +18,12 @@ class SmartPoller with WidgetsBindingObserver {
     this.delaysSeconds = const [20, 30, 45, 60, 90],
   });
 
+  bool _started = false;
+  bool _pendingTrigger = false;
+
   void start() {
-    if (_disposed) return;
+    if (_disposed || _started) return;
+    _started = true;
     WidgetsBinding.instance.addObserver(this);
     _scheduleNext();
   }
@@ -27,12 +31,16 @@ class SmartPoller with WidgetsBindingObserver {
   void triggerNow({bool resetIdle = true}) {
     if (_disposed || _paused) return;
     if (resetIdle) _idleCount = 0;
+    if (_running) {
+      _pendingTrigger = true;
+      return;
+    }
     _timer?.cancel();
     _execute();
   }
 
   void _scheduleNext() {
-    if (_disposed || _paused) return;
+    if (_disposed || _paused || delaysSeconds.isEmpty) return;
     _timer?.cancel();
     final idx = _idleCount.clamp(0, delaysSeconds.length - 1);
     _timer = Timer(Duration(seconds: delaysSeconds[idx]), _execute);
@@ -49,7 +57,10 @@ class SmartPoller with WidgetsBindingObserver {
       _idleCount++;
     } finally {
       _running = false;
-      if (!_disposed && !_paused) {
+      if (_pendingTrigger && !_disposed && !_paused) {
+        _pendingTrigger = false;
+        _execute();
+      } else if (!_disposed && !_paused) {
         _scheduleNext();
       }
     }
@@ -58,12 +69,15 @@ class SmartPoller with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
       _paused = true;
       _timer?.cancel();
     } else if (state == AppLifecycleState.resumed) {
+      final wasPaused = _paused;
       _paused = false;
-      triggerNow(resetIdle: true);
+      if (wasPaused) triggerNow(resetIdle: true);
     }
   }
 

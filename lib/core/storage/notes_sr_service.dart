@@ -49,7 +49,11 @@ class NotesSpacedRepetitionService {
     return {};
   }
 
-  static Future<void> rateNote(String noteId, String level) async {
+  static Future<void> _writeLock = Future.value();
+
+  static Future<void> rateNote(String noteId, String level) {
+    final op = _writeLock.then((_) async {
+    await PrefsStorage.init();
     final map = loadMap();
     final days = switch (level) {
       'hard' => 1,
@@ -65,6 +69,9 @@ class NotesSpacedRepetitionService {
     final jsonMap = <String, dynamic>{};
     map.forEach((k, v) => jsonMap[k] = v.toJson());
     await PrefsStorage.setString(_storageKey, jsonEncode(jsonMap));
+    });
+    _writeLock = op.then((_) {}, onError: (_) {});
+    return op;
   }
 
   static List<SubjectNoteItem> dueNotes({String? subject}) {
@@ -76,7 +83,7 @@ class NotesSpacedRepetitionService {
       }
       final st = map[n.id];
       if (st == null) return false;
-      return st.nextDueMs <= now || st.level == 'hard';
+      return st.nextDueMs <= now;
     }).toList();
   }
 }

@@ -1,9 +1,14 @@
+import 'dart:async';
+
+import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/quiz_model.dart';
 import '../../../services/ai_voice_service.dart';
+import '../../../services/self_voice_recorder_service.dart';
+import '../../../widgets/math_rich_text.dart';
 import '../../../widgets/status_tag.dart';
 import '../booklet_qa_controller.dart';
 
@@ -21,160 +26,402 @@ class BankInteractiveDashboard extends StatelessWidget {
   final bool isOwner;
   final VoidCallback onAddQuestion;
 
+  static const List<Color> _calmTints = [
+    Color(0xFF2E7D6B), // أخضر هادئ
+    Color(0xFF4A6FA5), // أزرق رمادي هادئ
+    Color(0xFF6C638E), // لافندر مطفأ
+    Color(0xFF8C7A5B), // رملي دافئ
+    Color(0xFF4F7978), // تيل هادئ
+    Color(0xFF7C6A76), // موف ترابي
+    Color(0xFF5D7A58), // زيتوني ناعم
+  ];
+
+  static IconData _subjectIcon(String subj) {
+    if (subj.contains('إسلامية')) return Icons.mosque_rounded;
+    if (subj.contains('عربية')) return Icons.menu_book_rounded;
+    if (subj.contains('إنكليزية')) return Icons.translate_rounded;
+    if (subj.contains('أحياء')) return Icons.biotech_rounded;
+    if (subj.contains('رياضيات')) return Icons.functions_rounded;
+    if (subj.contains('فيزياء')) return Icons.bolt_rounded;
+    if (subj.contains('كيمياء')) return Icons.science_rounded;
+    return Icons.auto_stories_rounded;
+  }
+
+  void _openChaptersSheet(BuildContext context, String subj, Color tint) {
+    final chapMap = controller.chaptersWithCountsFor(subj);
+    final chapEntries = chapMap.entries.toList();
+    final totalSubj = controller.countForSubject(subj);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.62,
+          minChildSize: 0.4,
+          maxChildSize: 0.88,
+          expand: false,
+          builder: (_, scrollCtrl) {
+            return Container(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 42,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: colors.muted.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: tint.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(_subjectIcon(subj), color: tint, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                subj,
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w900,
+                                  color: colors.text,
+                                ),
+                              ),
+                              Text(
+                                '$totalSubj سؤال · ${chapEntries.length} فصول ومواضيع',
+                                style: TextStyle(fontSize: 12, color: colors.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: Icon(Icons.close_rounded, color: colors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: colors.border),
+                  Expanded(
+                    child: ListView(
+                      controller: scrollCtrl,
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      children: [
+                        // خيار المادة كاملة
+                        InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            controller.selectSubjectAndChapter(subj, 'الكل');
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 14),
+                            decoration: BoxDecoration(
+                              color: tint.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                  color: tint.withValues(alpha: 0.4)),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.all_inclusive_rounded,
+                                    color: tint, size: 20),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'كل فصول $subj',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.text,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '$totalSubj سؤال',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: tint,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(Icons.arrow_back_ios_new_rounded,
+                                    size: 14, color: tint),
+                              ],
+                            ),
+                          ),
+                        ),
+                        ...chapEntries.asMap().entries.map((entry) {
+                          final i = entry.key;
+                          final ch = entry.value.key;
+                          final cnt = entry.value.value;
+                          final isSel = controller.selectedSubject == subj &&
+                              controller.selectedChapter == ch;
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              controller.selectSubjectAndChapter(subj, ch);
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 13),
+                              decoration: BoxDecoration(
+                                color: isSel
+                                    ? tint.withValues(alpha: 0.14)
+                                    : colors.bg,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isSel ? tint : colors.border,
+                                  width: isSel ? 1.6 : 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 28,
+                                    height: 28,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: tint.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '${i + 1}',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: tint,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      ch,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: colors.text,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '$cnt سؤال',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.muted,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(Icons.arrow_back_ios_new_rounded,
+                                      size: 13, color: colors.muted),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final total = controller.totalBankCount;
-    final maxPer = controller.maxPerSubject;
-    final chapters = controller.availableChapters;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: colors.gold.withValues(alpha: 0.38)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: colors.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(Icons.dashboard_customize_rounded,
-                      color: colors.primary, size: 21),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'لوحة بنك الأسئلة التفاعلية',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: colors.text,
-                        ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'اختر المادة والفصل',
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w900,
+                        color: colors.text,
                       ),
-                      Text(
-                        'الإجمالي: $total سؤال · السعة $maxPer سؤال لكل مادة',
-                        style: TextStyle(fontSize: 11.5, color: colors.muted),
+                    ),
+                    Text(
+                      '$total سؤال وزاري جاهز للمذاكرة',
+                      style: TextStyle(fontSize: 12, color: colors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              if (isOwner)
+                ElevatedButton.icon(
+                  onPressed: controller.mutating ? null : onAddQuestion,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('إضافة', style: TextStyle(fontSize: 12.5)),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 106,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: AppConstants.iraqi6thSubjects.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (context, idx) {
+              final subj = AppConstants.iraqi6thSubjects[idx];
+              final count = controller.countForSubject(subj);
+              final active = controller.selectedSubject == subj;
+              final tint = _calmTints[idx % _calmTints.length];
+              return GestureDetector(
+                onTap: () => _openChaptersSheet(context, subj, tint),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  width: active ? 152 : 140,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? tint.withValues(alpha: 0.18)
+                        : colors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: active ? tint : colors.border,
+                      width: active ? 1.8 : 1.0,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: tint.withValues(alpha: active ? 0.14 : 0.04),
+                        blurRadius: active ? 10 : 4,
+                        offset: const Offset(0, 3),
                       ),
                     ],
                   ),
-                ),
-                if (isOwner)
-                  ElevatedButton.icon(
-                    onPressed: controller.mutating ? null : onAddQuestion,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('إضافة سؤال',
-                        style: TextStyle(fontSize: 12.5)),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ...AppConstants.iraqi6thSubjects.map((subj) {
-              final count = controller.countForSubject(subj);
-              final ratio = maxPer > 0 ? (count / maxPer).clamp(0.0, 1.0) : 0.0;
-              final active = controller.selectedSubject == subj;
-              return InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => controller.setSubject(active ? 'الكل' : subj),
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 7),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: active ? colors.primarySoft : colors.bg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: active ? colors.primary : colors.border,
-                    ),
-                  ),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Expanded(
-                            child: Text(
-                              subj,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight:
-                                    active ? FontWeight.w800 : FontWeight.w600,
-                                color: active ? colors.primary : colors.text,
-                              ),
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: tint.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(_subjectIcon(subj),
+                                color: tint, size: 18),
+                          ),
+                          if (active)
+                            Icon(Icons.check_circle_rounded,
+                                color: tint, size: 18),
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            subj,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.text,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                           Text(
-                            '$count / $maxPer',
+                            '$count سؤال',
                             style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
                               color: colors.muted,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 5),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          value: ratio,
-                          minHeight: 6,
-                          backgroundColor: colors.border,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            active ? colors.primary : colors.gold,
-                          ),
-                        ),
                       ),
                     ],
                   ),
                 ),
               );
-            }),
-            if (chapters.length > 1) ...[
-              const SizedBox(height: 6),
-              Text(
-                'تصفية سريعة حسب الفصل:',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: colors.muted,
+            },
+          ),
+        ),
+        if (controller.selectedSubject != 'الكل') ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: colors.primarySoft.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${controller.selectedSubject} · ${controller.selectedChapter}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.primary,
+                  ),
                 ),
               ),
-              const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: chapters.map((ch) {
-                    final active = controller.selectedChapter == ch;
-                    return Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 6),
-                      child: ChoiceChip(
-                        label: Text(ch, style: const TextStyle(fontSize: 12)),
-                        selected: active,
-                        onSelected: (_) => controller.setChapter(ch),
-                      ),
-                    );
-                  }).toList(),
+              const SizedBox(width: 8),
+              TextButton.icon(
+                onPressed: () => controller.selectSubjectAndChapter('الكل', 'الكل'),
+                icon: const Icon(Icons.close_rounded, size: 15),
+                label: const Text('عرض الكل', style: TextStyle(fontSize: 12)),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                 ),
               ),
             ],
-          ],
-        ),
-      ),
+          ),
+        ],
+        const SizedBox(height: 12),
+      ],
     );
   }
 }
@@ -788,18 +1035,145 @@ class SoloChallengeQuestionCard extends StatefulWidget {
 class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
   final TextEditingController _writtenCtrl = TextEditingController();
   final AiVoiceService _voice = AiVoiceService();
+  final SelfVoiceRecorderService _selfVoice = SelfVoiceRecorderService();
   String _lastQId = '';
-  int _answerMode = 0; // 0: اختيارات, 1: صح وخطأ, 2: كتابة, 3: تسميع صوتي
+  int _answerMode = 4; // 4: بطاقة حفظ, 5: سجّل وقارن, 0: اختيارات, 1: صح وخطأ, 2: كتابة, 3: تسميع صوتي
   bool _listening = false;
   bool _speakingQ = false;
   String? _voiceStatus;
   bool? _tfPicked;
+  bool _flashcardFlipped = false;
+  bool _selfRecording = false;
+  bool _selfPlaying = false;
+  String? _selfRecordedPath;
+  double _selfSpeed = 1.0;
+  int _recordSeconds = 0;
+  Timer? _recTimer;
+  late final ConfettiController _confetti;
+  String? _cheerMessage;
+  int _lastCelebratedCorrect = 0;
+
+  static const List<String> _cheerPhrases = [
+    'عاشت إيدك! مستواك يتصاعد 🌟',
+    'ممتاز، خطوة أقرب للـ 100! ✨',
+    'تذكّر رائع، استمر بهذا التركيز 💪',
+    'أداء بطل! كل سؤال يفرق 🎯',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _confetti = ConfettiController(duration: const Duration(milliseconds: 900));
+  }
 
   @override
   void dispose() {
+    _recTimer?.cancel();
+    _confetti.dispose();
     _writtenCtrl.dispose();
     _voice.dispose();
+    _selfVoice.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleSelfRecord(String qId) async {
+    if (_selfRecording) {
+      _recTimer?.cancel();
+      final path = await _selfVoice.stopRecording();
+      if (mounted) {
+        setState(() {
+          _selfRecording = false;
+          _selfRecordedPath = path;
+        });
+      }
+      return;
+    }
+    await _selfVoice.stopPlayback();
+    final ok = await _selfVoice.startRecording(qId);
+    if (!mounted) return;
+    if (!ok) {
+      widget.controller.onMessage('تعذّر الوصول للميكروفون، تأكد من الصلاحية', isError: true);
+      return;
+    }
+    _recTimer?.cancel();
+    setState(() {
+      _selfRecording = true;
+      _selfPlaying = false;
+      _selfRecordedPath = null;
+      _recordSeconds = 0;
+    });
+    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _selfRecording) {
+        setState(() => _recordSeconds++);
+      }
+    });
+  }
+
+  Future<void> _toggleSelfPlay() async {
+    if (_selfPlaying) {
+      await _selfVoice.stopPlayback();
+      if (mounted) setState(() => _selfPlaying = false);
+      return;
+    }
+    setState(() => _selfPlaying = true);
+    final ok = await _selfVoice.playRecording(
+      speed: _selfSpeed,
+      onComplete: () {
+        if (mounted) setState(() => _selfPlaying = false);
+      },
+    );
+    if (!ok && mounted) {
+      setState(() => _selfPlaying = false);
+      widget.controller.onMessage('تعذّر تشغيل التسجيل', isError: true);
+    }
+  }
+
+  Widget _flashcardRateBtn({
+    required String label,
+    required String sub,
+    required Color bg,
+    required Color fg,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: fg.withValues(alpha: 0.35)),
+          ),
+          child: Column(
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: fg,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: fg.withValues(alpha: 0.85),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleSpeakQuestion(String text) async {
@@ -851,10 +1225,34 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
     final q = ctrl.currentQuestion;
     if (q == null) return const SizedBox.shrink();
 
+    if (ctrl.sessionCorrect > _lastCelebratedCorrect) {
+      _lastCelebratedCorrect = ctrl.sessionCorrect;
+      if (ctrl.sessionCorrect == 1 || ctrl.sessionCorrect % 3 == 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _confetti.play();
+          setState(() {
+            _cheerMessage =
+                _cheerPhrases[ctrl.sessionCorrect % _cheerPhrases.length];
+          });
+        });
+      }
+    }
+
     if (_lastQId != q.id) {
       _lastQId = q.id;
       _writtenCtrl.clear();
       _tfPicked = null;
+      _flashcardFlipped = false;
+      _selfRecordedPath = null;
+      _selfPlaying = false;
+      _recordSeconds = 0;
+      _recTimer?.cancel();
+      if (_selfRecording) {
+        _selfVoice.stopRecording();
+        _selfRecording = false;
+      }
+      _selfVoice.stopPlayback();
       _voiceStatus = null;
       if (_listening) {
         _voice.stopListening();
@@ -864,10 +1262,10 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
         _voice.stopSpeaking();
         _speakingQ = false;
       }
-      if (q.options.isEmpty && _answerMode == 0) {
-        _answerMode = 2;
-      } else if (q.options.isNotEmpty && _answerMode > 3) {
-        _answerMode = 0;
+      if ((q.options.isEmpty && _answerMode == 0) ||
+          _answerMode == 1 ||
+          _answerMode == 3) {
+        _answerMode = 4;
       }
     }
 
@@ -885,10 +1283,10 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
         ctrl.currentIndex + 1 < ctrl.questions.length || ctrl.hasMore;
 
     final modeTabs = <(int, String, IconData)>[
+      (4, 'بطاقة حفظ', Icons.style_rounded),
+      (5, 'سجّل وقارن', Icons.graphic_eq_rounded),
       if (q.options.isNotEmpty) (0, 'اختيارات', Icons.checklist_rounded),
-      (1, 'صح وخطأ', Icons.rule_rounded),
       (2, 'كتابة', Icons.keyboard_alt_outlined),
-      (3, 'تسميع صوتي', Icons.mic_rounded),
     ];
 
     // True/False statement derivation for ALL questions (MCQ + written)
@@ -943,53 +1341,122 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
       }
     }
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 14),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: c.primary.withValues(alpha: 0.35)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    return Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        Card(
+          elevation: 2,
+          shadowColor: c.primary.withValues(alpha: 0.12),
+          margin: const EdgeInsets.only(bottom: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(color: c.primary.withValues(alpha: 0.22)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_cheerMessage != null)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: c.okBg.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.ok.withValues(alpha: 0.3)),
+                    ),
+                    child: Text(
+                      _cheerMessage!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: c.ok,
+                      ),
+                    ),
+                  ),
             Row(
               children: [
-                StatusTag('⚡ تحدي فردي · س$currentNum من $total',
-                    tone: TagTone.primary),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: c.primarySoft,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.emoji_events_rounded,
+                          size: 15, color: c.primary),
+                      const SizedBox(width: 5),
+                      Text(
+                        '$currentNum / $total',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: c.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (ctrl.srsDueCount > 0)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => ctrl.setSrsDueOnly(!ctrl.srsDueOnly),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: ctrl.srsDueOnly ? c.ok : c.okBg,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.repeat_rounded,
+                              size: 14,
+                              color: ctrl.srsDueOnly ? Colors.white : c.ok),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${ctrl.srsDueCount} للإعادة',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: ctrl.srsDueOnly ? Colors.white : c.ok,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 const Spacer(),
-                StatusTag('🔥 ${ctrl.streak}', tone: TagTone.orange),
-                const SizedBox(width: 6),
-                StatusTag('✓ ${ctrl.sessionCorrect}/${ctrl.sessionAnswered}',
-                    tone: TagTone.green),
               ],
             ),
-            if (ctrl.srsDueCount > 0 || ctrl.wrongCountFor(q.id) > 0) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (ctrl.wrongCountFor(q.id) > 0)
-                    StatusTag(
-                      '🔁 تكرار متباعد (أخطأت سابقاً ${ctrl.wrongCountFor(q.id)}×)',
-                      tone: TagTone.red,
-                    ),
-                  if (ctrl.srsDueCount > 0)
-                    FilterChip(
-                      selected: ctrl.srsDueOnly,
-                      label: Text(
-                        'مراجعة أخطائي (${ctrl.srsDueCount})',
-                        style: const TextStyle(fontSize: 11.5),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      onSelected: ctrl.setSrsDueOnly,
-                    ),
-                ],
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(
+                  begin: 0,
+                  end: total > 0 ? (currentNum / total).clamp(0.0, 1.0) : 0.0,
+                ),
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                builder: (_, val, __) => LinearProgressIndicator(
+                  value: val,
+                  minHeight: 6,
+                  backgroundColor: c.border.withValues(alpha: 0.45),
+                  valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+                ),
               ),
-            ],
+            ),
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
@@ -1074,16 +1541,431 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
               ),
             ),
             const SizedBox(height: 12),
-            Text(
-              q.text,
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: c.text,
-                  height: 1.5),
-            ),
-            const SizedBox(height: 14),
-            if (_answerMode == 0 && q.options.isNotEmpty) ...[
+            if (_answerMode != 4 && _answerMode != 5) ...[
+              MathRichText(
+                q.text,
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: c.text,
+                    height: 1.5),
+              ),
+              const SizedBox(height: 14),
+            ],
+            if (_answerMode == 5) ...[
+              // نمط سجّل صوتك واستمع لنفسك وقارن مع الحل النموذجي
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: c.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    MathRichText(
+                      q.text,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        color: c.text,
+                        height: 1.55,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (_selfRecordedPath == null && !answered) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: _selfRecording
+                        ? c.noBg.withValues(alpha: 0.45)
+                        : c.primarySoft.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: (_selfRecording ? c.no : c.primary).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        _selfRecording
+                            ? 'جاري تسجيل إجابتك… (${_recordSeconds.toString().padLeft(2, '0')} ث)'
+                            : 'سجل إجابتك بصوتك لتسمعها وتقارنها بالحل',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: _selfRecording ? c.no : c.text,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      InkWell(
+                        onTap: () => _toggleSelfRecord(q.id),
+                        customBorder: const CircleBorder(),
+                        child: AnimatedScale(
+                          scale: _selfRecording ? 1.12 : 1.0,
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOutBack,
+                          child: Container(
+                          width: 68,
+                          height: 68,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _selfRecording ? c.no : const Color(0xFFE91E63),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (_selfRecording ? c.no : const Color(0xFFE91E63))
+                                    .withValues(alpha: 0.35),
+                                blurRadius: 14,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            _selfRecording ? Icons.stop_rounded : Icons.mic_rounded,
+                            color: Colors.white,
+                            size: 32,
+                          ),
+                        ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _selfRecording ? 'اضغط للإيقاف وعرض الحل' : 'اضغط لبدء التسجيل',
+                        style: TextStyle(fontSize: 11.5, color: c.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else ...[
+                // عرض الإجابة الصحيحة + مشغل صوت الطالب
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: c.okBg.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: c.ok.withValues(alpha: 0.4)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.verified_rounded, size: 18, color: c.ok),
+                          const SizedBox(width: 6),
+                          Text(
+                            'الإجابة الصحيحة',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: c.ok,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        q.modelAnswer.trim().isNotEmpty
+                            ? q.modelAnswer.trim()
+                            : (q.options.isNotEmpty &&
+                                    q.correctIndex >= 0 &&
+                                    q.correctIndex < q.options.length
+                                ? q.options[q.correctIndex]
+                                : 'راجع الحل النموذجي في الملزمة'),
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.text,
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: c.primarySoft.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: c.primary.withValues(alpha: 0.35)),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.volume_up_rounded, size: 18, color: c.primary),
+                          const SizedBox(width: 6),
+                          Text(
+                            'استمع لإجابتك (${_recordSeconds}ث)',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: c.text,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      InkWell(
+                        onTap: _toggleSelfPlay,
+                        customBorder: const CircleBorder(),
+                        child: Container(
+                          width: 60,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: c.primary,
+                          ),
+                          child: Icon(
+                            _selfPlaying ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 32,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [1.0, 1.5, 2.0].map((spd) {
+                          final active = _selfSpeed == spd;
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: ChoiceChip(
+                              selected: active,
+                              label: Text(
+                                spd == 1.0 ? 'x1' : (spd == 1.5 ? 'x1.5' : 'x2'),
+                                style: const TextStyle(
+                                    fontSize: 12, fontWeight: FontWeight.w800),
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) async {
+                                setState(() => _selfSpeed = spd);
+                                await _selfVoice.setSpeed(spd);
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!answered) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    'كيف كانت إجابتك؟',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.text,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      _flashcardRateBtn(
+                        label: 'ممتاز',
+                        sub: 'كاملة',
+                        bg: c.okBg,
+                        fg: c.ok,
+                        onTap: () => ctrl.submitFlashcardRating(q, 4),
+                      ),
+                      const SizedBox(width: 6),
+                      _flashcardRateBtn(
+                        label: 'جيد',
+                        sub: 'قريبة',
+                        bg: c.primarySoft,
+                        fg: c.primary,
+                        onTap: () => ctrl.submitFlashcardRating(q, 3),
+                      ),
+                      const SizedBox(width: 6),
+                      _flashcardRateBtn(
+                        label: 'جزئي',
+                        sub: 'ناقصة',
+                        bg: Colors.amber.withValues(alpha: 0.16),
+                        fg: Colors.amber.shade800,
+                        onTap: () => ctrl.submitFlashcardRating(q, 2),
+                      ),
+                      const SizedBox(width: 6),
+                      _flashcardRateBtn(
+                        label: 'سيء',
+                        sub: 'إعادة',
+                        bg: c.noBg,
+                        fg: c.no,
+                        onTap: () => ctrl.submitFlashcardRating(q, 1),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ] else if (_answerMode == 4) ...[
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: !_flashcardFlipped && !answered
+                    ? Container(
+                        key: ValueKey('fc_front_${q.id}'),
+                        width: double.infinity,
+                        constraints: const BoxConstraints(minHeight: 190),
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: c.border),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Icon(Icons.menu_book_rounded,
+                                    size: 18, color: c.primary),
+                                Text(
+                                  'الجهة الأمامية',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 22),
+                            MathRichText(
+                              q.text,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: c.text,
+                                height: 1.6,
+                              ),
+                            ),
+                            const SizedBox(height: 22),
+                          ],
+                        ),
+                      )
+                    : Container(
+                        key: ValueKey('fc_back_${q.id}'),
+                        width: double.infinity,
+                        constraints: const BoxConstraints(minHeight: 190),
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: c.primarySoft.withValues(alpha: 0.28),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                              color: c.primary.withValues(alpha: 0.35)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Icon(Icons.visibility_rounded,
+                                    size: 18, color: c.primary),
+                                Text(
+                                  'الجهة الخلفية',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              q.modelAnswer.trim().isNotEmpty
+                                  ? q.modelAnswer.trim()
+                                  : (q.options.isNotEmpty &&
+                                          q.correctIndex >= 0 &&
+                                          q.correctIndex < q.options.length
+                                      ? q.options[q.correctIndex]
+                                      : 'راجع الحل النموذجي في الملزمة'),
+                              textAlign: TextAlign.start,
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.text,
+                                height: 1.65,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 14),
+              if (!answered && !_flashcardFlipped)
+                ElevatedButton.icon(
+                  onPressed: () => setState(() => _flashcardFlipped = true),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16)),
+                  ),
+                  icon: const Icon(Icons.visibility_rounded, size: 20),
+                  label: const Text(
+                    'إظهار الجواب',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                  ),
+                )
+              else if (!answered && _flashcardFlipped) ...[
+                Text(
+                  'شكد كان التذكر واضح؟',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: c.text,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    _flashcardRateBtn(
+                      label: 'سهل',
+                      sub: 'واضحة',
+                      bg: c.okBg,
+                      fg: c.ok,
+                      onTap: () => ctrl.submitFlashcardRating(q, 4),
+                    ),
+                    const SizedBox(width: 6),
+                    _flashcardRateBtn(
+                      label: 'جيد',
+                      sub: 'تذكرت',
+                      bg: c.primarySoft,
+                      fg: c.primary,
+                      onTap: () => ctrl.submitFlashcardRating(q, 3),
+                    ),
+                    const SizedBox(width: 6),
+                    _flashcardRateBtn(
+                      label: 'صعب',
+                      sub: 'بصعوبة',
+                      bg: Colors.amber.withValues(alpha: 0.16),
+                      fg: Colors.amber.shade800,
+                      onTap: () => ctrl.submitFlashcardRating(q, 2),
+                    ),
+                    const SizedBox(width: 6),
+                    _flashcardRateBtn(
+                      label: 'مرة ثانية',
+                      sub: 'ضعيفة',
+                      bg: c.noBg,
+                      fg: c.no,
+                      onTap: () => ctrl.submitFlashcardRating(q, 1),
+                    ),
+                  ],
+                ),
+              ],
+            ] else if (_answerMode == 0 && q.options.isNotEmpty) ...[
               ...q.options.asMap().entries.map((opt) {
                 final i = opt.key;
                 final isThisCorrect = answered && i == correctIdx;
@@ -1102,15 +1984,18 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                       ? () => ctrl.submitSoloMcq(q, i)
                       : null,
                   borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 8),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
+                        horizontal: 16, vertical: 14),
                     decoration: BoxDecoration(
                       color: bg,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                          color: border, width: isThisCorrect ? 1.8 : 1),
+                          color: border,
+                          width: isThisCorrect || isThisPicked ? 2 : 1.2),
                     ),
                     child: Row(
                       children: [
@@ -1118,19 +2003,29 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                           child: Text(
                             opt.value,
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 14.5,
                               fontWeight: isThisPicked || isThisCorrect
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
                               color: c.text,
                             ),
                           ),
                         ),
+                        const SizedBox(width: 10),
                         if (isThisCorrect)
                           Icon(Icons.check_circle_rounded,
-                              color: c.ok, size: 20)
+                              color: c.ok, size: 22)
                         else if (answered && isThisPicked && !isThisCorrect)
-                          Icon(Icons.cancel_rounded, color: c.no, size: 20),
+                          Icon(Icons.cancel_rounded, color: c.no, size: 22)
+                        else
+                          Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.muted, width: 1.6),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -1309,7 +2204,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                                 child: CircularProgressIndicator(
                                     strokeWidth: 2, color: Colors.white),
                               )
-                            : const Icon(Icons.auto_awesome_rounded, size: 18),
+                            : const Icon(Icons.fact_check_rounded, size: 18),
                         label: Text(
                             ctrl.checking ? 'جارٍ التصحيح…' : 'تصحيح التسميع'),
                       ),
@@ -1351,7 +2246,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                                 child: CircularProgressIndicator(
                                     strokeWidth: 2, color: Colors.white),
                               )
-                            : const Icon(Icons.auto_awesome_rounded, size: 18),
+                            : const Icon(Icons.fact_check_rounded, size: 18),
                         label: Text(
                             ctrl.checking ? 'جارٍ التصحيح…' : 'تصحيح إجابتي'),
                       ),
@@ -1388,7 +2283,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                     Text(
                       isCorrect
                           ? 'أحسنت! إجابة صحيحة ✓ (+${graded?['score'] ?? q.points} نقطة)'
-                          : 'تحتاج مراجعة · تم تسجيل الخطأ في ملفك للذكاء الاصطناعي',
+                          : 'تحتاج مراجعة · أُضيفت لقائمة المراجعة (قارن إجابتك بالحل)',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
@@ -1397,10 +2292,49 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                     ),
                     if (feedback.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      Text(
+                      MathRichText(
                         feedback,
                         style: TextStyle(
                             fontSize: 13.5, color: c.text, height: 1.5),
+                      ),
+                    ],
+                    if (_answerMode == 0 || _answerMode == 1) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          if (!isCorrect)
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => ctrl.overrideSoloResult(q,
+                                    markCorrect: true),
+                                icon: Icon(Icons.check_circle_outline_rounded,
+                                    size: 17, color: c.ok),
+                                label: Text(
+                                  'إجابتي مطابقة للمعنى ✓',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.ok),
+                                ),
+                              ),
+                            )
+                          else
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => ctrl.overrideSoloResult(q,
+                                    markCorrect: false),
+                                icon: Icon(Icons.replay_rounded,
+                                    size: 17, color: c.no),
+                                label: Text(
+                                  'أحتاج مراجعتها ↺',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.no),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ],
                   ],
@@ -1440,6 +2374,23 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
           ],
         ),
       ),
+    ),
+        IgnorePointer(
+          child: ConfettiWidget(
+            confettiController: _confetti,
+            blastDirectionality: BlastDirectionality.explosive,
+            numberOfParticles: 14,
+            emissionFrequency: 0.05,
+            gravity: 0.25,
+            colors: [
+              c.primary,
+              c.ok,
+              const Color(0xFF81A69B),
+              const Color(0xFFD4AF37),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

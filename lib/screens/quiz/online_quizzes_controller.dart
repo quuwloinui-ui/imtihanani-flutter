@@ -14,6 +14,11 @@ class OnlineQuizzesController extends ChangeNotifier {
   }
 
   static List<OnlineQuizModel> _cachedQuizzes = [];
+
+  static void clearStaticCaches() {
+    _cachedQuizzes = [];
+    _cachedChallenges = [];
+  }
   static const String _deletedQuizIdsKey = 'deleted_online_quiz_ids_v1';
 
   Set<String> _deletedQuizIds() {

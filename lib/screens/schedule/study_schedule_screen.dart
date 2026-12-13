@@ -62,6 +62,7 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
   Future<void> _loadSaved() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
       final raw = prefs.getString(_prefsKey);
       if (raw == null || raw.isEmpty) {
         _seedDefault();
@@ -70,6 +71,7 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
       final data = jsonDecode(raw);
       if (data is Map) {
         final list = (data['blocks'] as List?) ?? [];
+        if (!mounted) return;
         setState(() {
           _blocks
             ..clear()

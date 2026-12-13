@@ -72,21 +72,23 @@ class UploadQueueProvider extends ChangeNotifier {
       if (list is! List) return;
       for (final row in list.whereType<Map>()) {
         final path = (row['p'] ?? '').toString();
-        if (path.isEmpty || !localFileExistsSync(path)) continue;
         final sig = (row['s'] ?? '').toString();
-        if (_sigs.contains(sig)) continue;
+        if (sig.isEmpty || _sigs.contains(sig)) continue;
+        final exists = path.isNotEmpty && localFileExistsSync(path);
+        final missing = !exists;
+        final durablePath = exists ? path : '';
         _sigs.add(sig);
         _items.add(UploadQueueItem(
           key: (row['k'] ?? _genKey()).toString(),
           examId: (row['e'] ?? '').toString(),
           sig: sig,
-          filePath: path,
-          status: row['st'] == 'er' ? UploadStatus.error : UploadStatus.wait,
-          errorMsg: (row['m'] ?? '').toString(),
+          filePath: durablePath,
+          status: missing || row['st'] == 'er' ? UploadStatus.error : UploadStatus.wait,
+          errorMsg: missing ? 'ملف الإجابة المحلي مفقود؛ أعد اختيار الصفحة لإعادة رفعها' : (row['m'] ?? '').toString(),
         ));
       }
       if (_items.isNotEmpty) {
-        notifyListeners();
+        _notify();
         _pump();
         _pump();
       }
@@ -121,15 +123,19 @@ class UploadQueueProvider extends ChangeNotifier {
         continue;
       }
       _sigs.add(sig);
+      final itemKey = _genKey();
+      final durablePath = kIsWeb
+          ? f.path
+          : await copyToPersistentStorage(f.path, itemKey);
       _items.add(UploadQueueItem(
-        key: _genKey(),
+        key: itemKey,
         examId: examId,
         sig: sig,
-        filePath: f.path,
+        filePath: durablePath,
       ));
     }
     await _persist();
-    notifyListeners();
+    _notify();
     _pump();
     _pump();
     return duplicates;
@@ -141,7 +147,7 @@ class UploadQueueProvider extends ChangeNotifier {
     _items[idx].status = UploadStatus.wait;
     _items[idx].errorMsg = '';
     _persist();
-    notifyListeners();
+    _notify();
     _pump();
   }
 
@@ -156,7 +162,7 @@ class UploadQueueProvider extends ChangeNotifier {
     }
     if (changed) {
       _persist();
-      notifyListeners();
+      _notify();
       _pump();
       _pump();
     }
@@ -169,37 +175,42 @@ class UploadQueueProvider extends ChangeNotifier {
     final item = _items[idx];
     _running++;
     item.status = UploadStatus.uploading;
-    notifyListeners();
+    _notify();
 
     try {
       if (item.compressedBytes == null) {
         final raw = await XFile(item.filePath).readAsBytes();
         item.compressedBytes =
             await compute(ImageHelper.compressAnswerJpeg, raw);
-        notifyListeners();
+        _notify();
       }
       await _sendWithRetry(item);
       item.status = UploadStatus.ok;
       await _persist();
-      notifyListeners();
-      Future.delayed(const Duration(seconds: 6), () {
+      _notify();
+      late final Timer timer;
+      timer = Timer(const Duration(seconds: 6), () {
+        _cleanupTimers.remove(timer);
+        if (_disposed) return;
         _items.remove(item);
-        notifyListeners();
+        _sigs.remove(item.sig);
+        _notify();
       });
+      _cleanupTimers.add(timer);
     } on ApiException catch (e) {
       item.status = UploadStatus.error;
       item.errorMsg = e.message;
       await _persist();
-      notifyListeners();
+      _notify();
     } catch (e) {
       item.status = UploadStatus.error;
       item.errorMsg = e.toString();
       await _persist();
-      notifyListeners();
+      _notify();
     }
 
     _running--;
-    notifyListeners();
+    _notify();
     if (!isBusy) {
       onBatchCompleted?.call();
     }
@@ -225,8 +236,10 @@ class UploadQueueProvider extends ChangeNotifier {
       } catch (e) {
         last = ApiException(e.toString());
       }
-      await Future.delayed(
-          Duration(milliseconds: 1500 * (t + 1) + rng.nextInt(800)));
+      if (t < 3) {
+        await Future.delayed(
+            Duration(milliseconds: 1500 * (t + 1) + rng.nextInt(800)));
+      }
     }
     throw last ?? ApiException('تعذّر الرفع');
   }
@@ -257,7 +270,7 @@ class UploadQueueProvider extends ChangeNotifier {
         } catch (e) {
           last = ApiException(e.toString());
         }
-        await Future.delayed(Duration(milliseconds: 1200 * (t + 1)));
+        if (t < 2) await Future.delayed(Duration(milliseconds: 1200 * (t + 1)));
       }
       if (last != null) throw last;
     } finally {
@@ -265,11 +278,32 @@ class UploadQueueProvider extends ChangeNotifier {
     }
   }
 
+  bool _disposed = false;
+  final Set<Timer> _cleanupTimers = {};
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final t in _cleanupTimers) {
+      t.cancel();
+    }
+    _cleanupTimers.clear();
+    super.dispose();
+  }
+
   void clear() {
+    for (final t in _cleanupTimers) {
+      t.cancel();
+    }
+    _cleanupTimers.clear();
     _items.clear();
     _sigs.clear();
     _running = 0;
     _persist();
-    notifyListeners();
+    _notify();
   }
 }

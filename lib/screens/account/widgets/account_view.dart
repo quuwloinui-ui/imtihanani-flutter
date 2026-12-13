@@ -22,7 +22,8 @@ class AccountView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);
-    final user = context.watch<AuthProvider>().user!;
+    final user = context.watch<AuthProvider>().user;
+    if (user == null) return const SizedBox.shrink();
     final isStudent = user.role == 'student';
     final isFull = AppConstants.isFullAdmin(user.role);
 

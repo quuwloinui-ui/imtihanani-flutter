@@ -52,9 +52,12 @@
     const ex = await examGet(env, A, e);
     if (!ex) return bad("الامتحان غير موجود", 404);
     if (!(await canGradeSubmission(env, A, e, c))) return bad("لا تملك صلاحية إجراء التصحيح لهذه الورقة", 403);
-    const scores = ex.qs.map((q, i) => Math.max(0, Math.min(q.max, Number((body.scores || [])[i]) || 0)));
-    const total = scores.reduce((a, b) => a + b, 0);
-    const ann = (Array.isArray(body.ann) ? body.ann : []).slice(0, 30).map((x) => String(x || "[]"));
+    const scores = ex.qs.map((q, i) => r1(Math.max(0, Math.min(q.max, Number((body.scores || [])[i]) || 0))));
+    const total = r1(scores.reduce((a, b) => a + b, 0));
+    const ann = (Array.isArray(body.ann) ? body.ann : []).slice(0, 30).map((x) => {
+      const s = typeof x === "string" ? x : JSON.stringify(x || []);
+      try { const pr = JSON.parse(s); return Array.isArray(pr) ? JSON.stringify(pr) : "[]"; } catch { return "[]"; }
+    });
     if (ann.reduce((a, x) => a + x.length, 0) > 700000) return bad("التأشيرات كبيرة جداً، قلل الرسم");
     const u = await fget(env, "usr", c);
     const comment = String(body.comment || "").slice(0, 1000);
@@ -79,12 +82,12 @@
       if (!env.R2) return new Response("storage not bound", { status: 500 });
       const o = await env.R2.get(fid);
       if (!o) return new Response("not found", { status: 404 });
-      return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
+      return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
     }
     if (fid.startsWith("f/")) { // صفحة مرفوعة من التطبيق (Firestore)
       const d = await fget(env, "pgi", fid.slice(2));
       if (!d || !d.d) return new Response("not found", { status: 404 });
-      return new Response(b64bytes(d.d), { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
+      return new Response(b64bytes(d.d), { headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
     }
     if (!env.BOT_TOKEN) return new Response("not found", { status: 404 }); // صفحات قديمة كانت عبر تليكرام
     const fp = await memo("fp:" + fid, 3000000, async () => { const j = await (await tg(env, "getFile", { file_id: fid })).json(); if (!j.ok) throw new Error("getFile"); return j.result.file_path; });

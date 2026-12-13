@@ -1,0 +1,2012 @@
+class EnglishPassageEntry {
+  final String kind; // 'qa', 'mcq', 'fill', 'tf', 'match'
+  final String primaryEn;
+  final String primaryAr;
+  final String secondaryEn;
+  final String secondaryAr;
+  final List<String> options;
+  final String correct;
+  final bool? isTrue;
+
+  const EnglishPassageEntry({
+    required this.kind,
+    required this.primaryEn,
+    this.primaryAr = '',
+    this.secondaryEn = '',
+    this.secondaryAr = '',
+    this.options = const [],
+    this.correct = '',
+    this.isTrue,
+  });
+}
+
+class EnglishPassageSection {
+  final String name;
+  final List<EnglishPassageEntry> items;
+
+  const EnglishPassageSection({
+    required this.name,
+    required this.items,
+  });
+}
+
+class EnglishPassageItem {
+  final String id;
+  final String title;
+  final List<EnglishPassageSection> sections;
+
+  const EnglishPassageItem({
+    required this.id,
+    required this.title,
+    required this.sections,
+  });
+}
+
+const List<EnglishPassageItem> kEnglishPassages2027 = [
+  EnglishPassageItem(
+    id: 'eng_p_ammar',
+    title: 'قطعة عمار',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '1.What was Ammar\'s life like when he was 16? Why?',
+            primaryAr: 'كيف كانت حياة عمار عندما كان في ال ١٦ ؟ ولماذا؟',
+            secondaryEn: 'Great, because he was part of the basketball team and had lots of friends',
+            secondaryAr: 'رائعة، لأنه كان جزءاً من فريق كرة السلة ولدية الكثير من الأصدقاء.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '2.How did Ammar hurt himself',
+            primaryAr: 'كيف اذى عمار نفسه؟',
+            secondaryEn: 'He jumped off a bridge and hit the bottom as the river wasn\'t deep enough.',
+            secondaryAr: 'هو قفز من الجسر واصطدم بالقاع لان النهر لم يكن عميقاً بما يكفي.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '3.How did Ammar feel about his progress in therapy? Why?',
+            primaryAr: 'كيف شعر عمار حول تقدمه بالعلاج؟ ولماذا؟',
+            secondaryEn: 'upset because he wasn\'t making enough progress',
+            secondaryAr: 'منزعج، لأنه لم يكن يحقق تقدماً كافياً.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '4.What technology did the doctors want to try with Ammar?',
+            primaryAr: 'ماهي التكنولوجيا التي أراد الأطباء ان يجربوها على عمار؟',
+            secondaryEn: 'an exoskeleton',
+            secondaryAr: 'الهيكل الخارجي.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '5.Why did Ammar feel more motivated to continue his treatment?',
+            primaryAr: 'لماذا شعر عمار بدافع أكبر ليكمل علاجه؟',
+            secondaryEn: 'because he was making great progress',
+            secondaryAr: 'لأنه كان يحقق تقدماً عظيماً',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '6.What do Ammar\'s doctors think will happen in the future?',
+            primaryAr: 'ماذا يعتقد أطباء عمار انه سيحدث في المستقبل؟',
+            secondaryEn: 'Exoskeletons will replace wheelchairs completely',
+            secondaryAr: 'الهياكل الخارجية ستحل محل الكراسي المتحركة كلياً.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الاختيارات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '1.Ammar decided to jump off the bridge because :',
+            primaryAr: 'قرر عمار القفز من الجسر لان :',
+            options: ['A - it didn\'t look very high looking down from above. لم يكن عالياً عندما نظر من الأعلى للأسفل', 'B - he didn\'t want to feel embarrassed in front of his friends. لم يرد يشعر بالأحراج امام أصدقائه', 'C - he was a good swimmer and wasn\'t scared of high places كان سباحاً جيداً ولم يخاف المرتفعات.'],
+            correct: 'B - he didn\'t want to feel embarrassed in front of his friends. (لم يرد يشعر بالأحراج امام أصدقائه)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '2.Ammar hurt his back because :',
+            primaryAr: 'أصاب عمار ظهره لان :',
+            options: ['A - he fell into the water in a bad position. هو سقط في الماء بوضعية سيئة.', 'B - he hit the side of the bridge when he fell. اصطدم بجانب الجسر عندما سقط.', 'C - he hit the bottom of the river when he dived. اصطدم بقاع النهر عندما غاص.'],
+            correct: 'C - he hit the bottom of the river when he dived. (اصطدم بقاع النهر عندما غاص.)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '3.On the day he woke up in hospital, Ammar :',
+            primaryAr: 'في اليوم الذي استيقظ عمار في المستشفى :',
+            options: ['A - was told he would wear an exoskeleton. قيل له انه سيرتدي هيكل خارجي.', 'B - knew he would never be able to walk again. عرف انه لن يستطيع المشي مرة أخرى.', 'C - realized how one choice could change the rest of his life. ادرك كيف لقرار واحد يغير حياته.'],
+            correct: 'C - realized how one choice could change the rest of his life. (ادرك كيف لقرار واحد يغير حياته.)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '4.The thing Ammar most wanted to do was :',
+            primaryAr: 'الشيء الذي أراد عمار فعله اكثر من أي شي اخر هو :',
+            options: ['A - play basketball again. لعب كرة السلة مرةً أخرى.', 'B - hang out with his friends again. ان يقضي الوقت مع أصدقائه مرةً أخرى.', 'C - go back to school. الذهاب للمدرسة مرةً أخرى.'],
+            correct: 'A - play basketball again. (لعب كرة السلة مرةً أخرى.)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '5.On the day Ammar tried the exoskeleton, he was able to :',
+            primaryAr: 'في اليوم الذي جرب فيه عمار الهيكل الخارجي استطاع ان :',
+            options: ['A - only stand up. يقف فقط', 'B - stand up and walk. يقف ويمشي', 'C - play basketball. لعب كرة السلة'],
+            correct: 'B - stand up and walk. (يقف ويمشي)',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'eng_p_najla',
+    title: 'قطعة نجلة عماد',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '1.What did Najla like to do as a little girl?',
+            primaryAr: 'ماذا كانت نجلة تحب ان تفعل عندما كانت فتاة صغيرة؟',
+            secondaryEn: 'Najla liked to wait at her doorstep for her father arrive from work.',
+            secondaryAr: 'نجلة احبت ان تنتظر عند عتبة باب بيتها لوصول والدها من العمل.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '2.What happened to Najla as a result of the bomb attack?',
+            primaryAr: 'ماذا حدث لنجلة نتيجة الهجوم بالقنبلة؟',
+            secondaryEn: 'She lost much of her right arm and both legs.',
+            secondaryAr: 'هي فقدت معظم ذراعها الأيمن وكلتا ساقيها.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '3.How did the Iraqi healthcare system help Najla?',
+            primaryAr: 'كيف ساعد النظام الصحي العراقي نجلة؟',
+            secondaryEn: 'They helped with the necessary treatment and medication.',
+            secondaryAr: 'هم ساعدوا بالعلاجات الضرورية والأدوية.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '4.How did Najla\'s life change a second time?',
+            primaryAr: '( كيف تغيرت حياة نجلة للمرة الثانية؟ )',
+            secondaryEn: 'She discovered table tennis.',
+            secondaryAr: '( هي اكتشفت تنس الطاولة )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '5.Why did the prostheses help Najla play better?',
+            primaryAr: 'لماذا ساعدت الأطراف الصناعية نجلة على اللعب بشكل افضل؟',
+            secondaryEn: 'Because she could play standing.',
+            secondaryAr: '( لأنها استطاعت اللعب واقفة )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '6.How did Najla win the Paralympic gold medal?',
+            primaryAr: 'كيف فازت نجلة بالميدالية الذهبية في الألعاب البارالمبية؟',
+            secondaryEn: 'She beat the Tokyo 2020 champion 3-1.',
+            secondaryAr: '( هي هزمت بطلة طوكيو 2020 بنتيجة 1-3 )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '7.What did Najla say in an interview before the Paralympics?',
+            primaryAr: 'ماذا قالت نجلة في المقابلة قبل الألعاب البارالمبية؟',
+            secondaryEn: 'That we can do anything with determination and resolve.',
+            secondaryAr: 'انه نحن يمكننا فعل أي شيء بالعزيمة والإصرار.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الاختيارات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '1.What did Najla want to do but couldn\'t anymore?',
+            primaryAr: 'ما الشيء الذي كانت نجلة تريد فعله لكنها لم تعد تستطيع؟',
+            options: ['A - go to school. الذهب للمدرسة', 'B - run around. الركض واللعب', 'C - use a wheelchair. استخدام الكرسي المتحرك'],
+            correct: 'B - run around. (الركض واللعب)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '2.How old was Najla when she started playing table tennis?',
+            primaryAr: 'كم كان عمر نجلة عندما بدأت لعب تنس الطاولة؟',
+            options: ['A - 10', 'B - 16', 'C - 19'],
+            correct: 'A - 10',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '3.When Najla earned a place in the Iraqi Paralympic team, she started receiving:',
+            primaryAr: 'عندما حصلت نجلة على مكان في الفريق البارا لمبي العراقي بدأت تتلقى:',
+            options: ['A - financial support. دعماً مالياً', 'B - educational support. دعماً تعليمياً', 'C - support from the Paralympic Games. دعماً من الألعاب البارالمبية'],
+            correct: 'A - financial support. (دعماً مالياً)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '4.The protheses allowed Najla to:',
+            primaryAr: 'الأطراف الصناعية سمحت لنجلة ان:',
+            options: ['A - play in a different position. تلعب بوضعية مختلفة', 'B - hold the racket with her other hand. تمسك المضرب بيدها الأخرى', 'C - take part in competitions. تشارك في المنافسات'],
+            correct: 'A - play in a different position. (تلعب بوضعية مختلفة)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '5.Najla won the Paris Paralympic gold medal in:',
+            primaryAr: 'فازت نجلة بالميدالية الذهبية في بارالمبيات باريس عام:',
+            options: ['A - 2020.', 'B - 2022.', 'C - 2024.'],
+            correct: 'C - 2024.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الفراغات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '1. Najla was only three years old when a bomb changed her life forever.',
+            primaryAr: 'كانت نجلة تبلغ من العمر ثلاث سنوات فقط عندما غيرت القنبلة حياتها للابد.',
+            secondaryEn: 'three',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '2. Najla had to learn to live in a wheelchair.',
+            primaryAr: 'كان على نجلة ان تتعلم العيش على كرسي متحرك.',
+            secondaryEn: 'wheelchair',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '3. When Najla start playing table tennis, she had to learn to hold the racket in her left hand.',
+            primaryAr: 'عندما بدأت نجلة بلعب تنس الطاولة، كان عليها ان تتعلم كيفية امساك المضرب بيدها اليسرى.',
+            secondaryEn: 'left',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '4. Najla joined the Iraqi Paralympic team when she was 12.',
+            primaryAr: 'انضمت نجلة الى الفريق البارا لمبي العراقي عندما كانت في الثانية عشر من عمرها.',
+            secondaryEn: '12',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '5. At 16, she won the gold medal in the 2022 Asian Para Games.',
+            primaryAr: 'في عمر 16، فازت بالميدالية الذهبية في دورة الألعاب البارلمبية الاسيوية لسنة 2022',
+            secondaryEn: 'gold',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '6. Her opponent in the final match of the Paris Paralympics had won first place in the Games in Tokyo 2020',
+            primaryAr: 'منافستها في المباراة النهائية لبارالمبيات باريس كانت قد فازت بالمركز الأول في العاب طوكيو لسنة 2020',
+            secondaryEn: 'Tokyo 2020',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'eng_p_diet',
+    title: 'قطعة الدايت',
+    sections: [
+      EnglishPassageSection(
+        name: 'الاختيارات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '1.The government spends millions on',
+            primaryAr: 'الحكومة تنفق الملايين على :',
+            options: ['A) anti-smoking campaigns. حملات مكافحة التدخين', 'B) people who have made themselves ill. الأشخاص الذين جعلوا انفسهم مرضى', 'C) people who never take exercise. الناس الذين لا يمارسون التمارين الرياضية'],
+            correct: 'B) people who have made themselves ill. (الأشخاص الذين جعلوا انفسهم مرضى)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '2.Because of bad diet, 60% of British people :',
+            primaryAr: 'بسبب نظامهم الغذائي السيء 60% من البريطانيين :',
+            options: ['A - are diabetic. مصابون بالسكري', 'B - are overweight and could get diabetes. يعانون من زيادة بالوزن ويمكن ان يصابوا بالسكري', 'C - are very unhealthy. غير صحيين'],
+            correct: 'B - are overweight and could get diabetes. (يعانون من زيادة بالوزن ويمكن ان يصابوا بالسكري)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '3.People :',
+            primaryAr: 'الناس :',
+            options: ['A - no longer take enough exercise. لم يعد يأخذون ما يكفي من التمارين الرياضية', 'B - watch TV all day long. يشاهدون التلفاز طوال اليوم', 'C - should stop using their cars. يجب ان يتوقفوا عن استخدام سياراتهم'],
+            correct: 'A - no longer take enough exercise. (لم يعد يأخذون ما يكفي من التمارين الرياضية)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '4.Smoking :',
+            primaryAr: 'التدخين :',
+            options: ['A - is a dirty habit. هو عادة قذرة', 'B - is a very expensive habit. هو عادة مكلفة', 'C - is destroying a lot of people\'s health. هو يدمر الكثير من صحة الناس'],
+            correct: 'C - is destroying a lot of people\'s health. (هو يدمر الكثير من صحة الناس)',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '5.The government shouldn\'t pay for people\'s healthcare :',
+            primaryAr: 'لا ينبغي على الحكومة ان تدفع تكاليف الرعاية الصحية للأشخاص :',
+            options: ['A - unless they take proper care of themselves. الا اذا هم اعتنوا بأنفسهم بشكل صحيح الا', 'B - unless they have children. الا اذا كان لديهم أطفال', 'C - unless they and their children are unhealthy. الا اذا كانوا هم واطفالهم غير اصحاء'],
+            correct: 'A - unless they take proper care of themselves. (الا اذا هم اعتنوا بأنفسهم بشكل صحيح الا)',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الفراغات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '1. Dr Ramzi argues that many illnesses are due to bad habits.',
+            primaryAr: 'الدكتور رمزي يقول ان العدين من الامراض هي بسبب العادات السيئة.',
+            secondaryEn: 'illnesses',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '2. There are more and more diabetics in the UK every year.',
+            primaryAr: 'يتزايد عدد مرضى السكري في المملكة المتحدة كل عام.',
+            secondaryEn: 'diabetics',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '3. Sixty per cent of British people are at risk of becoming diabetic.',
+            primaryAr: '60% من البريطانيين معرضين لخطر الإصابة بالسكري',
+            secondaryEn: 'Sixty per cent',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '4. Dr Ramzi says that, in the past, people used to walk or cycle more.',
+            primaryAr: 'الدكتور رمزي يقول في الماضي اعتادوا الناس على المشي وركوب الدراجة اكثر.',
+            secondaryEn: 'walk',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '5. He argues that exercise keeps your heart in good shape.',
+            primaryAr: 'هو يقول ان التمارين تبقي قلبك في حالة جيدة.',
+            secondaryEn: 'heart',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '6. He believes that smoking is the worst habit for your health.',
+            primaryAr: 'هو يعتقد ان التدخين هو اخطر عادة على صحتك.',
+            secondaryEn: 'smoking',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '7. He argues that who don\'t take care of themselves should pay for their own healthcare',
+            primaryAr: 'هو يقول ان الناس الذين لا يهتموا بصحتهم يجب ان يدفعوا ثمن رعايتهم الصحية الخاصة.',
+            secondaryEn: 'healthcare',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Diet',
+            primaryAr: 'النظام الغذائي',
+            secondaryEn: 'what you eat',
+            secondaryAr: 'ما تأكله',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Overweight',
+            primaryAr: 'زيادة بالوزن',
+            secondaryEn: 'weighing more than you should',
+            secondaryAr: 'وزن زائد عن الحد الطبيعي',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Regular',
+            primaryAr: 'منتظم',
+            secondaryEn: 'when you do something often',
+            secondaryAr: 'عندما تفعل شيئا ما بشكل متكرر',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Lungs',
+            primaryAr: 'الرئتين',
+            secondaryEn: 'the part of your body responsible for breathing',
+            secondaryAr: 'الجزء المسؤول عن التنفس في جسمك',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Nonsmokers',
+            primaryAr: 'غير مدخنين',
+            secondaryEn: 'people who don\'t smoke',
+            secondaryAr: 'الناس الذين لا يدخنون',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Bring up',
+            primaryAr: 'يربي',
+            secondaryEn: 'to raise (children)',
+            secondaryAr: 'يربي الاطفال',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'eng_p_police',
+    title: 'قطعة الشرطة',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '1.Where do police officers go when a crime has been committed?',
+            primaryAr: 'الى اين يذهب ضباط الشرطة عندما ترتكب جريمة؟',
+            secondaryEn: 'They go to visit the crime scene .',
+            secondaryAr: 'هم يذهبون لزيارة مسرح الجريمة',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '2.Who helps police officers identify fingerprints?',
+            primaryAr: 'من يساعد ضباط الشرطة في التعرف على بصمات الأصابع؟',
+            secondaryEn: 'Fingerprints experts help police officers identify fingerprints.',
+            secondaryAr: 'خبراء البصمات يساعدون ضباط الشرطة في التعرف على بصمات الأصابع.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '3.Where do pickpockets often commit crimes?',
+            primaryAr: 'اين يرتكب النشالون جرائمهم غالباً؟',
+            secondaryEn: 'they often commit crimes in crowded areas.',
+            secondaryAr: 'هم غالباً يرتكبون الجرائم في المناطق المزدحمة',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '4.How can witnesses help the police?',
+            primaryAr: 'كيف يمكن للشهود مساعدة الشرطة؟',
+            secondaryEn: 'They can tell the police what a criminal looks like and what time a crime was committed.',
+            secondaryAr: 'هم يمكنهم اخبار الشرطة كيف يبدو المجرم وفي أي وقت ارتكبت الجريمة',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '5.What should you do if you are lost and need help?',
+            primaryAr: 'ماذا يجب ان تفعل اذا كنت تائهاً وتحتاج مساعدة؟',
+            secondaryEn: 'You can ask a police officer for directions.',
+            secondaryAr: 'انت يمكنك ان تسأل ضابط الشرطة عن الاتجاهات',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الفراغات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '1. Police officers can also direct traffic so that drivers stay safe.',
+            primaryAr: 'ضباط الشرطة يمكنهم ايضاً تنظيم حركة المرور لكي يبقى السائقين بأمان.',
+            secondaryEn: 'direct',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '2. Police officers use radar speed guns to make sure people are not driving too fast.',
+            primaryAr: 'ضباط الشرطة يستخدمون مسدسات قياس السرعة للتأكد ان الناس لا يقودون بسرعة.',
+            secondaryEn: 'radar speed guns',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '3. In a crime scene, they try to find evidence like fingerprints and footprints.',
+            primaryAr: 'في مسرح الجريمة هم يحاولون إيجاد ادلة مثل بصمات الأصابع واثار الاقدام.',
+            secondaryEn: 'evidence',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '4. They also interview witnesses who might have some information related to the crime.',
+            primaryAr: 'هم أيضا يقابلون شهود العيان الذين يعتقدون ان لديهم معلومات مهمة متعلقة بالجريمة.',
+            secondaryEn: 'interview',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '5. Police officers not only solve crimes but also prevent them.',
+            primaryAr: 'ضباط الشرطة ليس فقط يحلون الجرائم ولكن ايضاً يمنعوها.',
+            secondaryEn: 'prevent',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '6. For example, they watch crowded places where pickpocket might act.',
+            primaryAr: 'على سبيل المثال هم يراقبون المناطق المزدحمة حيث قد يمارس النشالون نشاطاتهم.',
+            secondaryEn: 'pickpocket',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'laws',
+            primaryAr: 'القوانين',
+            secondaryEn: 'rules that everybody in the country must follow',
+            secondaryAr: 'القواعد التي يجب على الجميع في البلاد اتباعها',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'investigate',
+            primaryAr: 'يحقق / يتحرى',
+            secondaryEn: 'get information about a crime',
+            secondaryAr: 'الحصول على معلومات حول الجريمة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'arrest',
+            primaryAr: 'يعتقل',
+            secondaryEn: 'put someone in prison',
+            secondaryAr: 'وضع شخص ما في السجن',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'witness',
+            primaryAr: 'شاهد عيان',
+            secondaryEn: 'a person who saw or heard something at the time of a crime',
+            secondaryAr: 'الشخص الذي رأى او سمع شيئاً ما في وقت ارتكاب الجريمة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'pickpocket',
+            primaryAr: 'نشال',
+            secondaryEn: 'a person who steals money from your pocket',
+            secondaryAr: 'الشخص الذي يسرق المال من جيبك',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'robbery',
+    title: 'قطعة السرقة',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Why are the police reminding homeowners to lock their doors and windows?',
+            primaryAr: 'لماذا تذكر الشرطة أصحاب المنازل بأغلاق الأبواب والنوافذ؟',
+            secondaryEn: 'Because this was the fifth robbery of the year.',
+            secondaryAr: 'لان هذه كانت السرقة الخامسة في هذا العام.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Why is Sue happy that the robber left before her father went downstairs?',
+            primaryAr: 'لماذا سو سعيدة ان السارق قد غادر قبل ان ينزل والدها للطابق السفلي؟',
+            secondaryEn: 'Because he didn\'t get hurt.',
+            secondaryAr: 'لأنه لم يصب بأذى',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Why is Sue upset that her father\'s computer was stolen?',
+            primaryAr: 'لماذا سو منزعجة ان حاسوب والدها قد سرق؟',
+            secondaryEn: 'Because her science report was on the hard disk',
+            secondaryAr: 'لان تقرير العلوم الخاص بها كان على القرص الصلب',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What else did the robber steal?',
+            primaryAr: 'ما هي الأشياء الأخرى التي سرقها اللص؟',
+            secondaryEn: 'The robber stole some money and jewellery.',
+            secondaryAr: 'اللص سرق بعض المال والمجوهرات',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Why is Sue\'s father getting the window lock replaced?',
+            primaryAr: 'لماذا سيقوم والد سو بتبديل قفل النافذة؟',
+            secondaryEn: 'Because the police think that the robber got in the house through the window.',
+            secondaryAr: 'لان الشرطة تعتقد ان اللص دخل الى المنزل من خلال النافذة.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الاختيارات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'Who called the police?',
+            primaryAr: 'من اتصل بالشرطة؟',
+            options: ['A - Sue.', 'B - Mr. Smith', 'C - Mrs. Smith'],
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'What woke Sue up?',
+            primaryAr: 'ماذا أيقظ سو؟',
+            options: ['A - the police.', 'B - the telephone.', 'C - a loud noise.'],
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'Who saw the robber?',
+            primaryAr: 'من رأى السارق؟',
+            options: ['A - a witness.', 'B - the police.', 'C - Sue.'],
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'How many robberies had there been before this one?',
+            primaryAr: 'كم عدد السرقات التي حدثت قبل هذه؟',
+            options: ['A - three', 'B - four', 'C - five'],
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'How does Sue feel now?',
+            primaryAr: 'كيف تشعر سو الان؟',
+            options: ['A - angry.', 'B - terrified.', 'C - scared.'],
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'In what subject will Sue have to rewrite a report?',
+            primaryAr: 'اي موضوع ستعيد سو كتابة تقريره؟',
+            options: ['A - English.', 'B - History.', 'C - Science.'],
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'مرادفات الرسمي و الأقل رسمية',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'occurred',
+            primaryAr: 'حدث',
+            secondaryEn: 'happened',
+            secondaryAr: 'حدث',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'injured',
+            primaryAr: 'اصيب',
+            secondaryEn: 'hurt',
+            secondaryAr: 'تأذى',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'alerted',
+            primaryAr: 'ابلَّغ',
+            secondaryEn: 'called',
+            secondaryAr: 'اتصل',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'investigate',
+            primaryAr: 'يحقق',
+            secondaryEn: 'find out',
+            secondaryAr: 'يتحقق',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'property',
+            primaryAr: 'ممتلكات',
+            secondaryEn: 'things',
+            secondaryAr: 'اغراض',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'robber',
+            primaryAr: 'سارق',
+            secondaryEn: 'burglar',
+            secondaryAr: 'لص',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'safety',
+    title: 'قطعة السلامة',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Why should people think about home safety?',
+            primaryAr: 'لماذا يجب على الناس التفكير في سلامة المنازل؟',
+            secondaryEn: 'Because every year hundreds of houses are robbed.',
+            secondaryAr: 'لان كل سنة مئات المنازل تُسرق.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What do thieves usually steal from homes?',
+            primaryAr: 'ماذا يسرق اللصوص عادة من المنازل؟',
+            secondaryEn: 'Thieves usually steal money, jewellary , computers and even television sets.',
+            secondaryAr: 'اللصوص عادة يسرقون، المال ، المجوهرات ، الكومبيوترات ، وحتى أجهزة التلفاز.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Who often buys stolen property without realizing it?',
+            primaryAr: 'من يشترى غالبا الممتلكات المسروقة دون ان يدرك ذلك؟',
+            secondaryEn: 'People in general buy stolen property without knowing anything about it.',
+            secondaryAr: 'الناس بشكل عام يشترون الممتلكات المسروقة دون ان يعرفوا أي شيء عنها.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'How can people prevent burglars from entering through windows?',
+            primaryAr: 'كيف يمكن للناس منع اللصوص من الدخول عبر النوافذ؟',
+            secondaryEn: 'People should make sure that windows have good locks and lock them when they go out.',
+            secondaryAr: 'يجب على الناس، التأكد من ان النوافذ فيها اقفال جيدة واغلاقها عندما يخرجون.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Where should people avoid planting trees and bushes for better safety?',
+            primaryAr: 'اين يجب على الناس تجنب زراعة الأشجار والشجيرات من اجل سلامة افضل؟',
+            secondaryEn: 'People should avoid planting trees and bushes Near windows because burglars can hide behind them.',
+            secondaryAr: 'يجب على الناس ، تجنب زرع الأشجار والشجيرات قرب النوافذ لان اللصوص يمكنهم الاختباء خلفها.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'jewellery',
+            primaryAr: 'مجوهرات',
+            secondaryEn: 'expensive items like gold rings and necklaces',
+            secondaryAr: 'أشياء ثمينة مثل القلائد والخواتم الذهبية',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'sentimental value',
+            primaryAr: 'قيمة عاطفية (معنوية)',
+            secondaryEn: 'how you feel about an object',
+            secondaryAr: 'شعورك اتجاه شيئا ما',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'measure',
+            primaryAr: 'اجراءات',
+            secondaryEn: 'things you do for a specific reason',
+            secondaryAr: 'أشياء تفعلها لسبب معين',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'burglar',
+            primaryAr: 'اللصوص',
+            secondaryEn: 'thieves who break into homes',
+            secondaryAr: 'الصوص الذين يقتحمون البيوت',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'unbelievably',
+            primaryAr: 'بشكل لا يصدق',
+            secondaryEn: 'extremely, so much that you can\'t believe it',
+            secondaryAr: 'أشياء بالغة الأهمية لدرجة انك لا تصدقها',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'essential',
+            primaryAr: 'أساسي / ضروري',
+            secondaryEn: 'very important',
+            secondaryAr: 'مهم جداً',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'radar',
+    title: 'قطعة الرادار',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'When did police officers start using radar speed guns?',
+            primaryAr: 'متى بدأ ضباط الشرطة باستخدام أجهزة الرادار؟',
+            secondaryEn: 'Over 70 years ago.',
+            secondaryAr: 'منذ اكثر من 70 سنة',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What happens when radio waves from a radar speed gun hit a car that\'s stopped?',
+            primaryAr: 'ماذا يحدث عندما تصطدم موجات الراديو من جهاز الرادار بسيارة متوقفة؟',
+            secondaryEn: 'They are the same when they bounce back to the gun.',
+            secondaryAr: 'تبقى كما هي عندما ترتد الى الجهاز',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Can radar guns take pictures?',
+            primaryAr: '( هل يمكن لأجهزة الرادار التقاط الصور؟ )',
+            secondaryEn: 'Some of them can.',
+            secondaryAr: '( بعضها يستطيع ذلك )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What is a radar detector?',
+            primaryAr: '( ما هو كاشف الرادار؟ )',
+            secondaryEn: 'Machines that make a beeping sound when they detect a radar gun.',
+            secondaryAr: 'أجهزة تصدر صوت صفير عندما تكتشف جهاز الرادار.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What other way can drivers find out if a radar speed gun is being used ahead?',
+            primaryAr: 'ما الطريقة الأخرى التي يمكن للسائقين من خلالها معرفة اذا كان جهاز الرادار يستخدم امامهم؟',
+            secondaryEn: 'With apps that use information reported by other drivers.',
+            secondaryAr: 'باستخدام تطبيقات تستعمل معلومات يُبلَّغ عنها سائقون اخرون.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'How can mistakes with radar speed guns be avoided?',
+            primaryAr: 'كيف يمكن تجنب الأخطاء في استخدام أجهزة الرادار؟',
+            secondaryEn: 'Police officers are trained to use them properly and they are checked and fixed regularly.',
+            secondaryAr: 'ضباط الشرطة يتم تدريبهم على استخدامها بشكل صحيح ويتم فحصها واصلاحها بأنتظام.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'صح وخطأ',
+        items: [
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'Police departments don\'t use radar guns anymore.',
+            primaryAr: 'لم تعد الشرطة تستخدم مسدسات قياس السرعة. خطأ',
+            secondaryEn: 'False',
+            isTrue: false,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'Radar guns can only calculate the speed of a car moving towards them.',
+            primaryAr: 'يمكن لمسدسات قياس السرعة فقط قياس سرعة السيارة المتجه نحوها. خطأ',
+            secondaryEn: 'False',
+            isTrue: false,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'Some radar guns are shaped a bit like guns.',
+            primaryAr: 'بعض مسدسات قياس السرعة تشبه الأسلحة. صح',
+            secondaryEn: 'True',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'A radar detector makes a beeping noise if it senses a radar being used in the area.',
+            primaryAr: 'يصدر كاشف الرادار صوت صفير اذا شعر بوجود رادار يستخدم في المنطقة. صح',
+            secondaryEn: 'True',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'There are two main problems with radar detectors.',
+            primaryAr: 'هنالك مشكلتان رئيسيتان تواجه كواشف الرادار. صح',
+            secondaryEn: 'True',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'Some people think radar guns don\'t work well.',
+            primaryAr: 'يعتقد بعض الناس ان الرادار لا يعمل بشكل صحيح. صح',
+            secondaryEn: 'True',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'Police must be trained to use the radar gun correctly.',
+            primaryAr: 'يجب تدريب الشرطة على استخدام الرادار بشكل صحيح. صح',
+            secondaryEn: 'True',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'Radar guns don\'t need any maintenance.',
+            primaryAr: 'مسدسات قياس السرعة لا تحتاج أي صيانة . خطأ',
+            secondaryEn: 'False',
+            isTrue: false,
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الفراغات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+            primaryAr: 'اول استخدام للرادار كان لرصد الطائرات والسفن في الحرب.',
+            secondaryEn: 'ships',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+            primaryAr: 'مسدس قياس السرعة يرسل موجات راديوية، تصطدم بالسيارة وترتد.',
+            secondaryEn: 'bounce',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+            primaryAr: 'مسدس قياس السرعة يعمل في كلا الاتجاهين، لذا يمكن ان تحصل على مخالفة، حتى لو تجاوزت ضابط الشرطة.',
+            secondaryEn: 'ticket',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+            primaryAr: 'يمكن حمل مسدس قياس السرعة باليد او وضعه بالسيارة.',
+            secondaryEn: 'hand-held',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+            primaryAr: 'تعرف الشرطة المخالفين من خلال التحقق من لوحة ارقام السيارة في الصور.',
+            secondaryEn: 'number plate',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+            primaryAr: 'التطبيقات التي تخبرك بكاميرات السرعة وأجهزة الرادار هي ليست موثوقة.',
+            secondaryEn: 'reliable',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+            primaryAr: 'كواشف الرادار غير مسموح بها في العديد من الأماكن، لذا يمكن ان تحصل على غرامة اذا امتلكتها.',
+            secondaryEn: 'fine',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+            primaryAr: 'إذا استخدمت بشكل صحيح وفحصت بانتظام مسدسات قياس السرعة نادراً ما ترتكب أخطاء.',
+            secondaryEn: 'mistakes',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'enemy',
+            primaryAr: 'عدو',
+            secondaryEn: 'not friendly',
+            secondaryAr: 'غير ودود',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'speeders',
+            primaryAr: 'مسرعين',
+            secondaryEn: 'people who break the speed limit',
+            secondaryAr: 'الناس الذين يتجاوزون حد السرعة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'calculate',
+            primaryAr: 'يحسبون',
+            secondaryEn: 'to measure using math\'s',
+            secondaryAr: 'يقيسون باستخدام الرياضيات',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'take into account',
+            primaryAr: 'يأخذون بعين الاعتبار',
+            secondaryEn: 'considers',
+            secondaryAr: 'يعتبرون',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'speeding ticket',
+            primaryAr: 'غرامة سرعة',
+            secondaryEn: 'a fine you receive for going over the speed limit',
+            secondaryAr: 'الغرامة التي تتلقاها نتيجة تجاوز حد السرعة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'illegal',
+            primaryAr: 'غير قانوني',
+            secondaryEn: 'not allowed by law',
+            secondaryAr: 'غير مسموح قانونيا',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'claim',
+            primaryAr: 'ادعاء',
+            secondaryEn: 'to say something is true',
+            secondaryAr: 'قول شيء ما صحيح',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'maintenance',
+            primaryAr: 'صيانة',
+            secondaryEn: 'actions taken to keep something in good condition.',
+            secondaryAr: 'الإجراءات المتخذة للحفاظ على شي ما بحالة جيدة',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'samira',
+    title: 'قطعة سميرة',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '1.Why do interpreters need to read about the subject beforehand?',
+            primaryAr: 'لماذا يحتاج المترجمون ان يقرؤا حول الموضوع مسبقاً؟',
+            secondaryEn: 'To be familiar with the technical terms.',
+            secondaryAr: 'لكي يكونوا على دراية بـ المصطلحات التقنية.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '2.What languages can Samira speak? How did she learn them?',
+            primaryAr: 'ما اللغات التي تتحدثها سميرة؟ وكيف تعلمتها؟',
+            secondaryEn: 'Arabic and English, she was born in Britain, but both parents are from Iraq.',
+            secondaryAr: 'العربية والإنكليزية، هي ولدت في بريطانيا، ولكن والديها كلاهما من العراق.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '3.How many students who start an interpreting course finish the course?',
+            primaryAr: 'كم عدد الطلاب الذين يبدأون في دورة الترجمة ويكملونها؟',
+            secondaryEn: 'Only 50%',
+            secondaryAr: 'فقط ٥٠ ٪.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '4.What does an interpreter\'s salary depend on?',
+            primaryAr: 'على ماذا يعتمد راتب المترجمون؟',
+            secondaryEn: 'Who they are working for, and how many interpreters are working.',
+            secondaryAr: 'لمن تعمل وكم عدد لمترجمون الذين يعملون.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '5.How did Samira translate the phrase \'Akl il-inab habba habba\'?',
+            primaryAr: 'كيف ترجمت سميرة عبارة اكل العنب حبة حبة؟',
+            secondaryEn: 'One step at a time',
+            secondaryAr: 'خطوة بخطوة',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '6.What does the text say about the Arabic language?',
+            primaryAr: 'ماذا يقول النص عن اللغة العربية؟',
+            secondaryEn: 'It is a language very much in demand',
+            secondaryAr: 'انها لغة مطلوبة جداً',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'صح وخطأ',
+        items: [
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: '1.A good interpreter follows the news and is well informed on many topics.',
+            primaryAr: 'المترجم الجيد يتابع الاخبار ويكون ملماً بمواضيع متعددة.',
+            secondaryEn: 'True',
+            secondaryAr: 'صح',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: '2.Interpreters have to have a degree before they do an interpreting diploma.',
+            primaryAr: 'يجب ان يكون المترجم حاصلاً على شهادة جامعية قبل الحصول على دبلوم الترجمة.',
+            secondaryEn: 'True',
+            secondaryAr: 'صح',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: '3.It is very easy to get a place on an interpreting course.',
+            primaryAr: 'من السهل جداً الالتحاق بدورة الترجمة.',
+            secondaryEn: 'False',
+            secondaryAr: 'خطأ',
+            isTrue: false,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: '4.Interpreters must have three active languages.',
+            primaryAr: 'يجب ان تكون لدى المترجم ٣ لغات نشطة.',
+            secondaryEn: 'False',
+            secondaryAr: 'خطأ',
+            isTrue: false,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: '5.Conference interpreters must translate each word literally.',
+            primaryAr: 'يجب على مترجمين المؤتمرات ترجمة كل كلمة حرفياً.',
+            secondaryEn: 'False',
+            secondaryAr: 'خطأ',
+            isTrue: false,
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الفراغات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'fitness',
+    title: 'قطعة اللياقة',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '1.Why is it now easier for people to work out from home?',
+            primaryAr: 'لماذا أصبح من الاسهل الان للناس ممارسة الرياضة في المنزل؟',
+            secondaryEn: 'It is easier thanks to new technologies and equipment.',
+            secondaryAr: 'أصبح أسهل بفضل التكنلوجيا والأجهزة الحديثة',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '2.What are some ways technology has changed fitness?',
+            primaryAr: 'ما هي بعض الطرق التي غيرت بها التكنولوجيا اللياقة البدنية؟',
+            secondaryEn: 'Online lessons, fitness apps, etc....',
+            secondaryAr: 'الدروس عبر الانترنيت وتطبيقات اللياقة البدنية.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '3.How do modern fitness apps help people track their workouts?',
+            primaryAr: 'كيف تساعد تطبيقات اللياقة البدنية الحديثة الأشخاص على تتبع التدريبات الخاصة بهم؟',
+            secondaryEn: 'They can measure how fast your heart is beating, how many calories you burn and how well you sleep.',
+            secondaryAr: 'يمكنها قياس مدى سرعة نبضات قلبك، كم عدد السعرات التي تحرقها ومدى جودة نومك.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '4.Who do gym owners have to compete with nowadays?',
+            primaryAr: 'مع من يتنافس أصحاب الصالات الرياضية اليوم؟',
+            secondaryEn: 'With online and home gyms',
+            secondaryAr: 'مع الصالات عبر الانترنيت والمنازل.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '5.Where can people use workout mirrors to improve their exercise routines?',
+            primaryAr: 'اين يمكن للناس استخدام مرايا التمارين لتحسين روتين تمارينهم؟',
+            secondaryEn: 'They can use them in the gym because they are too expensive to buy.',
+            secondaryAr: 'يمكنهم استخدامها في الصالات الرياضية لأنها باهضه الثمن للشراء.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الاختيارات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الفراغات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: '',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'kerkennah',
+    title: 'قطعة قرقنة',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '1.Where did Anna and her cousin go on holiday?',
+            primaryAr: '( اين ذهبت آنا وابنة عمها في العطلة؟ )',
+            secondaryEn: 'Kerkennah island',
+            secondaryAr: '( جزر قرقنة )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '2.How long did they stay?',
+            primaryAr: '( كم كانت مدة اقامتهم؟ )',
+            secondaryEn: 'Two weeks',
+            secondaryAr: '( أسبوعين )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '3.How much did it cost?',
+            primaryAr: '( كم كانت التكلفة؟ )',
+            secondaryEn: '300 £',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '4.What was the name of the nearest airport to the islands?',
+            primaryAr: '( ما هو اسم أقرب مطار الى الجزر؟ )',
+            secondaryEn: 'Sfax',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '5.What sports facilities were there at the hotel?',
+            primaryAr: '( ما هي الوسائل الرياضية الموجودة في الفندق؟ )',
+            secondaryEn: 'Swimming pool, tennis courts',
+            secondaryAr: '( مسبح، ملاعب تنس )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '6.What was the local seafood speciality?',
+            primaryAr: '( ما هو الطبق البحري المحلي الخاص؟ )',
+            secondaryEn: 'Octopus',
+            secondaryAr: '( الاخطبوط )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '7.Where did they go by taxi?',
+            primaryAr: '( اين ذهبوا بالتكسي؟ )',
+            secondaryEn: 'On a tour of the island',
+            secondaryAr: '( في جولة على الجزيرة )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '8.What did the cost of the holiday include?',
+            primaryAr: '( ماذا شملت تكلفة الرحلة؟ )',
+            secondaryEn: 'Flight, transfers, accommodation, breakfast and dinner, entertainment.',
+            secondaryAr: 'الطيران، المواصلات، الإقامة، الفطور والعشاء، والترفيه.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '9.How far from the beach was the hotel?',
+            primaryAr: '( كم كان يبعد الفندق عن الشاطئ؟ )',
+            secondaryEn: 'Very close',
+            secondaryAr: '( قريب جداً )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '10.What did Anna really like about the hotel?',
+            primaryAr: '( ما الذي أعجب آنا حقاً في الفندق؟ )',
+            secondaryEn: 'The peaceful atmosphere',
+            secondaryAr: '( الجو الهادئ )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '11.Name three activities Anna and her cousin did during the day?',
+            primaryAr: 'اذكر ثلاث أنشطة قامت بها آنا وابنة عمها خلال اليوم؟',
+            secondaryEn: '[\'They toured the island in a taxi\', \'They went for a camel ride\', \'They learnt to windsurf\']',
+            secondaryAr: '[\'( هم تجولوا الجزيرة في التكسي )\', \'( هم ذهبوا لركوب الجمال )\', \'( هم تعلموا ركوب الأمواج )\']',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '12.What did they do when they didn\'t go out in the evening?',
+            primaryAr: 'ماذا كانوا يفعلون عندما لا يخرجون في المساء؟',
+            secondaryEn: 'They watched the free entertainment at the hotel.',
+            secondaryAr: 'هم شاهدوا الترفيه المجاني في الفندق',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'holidays',
+    title: 'قطعة العطل',
+    sections: [
+      EnglishPassageSection(
+        name: 'الاختيارات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'The pressure of life will :',
+            primaryAr: 'ضغط الحياة سوفَ :',
+            options: ['A -', 'B -', 'C -'],
+            correct: 'B',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'Some people don\'t take holidays because :',
+            primaryAr: 'بعض الناس لا يأخذون الاجازات بسبب :',
+            options: ['A -', 'B -', 'C -'],
+            correct: 'A',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'Some people find out too late that :',
+            primaryAr: 'بعض الناس يكتشفون مؤخراً :',
+            options: ['A -', 'B -', 'C -'],
+            correct: 'B',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'We need to give families and friends :',
+            primaryAr: 'نحتاج ان نعطي عوائلنا واصدقائنا :',
+            options: ['A -', 'B -', 'C -'],
+            correct: 'C',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: 'Holidays can give us a chance to :',
+            primaryAr: 'بأمكان العطل ان تعطينا الفرصة لكي :',
+            options: ['A -', 'B -', 'C -'],
+            correct: 'B',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الفراغات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'A person who works too much is often called a workaholic.',
+            primaryAr: 'الشخص الذي يعمل كثيراً يسمى غالباً مدمن عمل.',
+            secondaryEn: 'workaholic',
+            secondaryAr: 'مدمن عمل',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'When you go sightseeing you visit interesting places as a tourist.',
+            primaryAr: 'عندما تذهب لمشاهدة المعالم السياحية فأنك ستزور أماكن مثيرة للاهتمام كسائح.',
+            secondaryEn: 'sightseeing',
+            secondaryAr: 'لمشاهدة المعالم السياحية',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'If you walk a long distance in nature, you go trekking.',
+            primaryAr: 'إذا مشيت لمسافة طويلة في الطبيعة فأنت تقوم برحلة مشي.',
+            secondaryEn: 'trekking',
+            secondaryAr: 'برحلة مشي',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'Something that doesn\'t happen very often is occasional.',
+            primaryAr: 'الشيء الذي لا يحدث كثيرا هو امر حيني .',
+            secondaryEn: 'occasional',
+            secondaryAr: 'حيني',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'A severe problem is a very serious one.',
+            primaryAr: 'المشكلة الشديدة هي مشكلة خطيرة جداً.',
+            secondaryEn: 'severe',
+            secondaryAr: 'الشديدة',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'If you are interrupted, you have to stop what you are doing.',
+            primaryAr: 'إذا تمت مقاطعتك فعليك التوقف عما تفعله.',
+            secondaryEn: 'interrupted',
+            secondaryAr: 'مقاطعتك',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'If something is significant, it has an important effect.',
+            primaryAr: 'إذا كان الشيء ذو أهمية فأنه يكون له تأثير كبير.',
+            secondaryEn: 'significant',
+            secondaryAr: 'ذو أهمية',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'When you are working a lot and you suddenly slow down, you have a change of pace.',
+            primaryAr: 'عندما تعمل كثيراً ثم تبطأ فجأة، فعليك ان تغير الإيقاع.',
+            secondaryEn: 'change of pace',
+            secondaryAr: 'تغير الإيقاع',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'Today it is more important than ever to ensure that we take enough breaks and holidays.',
+            primaryAr: 'اليوم اهم من أي وقت مضى ان نتأكد من اننا نأخذ عطل واجازات كافية.',
+            secondaryEn: 'to ensure that we take enough breaks and holidays',
+            secondaryAr: 'ان نتأكد من اننا نأخذ عطل واجازات كافية',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'If we are always on the move, we don\'t always notice how far we push our bodies',
+            primaryAr: 'إذا كنا دائماً في حركة مستمرة، فنحن لا نلاحظ الى أي مدى نحن نجهد اجسادنا',
+            secondaryEn: 'we don\'t always notice how far we push our bodies',
+            secondaryAr: 'فنحن لا نلاحظ الى أي مدى نحن نجهد اجسادنا',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'The human body can not continue like this indefinitely',
+            primaryAr: 'جسم الانسان لا يمكنه ان يستمر هكذا الى الابد',
+            secondaryEn: 'can not continue like this indefinitely',
+            secondaryAr: 'لا يمكنه ان يستمر هكذا الى الابد',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'We all need a change of scene and a change of pace',
+            primaryAr: 'نحن نحتاج تغيير المشهد وتغير الإيقاع.',
+            secondaryEn: 'a change of pace',
+            secondaryAr: 'وتغير الإيقاع',
+          ),
+          EnglishPassageEntry(
+            kind: 'fill',
+            primaryEn: 'A change of routine often helps us to look at our lives in different way.',
+            primaryAr: 'تغيير الروتين غالبا ما يساعدنا على ان ننظر لحياتنا بطريقة مختلفة.',
+            secondaryEn: 'to look at our lives in different way.',
+            secondaryAr: 'ان ننظر لحياتنا بطريقة مختلفة.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'مرادفات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'ensure',
+            primaryAr: 'يتأكد',
+            secondaryEn: 'make certain',
+            secondaryAr: 'يحرص على',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'indefinitely',
+            primaryAr: 'الى ما لانهاية',
+            secondaryEn: 'forever',
+            secondaryAr: 'للأبد',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'deadline',
+            primaryAr: 'موعد نهائي',
+            secondaryEn: 'a time limit',
+            secondaryAr: 'مهلة (وقت محدد)',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'around the corner',
+            primaryAr: 'قريب جدا',
+            secondaryEn: 'about to happen',
+            secondaryAr: 'على وشك الحدوث',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'snatched',
+            primaryAr: 'يختطف',
+            secondaryEn: 'taken quickly',
+            secondaryAr: 'يؤخذ بسرعة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'wellbeing',
+            primaryAr: 'صحة',
+            secondaryEn: 'health',
+            secondaryAr: 'صحة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'vital',
+            primaryAr: 'ضروري (مهم جداً)',
+            secondaryEn: 'very important',
+            secondaryAr: 'مهم جداً',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'banker',
+    title: 'قطعة المصرفي',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What does the banker like most about his job?',
+            primaryAr: 'ما الذي يحبه المصرفي أكثر شي في عمله؟',
+            secondaryEn: 'The variety',
+            secondaryAr: '( التنوع )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'How does the bank use the money that people deposit in accounts?',
+            primaryAr: 'كيف يستخدم البنك الأموال التي يودعها الناس في الحسابات؟',
+            secondaryEn: 'They use it to give loans to people or businesses.',
+            secondaryAr: 'هم يستخدموها لإعطاء القروض للناس او الشركات',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What would he suggest to a business person who wants to open a shop on a street where there are lots of similar shops already?',
+            primaryAr: 'ماذا يقترح على رجل اعمال يريد فتح متجر في شارع فيه الكثير من المتاجر بالفعل؟',
+            secondaryEn: 'To open it on another street to get more customers.',
+            secondaryAr: 'ان يفتحه في شارع اخر للحصول على المزيد من الزبائن.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What can a banker who works with big businesses do?',
+            primaryAr: 'ماذا يستطيع المصرفي الذي يعمل مع الشركات الكبيرة ان يفعل؟',
+            secondaryEn: 'Help them improve and extend their businesses',
+            secondaryAr: 'يساعدهم على تحسين وتوسيع أعمالهم.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'What are the bankers\' usual clients?',
+            primaryAr: '( من هم عملاء المصرفيين المعتادون؟ )',
+            secondaryEn: 'Individuals and small businesses.',
+            secondaryAr: '( الافراد والشركات الصغيرة ) .',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: 'Why does a banker have to communicate well?',
+            primaryAr: 'لماذا يجب على المصرفي ان يتواصل بشكل جيد؟',
+            secondaryEn: 'Because they need to explain complex things clearly to clients',
+            secondaryAr: 'لأنهم يحتاجون لشرح الأمور المعقدة بوضوح للعملاء.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'صح وخطأ',
+        items: [
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'My job has a daily routine.',
+            primaryAr: 'عملي له روتين يومي.',
+            secondaryEn: 'False',
+            secondaryAr: 'خطأ',
+            isTrue: false,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'We do not encourage students to open accounts.',
+            primaryAr: 'نحن لا نشجع الطلاب على فتح حسابات.',
+            secondaryEn: 'False',
+            secondaryAr: 'خطأ',
+            isTrue: false,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'I have to assess new business ideas.',
+            primaryAr: 'عليّ تقييم الأفكار التجارية الجديدة.',
+            secondaryEn: 'True',
+            secondaryAr: 'صح',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'Sometimes I can\'t agree to give a loan.',
+            primaryAr: 'احياناً لا أستطيع الموافقة على منح القروض.',
+            secondaryEn: 'True',
+            secondaryAr: 'صح',
+            isTrue: true,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'Bankers only need to know about financial subjects.',
+            primaryAr: 'يحتاج المصرفيون الى المعرفة فقط في المواضيع المالية.',
+            secondaryEn: 'False',
+            secondaryAr: 'خطأ',
+            isTrue: false,
+          ),
+          EnglishPassageEntry(
+            kind: 'tf',
+            primaryEn: 'I do all my work alone.',
+            primaryAr: 'أقوم بكل عملي بمفردي.',
+            secondaryEn: 'False',
+            secondaryAr: 'خطأ',
+            isTrue: false,
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'money',
+    title: 'قطعة المال',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '1.What are we told to do when we start work?',
+            primaryAr: 'ماذا يطلب منا ان نفعل عندما نبدأ بالعمل؟',
+            secondaryEn: 'Put money in pension plans.',
+            secondaryAr: 'وضع المال في خطط التقاعد',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '2.What is the best type of account for those who can forget they invested money?',
+            primaryAr: 'ما هو أفضل نوع حساب للأشخاص الذين قد ينسون انهم استثمروا المال؟',
+            secondaryEn: 'Saving account.',
+            secondaryAr: 'حساب التوفير',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '3.What profile of people invest in stock and shares?',
+            primaryAr: 'ما نوع الأشخاص الذين يستثمرون في الأسهم والأوراق المالية؟',
+            secondaryEn: 'Financially – minded people',
+            secondaryAr: 'الناس ذو العقلية المالية',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '4.What do many people who receive money from relatives that died often do?',
+            primaryAr: 'ماذا يفعل الكثير من الناس الذين يتلقون المال من أقارب متوفين غالباً؟',
+            secondaryEn: 'Buy property.',
+            secondaryAr: 'يشترون عقاراً',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '5.What did our elder relatives use to do according to the text?',
+            primaryAr: 'ماذا يفعل اقاربنا الأكبر سناً وفقاً للنص؟',
+            secondaryEn: 'Keep money in a box under the bed.',
+            secondaryAr: 'يبقون المال في صندوق تحت السرير',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'الاختيارات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '1.When we are children :',
+            primaryAr: 'عندما نكون أطفال',
+            options: ['A - A - we start to save for when we are older. (نبدأ الادخار عندما نكون فيه أكبر سناً .)', 'B - B - we are taught the value of saving. (نتعلم قيمه الادخار .)', 'C - C - we often buy big things. (غالباً نشتري أشياء أكبر .)'],
+            correct: 'B',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '2.We can get more interest :',
+            primaryAr: 'يمكننا الحصول على فائدة اكبر',
+            options: ['A - A - if we keep our money in our account for a long time. (إذا ابقينا اموالنا في حسابنا لفترة طويلة)', 'B - B - if we change accounts often. (إذا غيرنا الحسابات في كثير من الأحيان .)', 'C - C - if we put in a fixed amount. (إذا وضعنا مبلغاً ثابتاً .)'],
+            correct: 'A',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '3.Investing in stocks and shares :',
+            primaryAr: 'الاستثمار في الأسهم والأوراق المالية (السندات)',
+            options: ['A - A - is a good way for anyone to make money. (طريق جيد لأي شخص يريد كسب المال)', 'B - B - will always make a profit. (سيحقق دائما ربح .)', 'C - C - is fun for some people. (انه ممتع لبعض الناس .)'],
+            correct: 'C',
+          ),
+          EnglishPassageEntry(
+            kind: 'mcq',
+            primaryEn: '4.If you buy property :',
+            primaryAr: 'اذا انت اشتريت عقاراً',
+            options: ['A - A - you can make a lot of profit from rent. (يمكنك تحقيق الكثير من الأرباح من الايجار)', 'B - B - you don\'t need a loan. (انت لا تحتاج الى قرض .)', 'C - C - you may get a lot of money when you sell it. (انت قد تحصل على الكثير من المال عند بيعه)'],
+            correct: 'C',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'instilled',
+            primaryAr: 'غرس',
+            secondaryEn: 'put in our minds gradually',
+            secondaryAr: 'إدخاله في عقولنا تدريجياً',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'standard of living',
+            primaryAr: 'مستوى المعيشة',
+            secondaryEn: 'level of material comfort',
+            secondaryAr: 'مستوى الراحة المالية',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'interest',
+            primaryAr: 'فائدة',
+            secondaryEn: 'money you pay for a loan',
+            secondaryAr: 'المال الذي تدفعه مقابل قرض',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'profit',
+            primaryAr: 'ربح',
+            secondaryEn: 'money that you make in a financial transaction',
+            secondaryAr: 'المال الذي تكسبه في صفقة مالية',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'installment',
+            primaryAr: 'اقساط',
+            secondaryEn: 'regular payments that you make to pay for something',
+            secondaryAr: 'الدفعات المنتظمة التي تدفعها لسداد شي ما',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'sensible',
+            primaryAr: 'منطقي',
+            secondaryEn: 'able to make good decisions',
+            secondaryAr: 'قادر على اتخاذ قرارات جيدة',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'المفردات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '1. put some aside',
+            secondaryEn: 'وضع بعض المال جانباً',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '2. pension plans',
+            secondaryEn: 'خطط التقاعد',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '3.regualr savers',
+            secondaryEn: 'المدخرين المنتظمين',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '4. a fixed sum',
+            secondaryEn: 'مبلغ ثابت',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '5. financially minded',
+            secondaryEn: 'ذو عقلية مالية',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '6.a risky business',
+            secondaryEn: 'عمل ذو مخاطرة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '7. major players',
+            secondaryEn: 'اللاعبون الرئيسيون',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '8.break even',
+            secondaryEn: 'تعادل',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: '9.realize the profit',
+            secondaryEn: 'ادراك الربح',
+          ),
+        ],
+      ),
+    ],
+  ),
+  EnglishPassageItem(
+    id: 'wind',
+    title: 'قطعة الرياح',
+    sections: [
+      EnglishPassageSection(
+        name: 'الأسئلة',
+        items: [
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '1.In what ways has wind power been used for thousands of years?',
+            primaryAr: 'بأي الطرق استُخدمت طاقة الرياح لألاف السنين؟',
+            secondaryEn: 'To power sailing boats and grind corns.',
+            secondaryAr: 'لتشغيل السفن الشراعية وطحن الذرة',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '2.What is the most important aspect of wind power?',
+            primaryAr: 'ما هو اهم جانب في طاقة الرياح؟',
+            secondaryEn: 'It is clean energy',
+            secondaryAr: '( انها طاقة نظيفة )',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '3.Why does the author say wind power is efficient?',
+            primaryAr: 'لماذا يقول الكاتب ان طاقة الرياح فعالة؟',
+            secondaryEn: 'Because the land under the turbine can also used to agriculture.',
+            secondaryAr: 'لان الأرض اسفل توربينات الرياح يمكن أيضا استخدامها للزراعة.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '4.What two complaints do people who live near wind turbines have about them?',
+            primaryAr: 'ماهي الشكوتان اللتان يقدمها الأشخاص الذين يعيشون بالقرب من توربينات الرياح؟',
+            secondaryEn: 'They are unattractive and They are noisy',
+            secondaryAr: 'انها غير جذابة وانها تصدر ضوضاء.',
+          ),
+          EnglishPassageEntry(
+            kind: 'qa',
+            primaryEn: '5.Why can\'t we only use wind power to supply our energy?',
+            primaryAr: 'لماذا لا يمكننا فقط الاعتماد على طاقة الرياح لتزويدنا بالطاقة؟',
+            secondaryEn: 'It can\'t supply enough energy to meet our needs',
+            secondaryAr: 'انها لا تستطيع توفير الطاقة الكافية لتلبية احتياجنا.',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Many wind turbines',
+            primaryAr: 'العديد من توربينات الرياح',
+            secondaryEn: 'have been built in Europe',
+            secondaryAr: 'تم بناؤها في اوربا',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Building a wind turbine',
+            primaryAr: 'بناء توربين الرياح',
+            secondaryEn: 'is an expensive project',
+            secondaryAr: 'هو مشروع مكلف',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Wind',
+            primaryAr: 'الرياح',
+            secondaryEn: 'is caused by changes in temperature',
+            secondaryAr: 'تنشأ عن تغيرات في درجة الحرارة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Wind farms',
+            primaryAr: 'مزارع الرياح',
+            secondaryEn: 'can be built on land or offshore',
+            secondaryAr: 'يمكن بناؤها في اليابسة او عرض البحر',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'New technologies',
+            primaryAr: 'التقنيات الحديثة',
+            secondaryEn: 'can make this type of energy quieter in the future',
+            secondaryAr: 'يمكن ان تجعل هذا النوع من الطاقة أكثر هدوءً في المستقبل',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'Scientists',
+            primaryAr: 'العلماء',
+            secondaryEn: 'are researching ways to improve wind energy',
+            secondaryAr: 'يبحثون عن طرق لتحسين طاقة الرياح',
+          ),
+        ],
+      ),
+      EnglishPassageSection(
+        name: 'التوصيلات',
+        items: [
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'material from nature',
+            primaryAr: 'مادة من الطبيعة',
+            secondaryEn: 'natural resource',
+            secondaryAr: 'موارد طبيعية',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'give energy to make something work',
+            primaryAr: 'إعطاء طاقة لجعل شيء ما يعمل',
+            secondaryEn: 'power',
+            secondaryAr: 'يُزود بالطاقة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'substances in the atmosphere that harm the environment',
+            primaryAr: 'مواد في الغلاف الجوي تضر البيئة',
+            secondaryEn: 'greenhouse gases',
+            secondaryAr: 'غازات دفيئة',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'that can be used again and again',
+            primaryAr: 'يمكن استخدامه مراراً وتكراراً',
+            secondaryEn: 'renewable',
+            secondaryAr: 'متجدد',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'end, finish',
+            primaryAr: 'ينتهي',
+            secondaryEn: 'run out',
+            secondaryAr: 'ينفذ / ينضب',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'ugly',
+            primaryAr: 'قبيح',
+            secondaryEn: 'unattractive',
+            secondaryAr: 'غير جذاب',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'provide',
+            primaryAr: 'يوفر',
+            secondaryEn: 'supply',
+            secondaryAr: 'يزود',
+          ),
+          EnglishPassageEntry(
+            kind: 'match',
+            primaryEn: 'depend on',
+            primaryAr: 'يعتمد على',
+            secondaryEn: 'rely on',
+            secondaryAr: 'يعتمد على',
+          ),
+        ],
+      ),
+    ],
+  ),
+];

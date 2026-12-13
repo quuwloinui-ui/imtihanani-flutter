@@ -41,7 +41,8 @@ async function mintToken(env) {
   const der = b64bytes(pem);
   const ck = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", ck, new TextEncoder().encode(data));
-  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" + data + "." + b64u(sig) });
+  const r = await fetchWithTimeout("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=" + data + "." + b64u(sig) }, 10000);
+  if (!r.ok) throw new Error("google token failed " + r.status);
   const j = await r.json();
   if (!j.access_token) throw new Error("google token failed");
   GT = { token: j.access_token, project: key.project_id, exp: Date.now() + 3300000 };
@@ -59,7 +60,11 @@ async function F(env, method, path, body) {
     await new Promise((resolve) => setTimeout(resolve, 120 * (n + 1) + Math.random() * 180));
   }
 }
-const eid = (id) => encodeURIComponent(id);
+const eid = (id) => {
+  const s = String(id ?? "");
+  if (!s || s === "." || s === ".." || s.includes("/")) throw new Error("invalid doc id");
+  return encodeURIComponent(s);
+};
 /** @param {any} env @param {string} col @param {string} id @param {string[]} [fields] @returns {Promise<Doc | null>} */
 async function fget(env, col, id, fields) {
   const r = await F(env, "GET", "/" + col + "/" + eid(id) + (fields ? "?" + fields.map((f) => "mask.fieldPaths=" + encodeURIComponent(f)).join("&") : ""));
@@ -100,7 +105,9 @@ async function fset(env, col, id, obj) {
   if (!r.ok) throw new Error("db set " + r.status + " " + (await r.text()).slice(0, 120));
 }
 async function fupd(env, col, id, obj) {
-  const qs = Object.keys(obj).map((k) => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
+  const keys = Object.keys(obj || {});
+  if (!keys.length) return;
+  const qs = keys.map((k) => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
   const r = await F(env, "PATCH", "/" + col + "/" + eid(id) + "?" + qs, { fields: encF(obj) });
   if (!r.ok) throw new Error("db upd " + r.status + " " + (await r.text()).slice(0, 120));
 }
@@ -133,12 +140,10 @@ async function fq(env, col, where, limit, desc, sel) {
 async function finc(env, col, id, field, delta, extra) {
   const t = await getToken(env);
   const name = "projects/" + t.project + "/databases/(default)/documents/" + col + "/" + eid(id);
-  const ex = extra && Object.keys(extra).length ? extra : {};
-  const w = {
-    update: { name, fields: encF(ex) },
-    updateMask: { fieldPaths: Object.keys(ex) },
-    updateTransforms: [{ fieldPath: field, increment: { integerValue: String(delta) } }],
-  };
+  const hasExtra = !!(extra && Object.keys(extra).length);
+  const w = hasExtra
+    ? { update: { name, fields: encF(extra) }, updateMask: { fieldPaths: Object.keys(extra) }, updateTransforms: [{ fieldPath: field, increment: { integerValue: String(delta) } }] }
+    : { transform: { document: name, fieldTransforms: [{ fieldPath: field, increment: { integerValue: String(delta) } }] } };
   const r = await F(env, "POST", ":commit", { writes: [w] });
   if (!r.ok) throw new Error("db inc " + r.status);
 }

@@ -845,7 +845,7 @@ class _CollegePickerSheetState extends State<_CollegePickerSheet> {
                   ],
                 ),
                 Slider(
-                  value: _customVal.clamp(50.0, 100.0),
+                  value: _customVal.clamp(60.0, 100.0),
                   min: 60,
                   max: 100,
                   divisions: 80,
@@ -967,7 +967,7 @@ class _ShareableDreamCard extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(99),
             child: LinearProgressIndicator(
-              value: (predicted / target).clamp(0.0, 1.0),
+              value: target > 0 ? (predicted / target).clamp(0.0, 1.0) : 0.0,
               minHeight: 8,
               backgroundColor: Colors.white.withValues(alpha: 0.2),
               valueColor: AlwaysStoppedAnimation<Color>(colors.gold),

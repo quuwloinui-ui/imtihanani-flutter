@@ -132,7 +132,8 @@ class _ChatScreenState extends State<ChatScreen> {
         animation: _controller,
         builder: (context, _) {
           final theme = context.watch<ThemeProvider>().colors(context);
-          final user = context.watch<AuthProvider>().user!;
+          final user = context.watch<AuthProvider>().user;
+    if (user == null) return const SizedBox.shrink();
           final chatProvider = context.watch<ChatProvider>();
           final roomId = _controller.roomId;
           final isNews = roomId == 'news';

@@ -16,7 +16,10 @@ class DrawStroke {
         colorHex: (j['c'] ?? '#e11d48').toString(),
         width: (j['w'] as num?)?.toDouble() ?? 3.0,
         points: (j['p'] is List)
-            ? (j['p'] as List).map((e) => (e as num).toDouble()).toList()
+            ? (j['p'] as List)
+                .map((e) => e is num ? e.toDouble() : double.tryParse(e?.toString() ?? ''))
+                .whereType<double>()
+                .toList()
             : <double>[],
       );
 

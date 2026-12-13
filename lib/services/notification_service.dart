@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../core/l10n/app_strings.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
@@ -29,6 +30,7 @@ class NotificationService {
       });
 
   Future<void> _doInit() async {
+    if (kIsWeb) return;
     tz.initializeTimeZones();
     try {
       tz.setLocalLocation(tz.getLocation('Asia/Baghdad'));
@@ -95,8 +97,14 @@ class NotificationService {
         ),
       );
 
-  int _idFor(String examId, String kind) =>
-      ('$examId:$kind').hashCode & 0x7FFFFFFF;
+  int _idFor(String examId, String kind) {
+    var hash = 0x811c9dc5;
+    for (final unit in '$examId:$kind'.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0x7FFFFFFF;
+    }
+    return hash;
+  }
 
   Future<void> _scheduleAt({
     required int id,

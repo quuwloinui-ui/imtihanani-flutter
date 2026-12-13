@@ -1,4 +1,7 @@
 import '../repositories/auth_repository.dart';
+import '../repositories/exam_repository.dart';
+import '../screens/quiz/online_quizzes_controller.dart';
+import '../widgets/status_tag.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../core/config/app_config.dart';
@@ -19,7 +22,18 @@ class AuthProvider extends ChangeNotifier {
   int _timeOffsetMs = 0;
   String _botUsername = '';
   bool _booting = true;
+  bool _disposed = false;
   String? _bootError;
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   UserModel? get user => _user;
   bool get isLoggedIn => _user != null;
@@ -36,7 +50,7 @@ class AuthProvider extends ChangeNotifier {
   Future<void> boot(ThemeProvider themeProvider) async {
     _booting = true;
     _bootError = null;
-    notifyListeners();
+    _notify();
 
     try {
       await PrefsStorage.init();
@@ -44,7 +58,8 @@ class AuthProvider extends ChangeNotifier {
       await _repo.initSession();
       final res = await _repo.boot();
       if (res['user'] is Map) {
-        _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+        if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
+    _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
         if (res['now'] is num) {
           updateServerTime((res['now'] as num).toInt());
         }
@@ -68,7 +83,7 @@ class AuthProvider extends ChangeNotifier {
     }
 
     _booting = false;
-    notifyListeners();
+    _notify();
   }
 
   Future<void> login(
@@ -79,13 +94,14 @@ class AuthProvider extends ChangeNotifier {
       'n': nameOrPassword.trim(),
       'd': dv,
     });
+    if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
     _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
     if (res['now'] is num) {
       updateServerTime((res['now'] as num).toInt());
     }
     _botUsername = (res['bot'] ?? '').toString();
     _bootError = null;
-    notifyListeners();
+    _notify();
     themeProvider.syncFromServer();
     NotificationService.instance.bindUser(_user!.code);
   }
@@ -93,7 +109,7 @@ class AuthProvider extends ChangeNotifier {
   Future<void> loginWithGoogle(ThemeProvider themeProvider,
       {String? prov}) async {
     const webClientId =
-        '443004357905-s0aa5tdmpbsp7f5iuagi4tnkj0m28gjv.apps.googleusercontent.com';
+        '443004357905-s0aavhuk16v37g7f40i46572r44v9t3l.apps.googleusercontent.com';
     final resolvedServerClientId = AppConfig.googleServerClientId.isNotEmpty
         ? AppConfig.googleServerClientId
         : webClientId;
@@ -119,13 +135,14 @@ class AuthProvider extends ChangeNotifier {
       'd': dv,
       if (prov != null && prov.isNotEmpty) 'prov': prov,
     });
+    if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
     _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
     if (res['now'] is num) {
       updateServerTime((res['now'] as num).toInt());
     }
     _botUsername = (res['bot'] ?? '').toString();
     _bootError = null;
-    notifyListeners();
+    _notify();
     themeProvider.syncFromServer();
     NotificationService.instance.bindUser(_user!.code);
   }
@@ -133,13 +150,14 @@ class AuthProvider extends ChangeNotifier {
   Future<void> loginAsGuest(ThemeProvider themeProvider) async {
     final dv = PrefsStorage.getDeviceId();
     final res = await _repo.loginAsGuest({'d': dv});
+    if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
     _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
     if (res['now'] is num) {
       updateServerTime((res['now'] as num).toInt());
     }
     _botUsername = '';
     _bootError = null;
-    notifyListeners();
+    _notify();
   }
 
   Future<void> updateProfile({
@@ -149,8 +167,9 @@ class AuthProvider extends ChangeNotifier {
   }) async {
     final res = await _repo.updateProfile(name: name, prov: prov, avatar: avatar);
     if (res['user'] is Map) {
-      _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
-      notifyListeners();
+      if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
+    _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+      _notify();
     }
   }
 
@@ -158,11 +177,12 @@ class AuthProvider extends ChangeNotifier {
     try {
       final res = await _repo.boot();
       if (res['user'] is Map) {
-        _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+        if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
+    _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
         if (res['now'] is num) {
           updateServerTime((res['now'] as num).toInt());
         }
-        notifyListeners();
+        _notify();
       }
     } catch (e, st) {
       AppLog.error('auth_provider', e, st);
@@ -177,33 +197,48 @@ class AuthProvider extends ChangeNotifier {
     }
     await _repo.clearSession();
     await PrefsStorage.clearUserSessionPrefs();
+    ExamRepository.instance.invalidateExams();
+    OnlineQuizzesController.clearStaticCaches();
+    AuthImageCache.clear();
     NotificationService.instance.unbindUser();
     themeProvider.clearOnLogout();
     _user = null;
     _botUsername = '';
     _bootError = null;
-    notifyListeners();
+    _timeOffsetMs = 0;
+    _notify();
   }
 
   Future<void> deleteAccount(ThemeProvider themeProvider) async {
     await _repo.deleteAccount();
     await _repo.clearSession();
     await PrefsStorage.clearUserSessionPrefs();
+    ExamRepository.instance.invalidateExams();
+    OnlineQuizzesController.clearStaticCaches();
+    AuthImageCache.clear();
     NotificationService.instance.unbindUser();
     themeProvider.clearOnLogout();
     _user = null;
     _botUsername = '';
     _bootError = null;
-    notifyListeners();
+    _timeOffsetMs = 0;
+    _notify();
   }
 
-  void forceLogout(ThemeProvider themeProvider) {
+  Future<void> forceLogout(ThemeProvider themeProvider) async {
     if (_user == null) return;
-    _repo.clearSession();
-    PrefsStorage.clearUserSessionPrefs();
+    ExamRepository.instance.invalidateExams();
+    OnlineQuizzesController.clearStaticCaches();
+    AuthImageCache.clear();
     NotificationService.instance.unbindUser();
     themeProvider.clearOnLogout();
     _user = null;
-    notifyListeners();
+    _botUsername = '';
+    _timeOffsetMs = 0;
+    _notify();
+    await Future.wait([
+      _repo.clearSession(),
+      PrefsStorage.clearUserSessionPrefs(),
+    ]);
   }
 }

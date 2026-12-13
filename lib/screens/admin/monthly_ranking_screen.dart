@@ -161,9 +161,11 @@ class _MonthlyRankingScreenState extends State<MonthlyRankingScreen> {
                                   DataCell(Text(x.name,
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w700))),
-                                  ...x.sc.map((v) => DataCell(Text(v == null
-                                      ? '—'
-                                      : Formatters.formatNum(v)))),
+                                  for (int i = 0; i < r.exams.length; i++)
+                                    DataCell(Text(
+                                        i < x.sc.length && x.sc[i] != null
+                                            ? Formatters.formatNum(x.sc[i])
+                                            : '—')),
                                   DataCell(Text(
                                     '${Formatters.formatNum(x.total)} / ${Formatters.formatNum(x.max)}',
                                     style: const TextStyle(

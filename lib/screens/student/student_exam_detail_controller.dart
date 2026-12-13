@@ -195,6 +195,7 @@ class StudentExamDetailController extends ChangeNotifier {
   }
 
   Future<void> finishSubmission() async {
+    if (finishing || sub.done) return;
     finishing = true;
     _notify();
     try {
@@ -224,6 +225,7 @@ class StudentExamDetailController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    uploadQueueProvider.onBatchCompleted = null;
     _clockTimer?.cancel();
     _pollTimer?.cancel();
     super.dispose();

@@ -49,7 +49,7 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
 
   String _cleanTopicLabel(OnlineQuizModel q, String subj) {
     var t = q.title.trim();
-    t = t.replaceFirst(RegExp('^تحدي\\s+\${RegExp.escape(subj)}\\s*[—\\-:]?\\s*'), '');
+    t = t.replaceFirst(RegExp('^تحدي\\s+${RegExp.escape(subj)}\\s*[—\\-:]?\\s*'), '');
     return t.isNotEmpty ? t : q.title;
   }
 

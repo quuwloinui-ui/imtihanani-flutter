@@ -95,5 +95,5 @@ class AppConstants {
   static bool canToggleLock(String role) =>
       role == 'owner' || role == 'admin' || role == 'deputy';
 
-  static bool isStaff(String role) => role != 'student';
+  static bool isStaff(String role) => role.isNotEmpty && role != 'student' && role != 'guest';
 }

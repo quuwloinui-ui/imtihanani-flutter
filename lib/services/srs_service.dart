@@ -43,13 +43,14 @@ class SrsService {
   ];
 
   final Map<String, SrsCardState> _cards = {};
-  bool _loaded = false;
+  Future<void>? _loadFuture;
 
-  Future<void> ensureLoaded() async {
-    if (_loaded) return;
-    _loaded = true;
+  Future<void> ensureLoaded() => _loadFuture ??= _doLoad();
+
+  Future<void> _doLoad() async {
     try {
-      final raw = await PrefsStorage.getString(_storageKey);
+      await PrefsStorage.init();
+      final raw = PrefsStorage.getString(_storageKey);
       if (raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map) {
@@ -62,6 +63,7 @@ class SrsService {
         }
       }
     } catch (e, st) {
+      _loadFuture = null;
       AppLog.error('srs_service', e, st);
     }
   }
@@ -98,7 +100,7 @@ class SrsService {
     final c = _cards[qId];
     if (c == null) return false;
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
-    return c.nextReviewAt <= now;
+    return c.nextReviewAt <= now || c.level == 0;
   }
 
   int wrongCountFor(String qId) => _cards[qId]?.wrongCount ?? 0;

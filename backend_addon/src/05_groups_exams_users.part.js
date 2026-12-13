@@ -82,10 +82,12 @@ async function syncMembershipBatch(env, entries, by) {
 async function syncMemberships(env, code, before, after, by) { return syncMembershipBatch(env, [{ code, before, after }], by); }
 async function canGradeSubmission(env, A, exam, code) {
   if (A.r !== "grader") return false;
-  const u = await fget(env, "usr", code); if (!u) return false;
-  if (u.grd === A.c) return true;
+  const u = await fget(env, "usr", code); if (!u || u.role !== "student") return false;
   const ex = await examGet(env, A, exam); if (!ex) return false;
-  const gs = exG(ex).length ? exG(ex) : sg(u), gl = await groups(env);
+  if (u.grd === A.c) return true;
+  const stuGroups = sg(u);
+  const gs = exG(ex).length ? exG(ex).filter((g) => stuGroups.includes(g)) : stuGroups;
+  const gl = await groups(env);
   for (const gid of gs) {
     const g = gl.find((x) => x.id === gid); if (!g || !g.graders.includes(A.c)) continue;
     const a = await fget(env, "asgn", gid + "__" + A.c, ["canGrade"]);

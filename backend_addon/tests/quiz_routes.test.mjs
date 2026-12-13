@@ -12,7 +12,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 const helperSrc = src.slice(src.indexOf("// ===== دوال مساعدة للمسابقات"));
 // تُقيَّم مرة واحدة كما في الخادم الحقيقي (QLOCK مشترك على مستوى الملف)
-const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext, GEMINI_LATEST_TEXT_MODELS, GEMINI_LATEST_REASONING_MODELS, GEMINI_LATEST_IMAGE_MODELS, getGeminiModelChain, callGeminiWithFallback, detectIraqiSubject, getIraqiMinisterialProtocol, findRelevantMinisterialRefs, cleanAiReplyText, normArSimple };")();
+const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext, GEMINI_LATEST_TEXT_MODELS, GEMINI_LATEST_REASONING_MODELS, GEMINI_LATEST_IMAGE_MODELS, AI_INTENT_RULES, getGeminiModelChain, callGeminiWithFallback, detectIraqiSubject, getIraqiMinisterialProtocol, findRelevantMinisterialRefs, cleanAiReplyText, normArSimple };")();
 function block(route) {
   const re = new RegExp('^if \\(p === "' + route.replace(/[/]/g, "\\/") + '"[^\\n]*\\{\\n[\\s\\S]*?^\\}\\n', "m");
   const m = src.match(re);
@@ -27,6 +27,8 @@ function makeEnv() {
   const ctx = {
     db, MGR,
     env: {},
+    eid: (id) => String(id),
+    encF: (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, typeof v === "number" ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : typeof v === "boolean" ? { booleanValue: v } : { stringValue: String(v) }])),
     memo: async (_k, _t, fn) => fn(),
     bust() {},
     genCode: (() => { let n = 0; return () => "id" + ++n; })(),
@@ -36,6 +38,20 @@ function makeEnv() {
     fget: async (_e, c, i) => (db.has(key(c, i)) ? structuredClone(db.get(key(c, i))) : null),
     fset: async (_e, c, i, o) => { db.set(key(c, i), structuredClone(o)); },
     fupd: async (_e, c, i, o) => { db.set(key(c, i), { ...(db.get(key(c, i)) || {}), ...structuredClone(o) }); },
+    fcommit: async (_e, writes) => {
+      const root = "projects/test-proj/databases/(default)/documents/";
+      const ops = writes.map((fn) => fn(root));
+      for (const w of ops) {
+        const name = w.update?.name || w.delete || "";
+        const k = name.split("/documents/")[1];
+        if (w.currentDocument?.exists === false && db.has(k)) throw new Error("commit 409 ALREADY_EXISTS");
+      }
+      for (const w of ops) {
+        if (w.delete) { db.delete(w.delete.split("/documents/")[1]); continue; }
+        const k = w.update.name.split("/documents/")[1];
+        db.set(k, { ...(db.get(k) || {}), ...structuredClone(w.update.fields ? Object.fromEntries(Object.entries(w.update.fields).map(([x, v]) => [x, v.stringValue ?? v.integerValue ?? v.booleanValue ?? null])) : {}) });
+      }
+    },
     fcreate: async (_e, c, i, o) => { if (db.has(key(c, i))) return false; db.set(key(c, i), structuredClone(o)); return true; },
     fdel: async (_e, c, i) => { db.delete(key(c, i)); },
     MEM: new Map(),
@@ -53,7 +69,7 @@ function makeEnv() {
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
-    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,J,bad,fget,fset,fupd,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
+    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });
@@ -226,6 +242,16 @@ test("/api/challenge/status: detects 5-minute expiry and /api/challenge/cancel c
   assert.equal(ctx.db.get("chl/c_exp").toCode, "CANCELLED");
 });
 
+test("/api/challenge/status: rejects a non-member without exposing challenge data", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("chl/private", { id: "private", fromCode: "p1", toCode: "p2", status: "accepted", fromScore: 10, toScore: 8 });
+  const run = runner(ctx, "/api/challenge/status");
+  const res = await run({ A: student("outsider"), req: { method: "GET" }, url: new URL("https://x/y?id=private") });
+  assert.equal(res.status, 403);
+  assert.equal(res.body, undefined);
+  assert.equal(res.challenge, undefined);
+});
+
 test("/api/friends/add & /api/friends & /api/challenge/respond: saves friends and handles accept/decline", async () => {
   const ctx = makeEnv();
   ctx.db.set("usr/p2", { name: "Ali", role: "student", locked: false, prov: "بغداد" });
@@ -306,7 +332,7 @@ test("Iraqi curriculum engine detects subjects, protocols, and ministerial refs"
   assert.match(H.cleanAiReplyText("**الحل:** $\\Delta G = \\Delta H$"), /الحل: ΔG = ΔH/);
 });
 
-test("/api/ai/ask uses latest Gemini 4 models with automatic fallback and ministerial grounding", async () => {
+test("/api/ai/ask starts with the cheapest Gemini model, falls back once, and keeps ministerial grounding", async () => {
   const ctx = makeEnv();
   ctx.env.GEMINI_API_KEY = "test-key";
   ctx.db.set("qbk/q1", { id: "q1", subject: "الفيزياء", chapter: "المتسعات", type: "written", t: "متسعة مشحونة ومفصولة ما تأثير العازل؟", modelAnswer: "تزداد السعة وتبقى الشحنة ثابتة", pts: 10 });
@@ -318,7 +344,7 @@ test("/api/ai/ask uses latest Gemini 4 models with automatic fallback and minist
     calledUrls.push(String(url));
     calledPayloads.push(JSON.parse(opts.body));
     // First model simulates 503 overload; second model succeeds
-    if (String(url).includes("gemini-4-hydrogen")) {
+    if (String(url).includes("gemini-2.5-flash-lite")) {
       return { ok: false, status: 503, json: async () => ({ error: { message: "overloaded" } }) };
     }
     return {
@@ -338,22 +364,89 @@ test("/api/ai/ask uses latest Gemini 4 models with automatic fallback and minist
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.detectedSubject, "الفيزياء");
-    assert.equal(res.body.modelUsed, "gemini-3.8-flash");
-    assert.match(calledUrls[0], /gemini-4-hydrogen:generateContent/);
-    assert.match(calledUrls[1], /gemini-3\.8-flash:generateContent/);
+    assert.equal(res.body.modelUsed, "gemini-2.5-flash");
+    assert.match(calledUrls[0], /gemini-2\.5-flash-lite:generateContent/);
+    assert.equal(calledUrls.length, 2);
+    assert.match(calledUrls[1], /gemini-2\.5-flash:generateContent/);
     assert.match(calledPayloads[0].systemInstruction.parts[0].text, /مركز الفحص/);
     assert.match(calledPayloads[0].systemInstruction.parts[0].text, /مراجع وزارية مطابقة/);
     assert.doesNotMatch(res.body.reply, /\$\$/);
     assert.match(res.body.reply, /ΔV_k/);
 
-    // Verify grade mode prioritizes gemini-4-neon first
+    // grade mode also starts with the cheapest model (heavy override only via GEMINI_HEAVY_MODEL)
     calledUrls.length = 0;
     const resGrade = await askRun({
       A: student("s2"),
       body: { message: "صحح إجابتي في الكيمياء", mode: "grade" }
     });
-    assert.match(calledUrls[0], /gemini-4-neon:generateContent/);
+    assert.match(calledUrls[0], /gemini-2\.5-flash-lite:generateContent/);
     assert.equal(resGrade.body.detectedSubject, "الكيمياء");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Gemini: 400 / empty-content never triggers a second paid call; transient errors stop at 2 attempts", async () => {
+  const origFetch = globalThis.fetch;
+  const run = async (responder) => {
+    const urls = [];
+    globalThis.fetch = async (url) => { urls.push(String(url)); return responder(String(url)); };
+    const r = await H.callGeminiWithFallback("k", { contents: [] }, ["m-cheap", "m-mid", "m-big", "m-huge"]);
+    return { urls, r };
+  };
+  try {
+    // 400: نفس الطلب سيفشل على أي نموذج → استدعاء واحد فقط
+    let o = await run(() => ({ ok: false, status: 400, json: async () => ({ error: { message: "bad" } }) }));
+    assert.equal(o.urls.length, 1);
+    assert.equal(o.r.ok, false);
+    // رد 200 فارغ (حجب أمان) → استدعاء واحد فقط
+    o = await run(() => ({ ok: true, status: 200, json: async () => ({ candidates: [{ finishReason: "SAFETY" }] }) }));
+    assert.equal(o.urls.length, 1);
+    // عطل مؤقت دائم → حد أقصى استدعاءان حتى لو القائمة 4 نماذج
+    o = await run(() => ({ ok: false, status: 503, json: async () => ({}) }));
+    assert.equal(o.urls.length, 2);
+    assert.match(o.urls[0], /models\/m-cheap:/);
+    assert.match(o.urls[1], /models\/m-mid:/);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("Gemini chain: cheapest first, no duplicates, env overrides keep working", () => {
+  assert.equal(H.getGeminiModelChain({}, false)[0], "gemini-2.5-flash-lite");
+  assert.equal(H.getGeminiModelChain({}, true)[0], "gemini-2.5-flash-lite");
+  assert.ok(H.getGeminiModelChain({}, false).length <= 2);
+  const c = H.getGeminiModelChain({ GEMINI_MODEL: "gemini-2.5-flash-lite" }, false);
+  assert.equal(new Set(c).size, c.length);
+  assert.equal(H.getGeminiModelChain({ GEMINI_HEAVY_MODEL: "x-heavy" }, true)[0], "x-heavy");
+  assert.equal(H.getGeminiModelChain({ GEMINI_HEAVY_MODEL: "x-heavy" }, false)[0], "gemini-2.5-flash-lite");
+});
+
+test("/api/ai/ask forwards student intent + local book context, and caps output tokens for short styles", async () => {
+  const ctx = makeEnv();
+  ctx.env.GEMINI_API_KEY = "test-key";
+  const payloads = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    payloads.push(JSON.parse(opts.body));
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "ملخص قصير" }] } }] }) };
+  };
+  try {
+    const askRun = runner(ctx, "/api/ai/ask");
+    const res = await askRun({
+      A: student("s9"),
+      body: { message: "لخصلي قانون كولوم", mode: "study", intent: "summarize", localContext: "[الفيزياء - صفحة 12]\nقانون كولوم: F = k q1 q2 / r²" }
+    });
+    assert.equal(res.status, 200);
+    const sys = payloads[0].systemInstruction.parts[0].text;
+    assert.match(sys, /أسلوب الرد المطلوب/);
+    assert.match(JSON.stringify(payloads[0].contents), /قانون كولوم: F = k/);
+    assert.equal(payloads[0].generationConfig.maxOutputTokens, H.AI_INTENT_RULES.summarize.maxTokens);
+    // نية غير معروفة تُتجاهل ولا تكسر شيئاً
+    payloads.length = 0;
+    await askRun({ A: student("s10"), body: { message: "ما هو الأوم", mode: "study", intent: "hack<script>" } });
+    assert.doesNotMatch(payloads[0].systemInstruction.parts[0].text, /أسلوب الرد المطلوب/);
+    assert.equal(payloads[0].generationConfig.maxOutputTokens, 4096);
   } finally {
     globalThis.fetch = origFetch;
   }

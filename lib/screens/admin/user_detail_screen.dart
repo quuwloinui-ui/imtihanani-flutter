@@ -352,12 +352,13 @@ class _UserDetailScreenState extends State<UserDetailScreen> {
                             onPressed: _saving ? null : _saveGroupsOnly,
                             child: const Text('حفظ المجموعات'),
                           ),
-                          OutlinedButton(
-                            onPressed: _toggleLock,
-                            child: Text(_u.locked
-                                ? '🔓 فتح الكود'
-                                : '🔒 إيقاف الكود مؤقتاً'),
-                          ),
+                          if (AppConstants.canToggleLock(myRole))
+                            OutlinedButton(
+                              onPressed: _toggleLock,
+                              child: Text(_u.locked
+                                  ? '🔓 فتح الكود'
+                                  : '🔒 إيقاف الكود مؤقتاً'),
+                            ),
                         ],
                       ),
                     ] else ...[

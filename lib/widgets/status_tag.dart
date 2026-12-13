@@ -110,6 +110,10 @@ class AuthImageCache {
   static void invalidate(String prefix) {
     _cache.removeWhere((k, _) => k.startsWith(prefix));
   }
+
+  static void clear() {
+    _cache.clear();
+  }
 }
 
 class AuthImage extends StatefulWidget {

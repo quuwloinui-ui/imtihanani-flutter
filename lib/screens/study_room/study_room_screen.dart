@@ -205,16 +205,20 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
     _loadAll();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
+      if (!_soloRunning && _activeRoom == null) return;
+      bool phaseDone = false;
       setState(() {
         _nowMs = DateTime.now().millisecondsSinceEpoch;
         if (_soloRunning) {
           if (_soloRemainingSec > 1) {
             _soloRemainingSec--;
           } else {
-            _onSoloPhaseCompleted();
+            _soloRemainingSec = 0;
+            phaseDone = true;
           }
         }
       });
+      if (phaseDone) _onSoloPhaseCompleted();
     });
   }
 

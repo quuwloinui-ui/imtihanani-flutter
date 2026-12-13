@@ -186,7 +186,7 @@ class AiVoiceService {
           },
         );
       }
-      if (!_sttAvailable) return false;
+      if (_disposed || !_sttAvailable) return false;
       isListening.value = true;
       await _stt.listen(
         listenOptions: SpeechListenOptions(
@@ -222,7 +222,7 @@ class AiVoiceService {
     _disposed = true;
     _speakGen++;
     _tts.stop();
-    _stt.stop();
+    _stt.cancel();
     isSpeaking.dispose();
     isListening.dispose();
   }

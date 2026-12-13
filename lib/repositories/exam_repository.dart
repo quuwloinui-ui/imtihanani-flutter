@@ -8,6 +8,7 @@ class ExamRepository extends BaseRepository {
   static final ExamRepository instance = ExamRepository();
 
   List<ExamModel>? _cachedExams;
+  int? _cachedServerNow;
   DateTime? _examsFetchedAt;
 
   Future<({List<ExamModel> exams, int? serverNow})> getExams(
@@ -17,23 +18,30 @@ class ExamRepository extends BaseRepository {
         _cachedExams != null &&
         _examsFetchedAt != null &&
         now.difference(_examsFetchedAt!).inSeconds < 20) {
-      return (exams: _cachedExams!, serverNow: null);
+      final elapsedMs = now.difference(_examsFetchedAt!).inMilliseconds;
+      return (
+        exams: _cachedExams!,
+        serverNow: _cachedServerNow != null ? _cachedServerNow! + elapsedMs : null,
+      );
     }
 
     final res = await api.get('exams${forceRefresh ? "?fresh=1" : ""}');
-    final list = ((res['exams'] as List?) ?? [])
+    final rawExams = res['exams'];
+    final list = (rawExams is List ? rawExams : const [])
         .whereType<Map>()
         .map((e) => ExamModel.fromJson(Map<String, dynamic>.from(e)))
         .toList();
-    _cachedExams = list;
-    _examsFetchedAt = now;
     final serverNow = res['now'] is num ? (res['now'] as num).toInt() : null;
+    _cachedExams = list;
+    _cachedServerNow = serverNow;
+    _examsFetchedAt = now;
     return (exams: list, serverNow: serverNow);
   }
 
   Future<List<SubmissionModel>> getMySubmissions() async {
     final res = await api.get('my');
-    return ((res['subs'] as List?) ?? [])
+    final rawSubs = res['subs'];
+    return (rawSubs is List ? rawSubs : const [])
         .whereType<Map>()
         .map((s) => SubmissionModel.fromJson(Map<String, dynamic>.from(s)))
         .toList();
@@ -41,6 +49,7 @@ class ExamRepository extends BaseRepository {
 
   void invalidateExams() {
     _cachedExams = null;
+    _cachedServerNow = null;
     _examsFetchedAt = null;
   }
 
@@ -73,8 +82,14 @@ class ExamRepository extends BaseRepository {
     return res;
   }
 
-  Future<Map<String, dynamic>> uploadImage(Map<String, dynamic> body) =>
-      api.post('imgup', body);
-  Future<Map<String, dynamic>> deleteImage(String examId, String picId) =>
-      api.post('imgdel', {'exam': examId, 'id': picId});
+  Future<Map<String, dynamic>> uploadImage(Map<String, dynamic> body) async {
+    final res = await api.post('imgup', body);
+    invalidateExams();
+    return res;
+  }
+  Future<Map<String, dynamic>> deleteImage(String examId, String picId) async {
+    final res = await api.post('imgdel', {'exam': examId, 'id': picId});
+    invalidateExams();
+    return res;
+  }
 }

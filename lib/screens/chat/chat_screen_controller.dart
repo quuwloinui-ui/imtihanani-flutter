@@ -101,7 +101,8 @@ class ChatScreenController extends ChangeNotifier {
   }
 
   Future<bool> loadMessages({bool scrollBottom = false}) async {
-    if (roomId.isEmpty) return false;
+    final targetRoomId = roomId;
+    if (targetRoomId.isEmpty) return false;
     try {
       final isNews = roomId == 'news';
       final versionQuery = _lastRoomId == roomId && _lastVersion.isNotEmpty
@@ -109,8 +110,8 @@ class ChatScreenController extends ChangeNotifier {
           : '';
       final response = isNews
           ? await _repository.newsFeed(versionQuery)
-          : await _repository.roomMessages(roomId, versionQuery);
-      if (_disposed || response['same'] == true) return false;
+          : await _repository.roomMessages(targetRoomId, versionQuery);
+      if (_disposed || roomId != targetRoomId || response['same'] == true) return false;
       _lastRoomId = roomId;
       _lastVersion = (response['v'] ?? '').toString();
       if (isNews) {

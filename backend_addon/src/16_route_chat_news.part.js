@@ -86,7 +86,7 @@
     bust("chat:" + m.room); return J({ ok: true });
   }
   if (p === "/api/chat/del" && req.method === "POST") {    // الحذف للمدرس/المصحح/المساعد/المدير فقط، لا للطالب
-    if (!STAFF.includes(A.r)) return bad("الحذف للمدرس والمصحح فقط", 403);
+    if (!MGR.includes(A.r)) return bad("الحذف الكامل للمدير والمدرس فقط", 403);
     const id = String(body.id || ""), m = await fget(env, "msg", id);
     if (!m) return J({ ok: true });
     if (!(await roomAcc(env, A, m.room))) return bad("غير مسموح", 403);
@@ -95,7 +95,7 @@
     bust("chat:" + m.room); return J({ ok: true });
   }
   if (p === "/api/chat/clear" && req.method === "POST") {  // حذف المحادثة كاملة (على دفعات؛ more=true يعني كرّر الطلب)
-    if (!STAFF.includes(A.r)) return bad("الحذف للمدرس والمصحح فقط", 403);
+    if (!MGR.includes(A.r)) return bad("الحذف الكامل للمدير والمدرس فقط", 403);
     const room = nroom(body.room);
     if (room === "staff" ? !FULL.includes(A.r) : !(await roomAcc(env, A, room))) return bad("غير مسموح", 403);
     const ms = await fq(env, "msg", [["room", room]], 500, false, ["room"]);
@@ -103,13 +103,14 @@
     const im = await fq(env, "cimg", [["room", room]], 60, false, ["room"]);
     for (let i = 0; i < im.length; i += 6) await fcommit(env, im.slice(i, i + 6).map((x) => (root) => ({ delete: root + "cimg/" + eid(x.id) })));
     bust("chat:" + room);
+    if (/^d_/.test(room)) bust("unr");
     return J({ ok: true, more: ms.length >= 500 || im.length >= 60 });
   }
   if (p === "/api/cpic") {
     const d = await fget(env, "cimg", String(url.searchParams.get("id") || "x"));
-    if (!d) return new Response("not found", { status: 404 });
+    if (!d || !d.d) return new Response("not found", { status: 404 });
     if (!(await roomAcc(env, A, d.room))) return new Response("forbidden", { status: 403 });
-    return new Response(b64bytes(d.d), { headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
+    try { return new Response(b64bytes(d.d), { headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } }); } catch (_) { return new Response("not found", { status: 404 }); }
   }
   if (p === "/api/news") {
     try { const L = await memo("news", 15000, () => fq(env, "nw", null, 30, true)); const v = L.length + ":" + (L.length ? L[0].id : ""); if (url.searchParams.get("v") === v) return J({ same: true, v }); return J({ v, news: L.map((x) => ({ id: x.id, t: x.t, at: x.at, by: x.by })) }); }
@@ -119,4 +120,4 @@
     const t = String(body.t || "").trim().slice(0, 1500); if (!t) return bad("اكتب نص التبليغ");
     await fset(env, "nw", pid(), { t, at: Date.now(), by: A.n }); bust("news"); return J({ ok: true });
   }
-  if (p === "/api/news/del" && FULL.includes(A.r)) { await fdel(env, "nw", String(body.id)); bust("news"); return J({ ok: true }); }
+  if (p === "/api/news/del" && FULL.includes(A.r)) { const id = String(body.id || "").trim(); if (!id || id.includes("/")) return bad("معرّف التبليغ مطلوب"); await fdel(env, "nw", id); bust("news"); return J({ ok: true }); }

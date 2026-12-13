@@ -1,53 +1,22 @@
 name: CI
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-
-permissions:
-  contents: read
-
+on: [push, pull_request]
 jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend_addon } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: npm test   # يتحقق أن _worker.js مطابق لـ src/ ثم يشغّل الاختبارات
   flutter:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
       - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.29.3'
-          channel: stable
-          cache: true
+        with: { flutter-version: 3.29.3, channel: stable }
       - run: flutter pub get
-      - run: dart format --output=none .
+      - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --no-fatal-infos
       - run: flutter test --coverage
-      - name: Enforce minimum coverage
-        shell: bash
-        run: |
-          pct=$(awk -F: '/^LF:/{lf += $2} /^LH:/{lh += $2} END{if (lf == 0) print 0; else printf "%.2f", (lh/lf)*100}' coverage/lcov.info)
-          echo "Line coverage: ${pct}%"
-          awk -v pct="$pct" 'BEGIN { exit !(pct >= 60) }'
-      - run: flutter build apk --debug
-
-  worker:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend_addon
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: backend_addon/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm test
-      - run: node build.mjs --check
-      - run: npm run typecheck

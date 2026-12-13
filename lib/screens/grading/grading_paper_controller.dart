@@ -77,7 +77,11 @@ class GradingPaperController extends ChangeNotifier {
     }
   }
 
+  final Set<String> _gradedCodes = {};
+  int _loadSeq = 0;
+
   Future<void> loadPaper() async {
+    final seq = ++_loadSeq;
     loading = true;
     undoStack.clear();
     tool = DrawTool.hand;
@@ -85,7 +89,7 @@ class GradingPaperController extends ChangeNotifier {
     _notify();
     try {
       final response = await _repository.studentSubmission(exam.id, code);
-      if (_disposed) return;
+      if (_disposed || seq != _loadSeq) return;
       final loaded = response['sub'] is Map
           ? SubmissionModel.fromJson(Map<String, dynamic>.from(response['sub']))
           : const SubmissionModel();
@@ -200,7 +204,8 @@ class GradingPaperController extends ChangeNotifier {
     if (saving) return false;
     final scores = <double>[];
     for (var index = 0; index < exam.qs.length; index++) {
-      final raw = double.tryParse(scoreControllers[index].text.trim()) ?? 0.0;
+      final parsed = double.tryParse(scoreControllers[index].text.trim());
+      final raw = (parsed != null && parsed.isFinite) ? parsed : 0.0;
       scores.add(raw.clamp(0.0, exam.qs[index].max));
     }
     final annotations = strokesPerPage
@@ -237,9 +242,10 @@ class GradingPaperController extends ChangeNotifier {
       onFeedback(
         'تم الحفظ${telegram ? " وأُرسلت الدرجة${sentImages > 0 ? " و$sentImages صفحة" : ""} للطالب" : " (الطالب غير مربوط بتليكرام)"}',
       );
+      _gradedCodes.add(code);
       if (next) {
         final nextRow = allRows.firstWhere(
-          (row) => row.n > 0 && !row.graded && row.code != code,
+          (row) => row.n > 0 && !row.graded && !_gradedCodes.contains(row.code) && row.code != code,
           orElse: () => StudentSubRow(
               code: '', name: '', n: 0, graded: false, total: 0, obj: false),
         );
