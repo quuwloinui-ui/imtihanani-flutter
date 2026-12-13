@@ -2049,15 +2049,16 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     const uDoc = await memo("usr_ai|" + A.c, 300000, () => fget(env, "usr", A.c, ["n", "dreamTitle", "trialEnd", "subEnd", "exp"]).catch(() => null));
     const nowMs = Date.now();
     isTrialStudent = !uDoc || (!(Number(uDoc.subEnd || 0) > nowMs) && !(uDoc.trialEnd === undefined && uDoc.subEnd === undefined && Number(uDoc.exp || 0) > nowMs));
-    const winMs = 60000;
-    const maxPerMin = isTrialStudent ? 1 : 2;
+    const winMs = 3600000;
+    const maxPerMin = 1;
     const recentTs = Array.isArray(studentProf?.aiMinTs)
       ? studentProf.aiMinTs.filter((t) => nowMs - Number(t || 0) < winMs)
       : [];
     if (recentTs.length >= maxPerMin || !ipRate("ai_min|" + A.c, maxPerMin, winMs)) {
       const oldest = recentTs.length ? Math.min(...recentTs.map(Number)) : nowMs;
       const waitSec = Math.max(1, Math.ceil((winMs - (nowMs - oldest)) / 1000));
-      const msgLim = `المتاح حالياً: ${maxPerMin === 1 ? "سؤال واحد" : "سؤالان"} في الدقيقة؛ انتظر ${waitSec} ثانية.`;
+      const waitMin = Math.max(1, Math.ceil(waitSec / 60));
+      const msgLim = `المتاح حالياً: سؤال واحد في الساعة؛ انتظر ${waitMin} دقيقة.`;
       return J({
         error: msgLim,
         reply: msgLim,
@@ -2137,7 +2138,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   if (A.r === "student" && aiRes.ok && studentProf) {
     const tsNow = Date.now();
     studentProf.lastAiAskAt = tsNow;
-    const prevTs = Array.isArray(studentProf.aiMinTs) ? studentProf.aiMinTs.filter((t) => tsNow - Number(t || 0) < 60000) : [];
+    const prevTs = Array.isArray(studentProf.aiMinTs) ? studentProf.aiMinTs.filter((t) => tsNow - Number(t || 0) < 3600000) : [];
     prevTs.push(tsNow);
     studentProf.aiMinTs = prevTs.slice(-4);
     await fset(env, "ai_prof", A.c, studentProf).catch(() => {});

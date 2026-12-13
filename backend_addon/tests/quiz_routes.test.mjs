@@ -473,17 +473,14 @@ test("/api/ai/ask enforces 1 question/min for free accounts and 2 questions/min 
     assert.equal(t2.body.rateLimited, true);
     assert.ok(t2.body.retryAfterSec >= 1);
 
-    // 2. Subscribed student: 2 questions/min allowed, 3rd within 60s returns 429
+    // 2. Subscribed student: also 1 question/hour allowed, 2nd returns 429
     const a1 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 1" } });
     assert.equal(a1.status, 200);
 
     const a2 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 2" } });
-    assert.equal(a2.status, 200);
-
-    const a3 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 3" } });
-    assert.equal(a3.status, 429);
-    assert.equal(a3.body.rateLimited, true);
-    assert.ok(a3.body.retryAfterSec >= 1);
+    assert.equal(a2.status, 429);
+    assert.equal(a2.body.rateLimited, true);
+    assert.ok(a2.body.retryAfterSec >= 1);
   } finally {
     globalThis.fetch = origFetch;
   }
