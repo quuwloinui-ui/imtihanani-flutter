@@ -19,4 +19,8 @@ jobs:
         with: { flutter-version: 3.29.3, channel: stable }
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test --reporter expanded --timeout 30s
+      - run: |
+          for f in test/*_test.dart; do
+            echo "=== Running $f ==="
+            flutter test --timeout 30s "$f" || exit 1
+          done

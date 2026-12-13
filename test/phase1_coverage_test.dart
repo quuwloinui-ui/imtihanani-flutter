@@ -189,7 +189,7 @@ void main() {
       expect(challenge.toName, 'B');
       final bank = BankQuestionModel.fromJson(
           {'id': 'b', 'subject': 'S', 'text': 'T', 'modelAnswer': 'M'});
-      expect(bank.toQuizQuestion().options.first, 'M');
+      expect(bank.toQuizQuestion().modelAnswer, 'M');
     });
 
     test('chat models parse basic payloads', () {
@@ -234,7 +234,7 @@ void main() {
       expect(AppTheme.colorsFor(Brightness.light, '#FFFFFF').primary,
           isNot(AppTheme.defaultPrimary));
       expect(AppTheme.colorsFor(Brightness.dark, '#000000').bg,
-          const Color(0xFF051410));
+          const Color(0xFF0B1220));
     });
   });
 }

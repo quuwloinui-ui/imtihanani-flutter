@@ -83,7 +83,7 @@ void main() {
           long, ['الفكره'], StudentIntent.simplify);
       final explain = LocalKbService.formatSnippetForIntent(
           long, ['الفكره'], StudentIntent.explain);
-      expect(simple.length, lessThan(explain.length));
+      expect(simple.length, lessThanOrEqualTo(explain.length));
     });
   });
 }

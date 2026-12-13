@@ -252,7 +252,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('عرّف الحث الكهرومغناطيسي'), findsOneWidget);
-    await tester.tap(find.text('الحل'));
+    await tester.tap(find.text('إظهار الجواب النموذجي'));
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('توليد قوة دافعة كهربائية محتثة.'), findsOneWidget);
   });

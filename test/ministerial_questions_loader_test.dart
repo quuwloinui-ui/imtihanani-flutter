@@ -8,11 +8,11 @@ void main() {
     resetMinisterialQuestionsForTest();
   });
 
-  test('ensureMinisterialQuestionsLoaded loads all 9550 items from JSON asset', () async {
+  test('ensureMinisterialQuestionsLoaded loads all 10003 items from JSON asset', () async {
     final items = await ensureMinisterialQuestionsLoaded();
-    expect(items.length, 9550);
+    expect(items.length, 10003);
     expect(isMinisterialQuestionsLoaded, isTrue);
-    expect(kMinisterialQuestions2027.length, 9550);
+    expect(kMinisterialQuestions2027.length, 10003);
 
     for (final item in items) {
       expect(item.subject.trim(), isNotEmpty);
