@@ -6,5 +6,3 @@ pages_build_output_dir = "."
 # Add R2 bindings here only after the bucket is created and its name is confirmed.
 # Secrets are configured with `wrangler pages secret put` and are never committed.
 
-[vars]
-GOOGLE_SERVER_CLIENT_ID = "443004357905-s0aavhuk16v37g7f40i46572r44v9t3l.apps.googleusercontent.com"
