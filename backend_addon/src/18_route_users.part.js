@@ -146,6 +146,8 @@
       const raw = String(body.avatar || "");
       if (raw === "") {
         avatar = "";
+      } else if (/^av_[1-8]$/.test(raw)) {
+        avatar = raw;
       } else {
         const m = raw.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
         if (!m || raw.length > 350000) return bad("صورة الملف الشخصي غير صالحة");
