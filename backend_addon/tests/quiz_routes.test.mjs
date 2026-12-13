@@ -344,7 +344,7 @@ test("/api/ai/ask starts with the cheapest Gemini model, falls back once, and ke
     calledUrls.push(String(url));
     calledPayloads.push(JSON.parse(opts.body));
     // First model simulates 503 overload; second model succeeds
-    if (String(url).includes("gemini-2.5-flash-lite")) {
+    if (String(url).includes("gemini-3.5-flash-lite")) {
       return { ok: false, status: 503, json: async () => ({ error: { message: "overloaded" } }) };
     }
     return {
@@ -365,7 +365,7 @@ test("/api/ai/ask starts with the cheapest Gemini model, falls back once, and ke
     assert.equal(res.status, 200);
     assert.equal(res.body.detectedSubject, "الفيزياء");
     assert.equal(res.body.modelUsed, "gemini-2.5-flash");
-    assert.match(calledUrls[0], /gemini-2\.5-flash-lite:generateContent/);
+    assert.match(calledUrls[0], /gemini-3\.5-flash-lite:generateContent/);
     assert.equal(calledUrls.length, 2);
     assert.match(calledUrls[1], /gemini-2\.5-flash:generateContent/);
     assert.match(calledPayloads[0].systemInstruction.parts[0].text, /مركز الفحص/);
@@ -379,7 +379,7 @@ test("/api/ai/ask starts with the cheapest Gemini model, falls back once, and ke
       A: student("s2"),
       body: { message: "صحح إجابتي في الكيمياء", mode: "grade" }
     });
-    assert.match(calledUrls[0], /gemini-2\.5-flash-lite:generateContent/);
+    assert.match(calledUrls[0], /gemini-3\.5-flash-lite:generateContent/);
     assert.equal(resGrade.body.detectedSubject, "الكيمياء");
   } finally {
     globalThis.fetch = origFetch;
@@ -413,13 +413,13 @@ test("Gemini: 400 / empty-content never triggers a second paid call; transient e
 });
 
 test("Gemini chain: cheapest first, no duplicates, env overrides keep working", () => {
-  assert.equal(H.getGeminiModelChain({}, false)[0], "gemini-2.5-flash-lite");
-  assert.equal(H.getGeminiModelChain({}, true)[0], "gemini-2.5-flash-lite");
+  assert.equal(H.getGeminiModelChain({}, false)[0], "gemini-3.5-flash-lite");
+  assert.equal(H.getGeminiModelChain({}, true)[0], "gemini-3.5-flash-lite");
   assert.ok(H.getGeminiModelChain({}, false).length <= 2);
-  const c = H.getGeminiModelChain({ GEMINI_MODEL: "gemini-2.5-flash-lite" }, false);
+  const c = H.getGeminiModelChain({ GEMINI_MODEL: "gemini-3.5-flash-lite" }, false);
   assert.equal(new Set(c).size, c.length);
   assert.equal(H.getGeminiModelChain({ GEMINI_HEAVY_MODEL: "x-heavy" }, true)[0], "x-heavy");
-  assert.equal(H.getGeminiModelChain({ GEMINI_HEAVY_MODEL: "x-heavy" }, false)[0], "gemini-2.5-flash-lite");
+  assert.equal(H.getGeminiModelChain({ GEMINI_HEAVY_MODEL: "x-heavy" }, false)[0], "gemini-3.5-flash-lite");
 });
 
 test("/api/ai/ask forwards student intent + local book context, and caps output tokens for short styles", async () => {
