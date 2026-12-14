@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "443004357905",
+    "project_id": "chem-exam-288a9",
+    "storage_bucket": "chem-exam-288a9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:443004357905:android:37afbc8b181973aa70d0b0",
+        "android_client_info": {
+          "package_name": "com.imtihanani.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "443004357905-s0aa5tdmpbsp7f5iuagi4tnkj0m28gjv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA1zCRUyu_WyCh37xlOhCQ6_xVvxUupxiw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "443004357905-s0aa5tdmpbsp7f5iuagi4tnkj0m28gjv.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
