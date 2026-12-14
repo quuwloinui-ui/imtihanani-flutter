@@ -51,7 +51,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (controller.tabIndex) {
         0 => _random(context),
-        1 => _friends(),
+        1 => _friends(context),
         2 => _quizzes(context),
         _ => _monthly(),
       };
@@ -223,7 +223,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
         ),
       ]);
 
-  Widget _friends() {
+  Widget _friends(BuildContext context) {
     final meLow = myCode.toLowerCase();
     final incoming = controller.challenges
         .where((c) =>
