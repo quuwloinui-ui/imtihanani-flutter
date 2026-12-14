@@ -98,6 +98,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
       const waitSec = Math.max(1, Math.ceil((winMs - (nowMs - oldest)) / 1000));
       const waitMin = Math.max(1, Math.ceil(waitSec / 60));
       const msgLim = `المتاح حالياً: سؤال واحد في الساعة؛ انتظر ${waitMin} دقيقة.`;
+      console.warn("ai-rate-limited " + JSON.stringify({ r: A.r, wait: waitMin }));
       return J({
         error: msgLim,
         reply: msgLim,
@@ -138,7 +139,9 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   const isHeavy = Boolean(img) || mode === "grade";
   const modelChain = getGeminiModelChain(env, isHeavy);
 
-  const aiRes = await callGeminiWithFallback(
+  let aiRes;
+  try {
+    aiRes = await callGeminiWithFallback(
     apiKey,
     {
       systemInstruction: { parts: [{ text: sysPrompt }] },
@@ -150,6 +153,12 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     },
     modelChain
   );
+  } catch (e) {
+    if (A.r === "student") ipRateRefund("ai_min|" + A.c);
+    throw e;
+  }
+  // الفشل لا يستهلك حصة الطالب: لا تُحتسب المحاولة إلا إذا نجحت الإجابة.
+  if (A.r === "student" && !aiRes.ok) ipRateRefund("ai_min|" + A.c);
   const j = aiRes.json || {};
   const errMsg = j?.error?.message ? String(j.error.message) : "";
   const rawReply = j?.candidates?.[0]?.content?.parts?.[0]?.text || (errMsg ? `تعذّر الحصول على رد: ${errMsg}` : "تعذّر الحصول على رد حالياً.");
@@ -166,7 +175,10 @@ if (p === "/api/ai/ask" && req.method === "POST") {
           contents: [{ role: "user", parts: [{ text: imgPrompt }] }],
           generationConfig: { responseModalities: ["IMAGE"] },
         },
-        GEMINI_LATEST_IMAGE_MODELS
+        (() => {
+          const customImg = String((env && env.GEMINI_IMAGE_MODEL) || "").trim();
+          return customImg ? [customImg, ...GEMINI_LATEST_IMAGE_MODELS.filter((m) => m !== customImg)] : GEMINI_LATEST_IMAGE_MODELS;
+        })()
       );
       const partsOut = imgRes.json?.candidates?.[0]?.content?.parts || [];
       const imgPart = partsOut.find((pt) => pt?.inlineData?.data);

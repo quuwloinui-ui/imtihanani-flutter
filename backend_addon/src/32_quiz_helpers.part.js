@@ -198,7 +198,9 @@ const GEMINI_CHEAPEST_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_RESERVE_MODEL = "gemini-3.6-flash";
 const GEMINI_LATEST_TEXT_MODELS = [GEMINI_CHEAPEST_MODEL, GEMINI_RESERVE_MODEL];
 const GEMINI_LATEST_REASONING_MODELS = [GEMINI_CHEAPEST_MODEL, GEMINI_RESERVE_MODEL];
-const GEMINI_LATEST_IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-3.5-flash"];
+// توليد الصور: gemini-2.5-flash-image أُوقف (2 أكتوبر 2026) وبديله الرسمي gemini-3.1-flash-image.
+// gemini-3.5-flash نموذج نصي ولا يولّد صوراً، فأُزيل. لتغيير النموذج دون نشر جديد: متغير البيئة GEMINI_IMAGE_MODEL.
+const GEMINI_LATEST_IMAGE_MODELS = ["gemini-3.1-flash-image"];
 // أقصى عدد استدعاءات لـ Gemini للطلب الواحد (الأول + احتياطي واحد). كان يصل إلى 5.
 const GEMINI_MAX_ATTEMPTS = 1;
 
@@ -222,6 +224,14 @@ function getGeminiModelChain(env, isHeavyReasoning) {
   const custom = String((env && ((isHeavyReasoning && env.GEMINI_HEAVY_MODEL) || env.GEMINI_MODEL)) || "").trim();
   if (!custom) return base;
   return [custom, ...base.filter((m) => m !== custom)];
+}
+
+// سجل منظّم لفشل Gemini يظهر في Cloudflare Workers Logs بالكلمة المفتاحية gemini-error (دون بيانات شخصية).
+function geminiLogFailure(model, status, json, err) {
+  try {
+    const msg = err ? String(err && err.message || err) : String((json && json.error && json.error.message) || "");
+    console.error("gemini-error " + JSON.stringify({ m: String(model || ""), st: Number(status) || 0, e: msg.slice(0, 200) }));
+  } catch (_) { /* التسجيل لا يجوز أن يكسر الطلب */ }
 }
 
 async function callGeminiWithFallback(apiKey, payload, models, maxAttempts) {
@@ -267,8 +277,10 @@ async function callGeminiWithFallback(apiKey, payload, models, maxAttempts) {
       // 404 (غير متاح) / 429 (حد الاستخدام) / 5xx (عطل مؤقت). أما 400/401/403 أو رد فارغ (حجب أمان)
       // فنفس الطلب سيفشل على أي نموذج، فنتوقف فوراً بدل دفع تكلفة استدعاء ثانٍ.
       const switchable = r.status === 404 || r.status === 429 || r.status >= 500;
+      geminiLogFailure(model, r.status, j);
       if (!switchable) return { ok: false, status: r.status, json: j, modelUsed: model };
     } catch (e) {
+      geminiLogFailure(model, 0, null, e);
       if (typeof cbFailure === "function") cbFailure(cbKey, e && e.message, 3, 20000);
     }
   }

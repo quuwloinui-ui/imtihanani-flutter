@@ -267,3 +267,36 @@
     bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
     return clearSessionResponse();
   }
+  if (p === "/api/push/register" && req.method === "POST") {
+    if (A.r === "guest") return bad("غير مسموح للضيف", 403);
+    const token = String(body.token || "").trim();
+    if (token.length < 20 || token.length > 512 || /\s/.test(token)) return bad("رمز الإشعارات غير صالح");
+    if (A.r === "owner" || A.r === "admin") {
+      const d = await fget(env, "fcm_staff", A.c, ["tokens"]).catch(() => null);
+      const cur = Array.isArray(d && d.tokens) ? d.tokens.filter((x) => typeof x === "string" && x !== token) : [];
+      await fset(env, "fcm_staff", A.c, { tokens: [token, ...cur].slice(0, 5), at: Date.now() });
+      return J({ ok: true });
+    }
+    const u = await fget(env, "usr", A.c, ["fcmTokens"]);
+    if (!u) return bad("الحساب غير موجود", 404);
+    const cur = Array.isArray(u.fcmTokens) ? u.fcmTokens.filter((x) => typeof x === "string" && x !== token) : [];
+    await fupd(env, "usr", A.c, { fcmTokens: [token, ...cur].slice(0, 5) });
+    return J({ ok: true });
+  }
+  if (p === "/api/push/unregister" && req.method === "POST") {
+    if (A.r === "guest") return J({ ok: true });
+    const token = String(body.token || "").trim();
+    if (!token) return J({ ok: true });
+    if (A.r === "owner" || A.r === "admin") {
+      const d = await fget(env, "fcm_staff", A.c, ["tokens"]).catch(() => null);
+      if (d && Array.isArray(d.tokens) && d.tokens.includes(token)) {
+        await fset(env, "fcm_staff", A.c, { tokens: d.tokens.filter((x) => x !== token), at: Date.now() });
+      }
+      return J({ ok: true });
+    }
+    const u = await fget(env, "usr", A.c, ["fcmTokens"]).catch(() => null);
+    if (u && Array.isArray(u.fcmTokens) && u.fcmTokens.includes(token)) {
+      await fupd(env, "usr", A.c, { fcmTokens: u.fcmTokens.filter((x) => x !== token) }).catch(() => {});
+    }
+    return J({ ok: true });
+  }

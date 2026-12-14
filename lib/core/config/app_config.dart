@@ -7,17 +7,11 @@ class AppConfig {
     defaultValue: 'https://chem-exam.pages.dev',
   );
 
-  /// معرّف OneSignal للإشعارات المنبثقة الفورية (اختياري — اتركه فارغاً أو ضع App ID)
   /// معرّف عميل Google OAuth للتحقق من تسجيل الدخول بحساب Google (اختياري)
   static const String googleServerClientId = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
     defaultValue:
         '443004357905-s0aa5tdmpbsp7f5iuagi4tnkj0m28gjv.apps.googleusercontent.com',
-  );
-
-  static const String oneSignalAppId = String.fromEnvironment(
-    'ONESIGNAL_APP_ID',
-    defaultValue: '',
   );
 
   static const String appVersion = String.fromEnvironment(

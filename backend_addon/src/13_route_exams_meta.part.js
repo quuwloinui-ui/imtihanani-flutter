@@ -66,6 +66,10 @@
     } else if (body.gids !== undefined && Array.isArray(body.gids) && body.gids.length && !gids.length) return bad("المجموعات المختارة غير موجودة");
     const e = cleanExam({ ...body, gids, by: old ? old.by : A.c, ended: old ? old.ended : false, pub: old ? old.pub : false, qimgs: old ? old.qimgs : [], aimgs: old ? old.aimgs : [] }, id);
     await fset(env, "exm", id, e); bust("exams");
+    if (!old) {
+      const topics = gids.length ? gids.slice(0, 10).map((g) => "group_" + g) : ["students"];
+      await Promise.all(topics.map((tp) => sendPushToTopic(env, tp, "📝 امتحان جديد: " + e.title, "تمت إضافة امتحان جديد، افتح التطبيق لمراجعة التفاصيل.", { type: "exam", examId: id }))).catch(() => {});
+    }
     return J({ exam: e });
   }
   if (p === "/api/exam/end" && [...MGR, "assistant"].includes(A.r)) {

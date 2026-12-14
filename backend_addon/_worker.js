@@ -209,7 +209,7 @@ async function mintToken(env) {
   const key = JSON.parse(env.FIREBASE_KEY);
   const now = Math.floor(Date.now() / 1000);
   const header = b64u(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claim = b64u(JSON.stringify({ iss: key.client_email, scope: "https://www.googleapis.com/auth/datastore", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
+  const claim = b64u(JSON.stringify({ iss: key.client_email, scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
   const data = header + "." + claim;
   const pem = key.private_key.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
   const der = b64bytes(pem);
@@ -420,6 +420,8 @@ function failKey(req, c) { return (req.headers.get("CF-Connecting-IP") || "x") +
 function blocked(k, max) { const f = FAILS.get(k); return !!f && f.n >= (max || 6) && f.t > Date.now(); }
 const IPR = new Map();
 function ipRate(k, max, win) { const n = Date.now(), a = (IPR.get(k) || []).filter((x) => n - x < win); if (a.length >= max) { IPR.set(k, a); return false; } a.push(n); IPR.set(k, a); if (IPR.size > 8000) { for (const [key, arr] of IPR) if (!arr.some((x) => n - x < win)) IPR.delete(key); } return true; }
+// يُعيد الحصة المستهلكة في ipRate (يحذف آخر طابع زمني) عندما لا يُنجَز الطلب فعلياً.
+function ipRateRefund(k) { const a = IPR.get(k); if (a && a.length) { a.pop(); IPR.set(k, a); } }
 async function passVer(env, role) { const s = role === "owner" ? env.OWNER_PASS : env.ADMIN_PASS; const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(env.SESSION_SECRET) + "|" + role + "|" + s)); return [...new Uint8Array(d)].slice(0, 6).map((b) => b.toString(16).padStart(2, "0")).join(""); }
 function fail(k) { const n = Date.now(); if (FAILS.size > 5000) { for (const [key, v] of FAILS) if (v.t <= n) FAILS.delete(key); } const f = FAILS.get(k) || { n: 0, t: 0 }; f.n++; f.t = n + 600000; FAILS.set(k, f); }
 
@@ -987,13 +989,13 @@ async function api(env, req, url) {
     if (!ipRate("u|" + A.c, A.r === "student" ? 300 : 600, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
     let acc; try { acc = await memo("acc:" + A.c, A.r === "student" ? 30000 : 60000, () => fget(env, "usr", A.c, ["role", "locked", "exp", "trialEnd", "subEnd"])); } catch (x) { acc = undefined; } // عند عطل قاعدة البيانات لا نمنع أحداً أثناء الامتحان
     if (acc === null || (acc && (isLocked(acc) || acc.role !== A.r))) return bad("الحساب غير متاح", 401);
-    const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/profile/update", "/api/account/delete"]);
+    const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/profile/update", "/api/account/delete", "/api/push/register", "/api/push/unregister"]);
     if (A.r === "student" && acc && !hasActiveAccess(acc) && !subAllowed.has(p)) {
       return J({ error: "انتهت فترة التجربة (3 ساعات). يرجى تفعيل الاشتراك الشهري للاستمرار.", code: "SUBSCRIPTION_REQUIRED" }, 403);
     }
   }
   const isStaff = STAFF.includes(A.r);
-  const mutating = new Set(["/api/exam", "/api/exam/end", "/api/exam/pub", "/api/imgup", "/api/imgdel", "/api/group", "/api/group/del", "/api/news/add", "/api/news/del", "/api/exam/del", "/api/user", "/api/users/bulk", "/api/user/groups", "/api/user/edit", "/api/user/del", "/api/assign/auto", "/api/assignment", "/api/class", "/api/class/del", "/api/subject", "/api/subject/del"]);
+  const mutating = new Set(["/api/exam", "/api/exam/end", "/api/exam/pub", "/api/imgup", "/api/imgdel", "/api/group", "/api/group/del", "/api/news/add", "/api/news/del", "/api/exam/del", "/api/user", "/api/users/bulk", "/api/user/groups", "/api/user/edit", "/api/user/del", "/api/assign/auto", "/api/assignment", "/api/class", "/api/class/del", "/api/subject", "/api/subject/del", "/api/push/register", "/api/push/unregister"]);
   if (mutating.has(p) && req.method !== "POST") return bad("طريقة الطلب غير مسموحة", 405);
 // @ts-check
   if (p === "/api/dl" && req.method === "POST" && isStaff) {
@@ -1186,6 +1188,10 @@ async function api(env, req, url) {
     } else if (body.gids !== undefined && Array.isArray(body.gids) && body.gids.length && !gids.length) return bad("المجموعات المختارة غير موجودة");
     const e = cleanExam({ ...body, gids, by: old ? old.by : A.c, ended: old ? old.ended : false, pub: old ? old.pub : false, qimgs: old ? old.qimgs : [], aimgs: old ? old.aimgs : [] }, id);
     await fset(env, "exm", id, e); bust("exams");
+    if (!old) {
+      const topics = gids.length ? gids.slice(0, 10).map((g) => "group_" + g) : ["students"];
+      await Promise.all(topics.map((tp) => sendPushToTopic(env, tp, "📝 امتحان جديد: " + e.title, "تمت إضافة امتحان جديد، افتح التطبيق لمراجعة التفاصيل.", { type: "exam", examId: id }))).catch(() => {});
+    }
     return J({ exam: e });
   }
   if (p === "/api/exam/end" && [...MGR, "assistant"].includes(A.r)) {
@@ -1447,6 +1453,10 @@ async function api(env, req, url) {
     const id = pid(); await fset(env, "msg", id, { room, n: A.n, r: A.r, c: A.c, t, at: Date.now(), img: img || undefined }); bust("chat:" + room);
     if (A.r === "student" && /^d_/.test(room)) { // عدّاد رسائل الطالب لإظهار شارة «رسائل جديدة» عند المصحح/المدير
       try { await fcommit(env, [(root) => ({ update: { name: root + "rmu/" + eid(room), fields: encF({ at: Date.now() }) }, updateMask: { fieldPaths: ["at"] }, updateTransforms: [{ fieldPath: "su", increment: { integerValue: "1" } }] })]); bust("unr"); } catch (e) { /* اختياري */ }
+    } else if (STAFF.includes(A.r) && /^d_/.test(room)) {
+      await sendPushToStudent(env, room.slice(2), "💬 رسالة جديدة من " + A.n, t ? t.slice(0, 120) : "📷 أرسل صورة جديدة", { type: "chat", room }).catch(() => {});
+    } else if (STAFF.includes(A.r) && /^g_/.test(room)) {
+      await sendPushToTopic(env, "group_" + room.slice(2), "💬 " + A.n, t ? t.slice(0, 120) : "📷 رسالة جديدة في المجموعة", { type: "chat", room }).catch(() => {});
     }
     return J({ ok: true });
   }
@@ -1514,7 +1524,7 @@ async function api(env, req, url) {
   }
   if (p === "/api/news/add" && ADM.includes(A.r)) {
     const t = String(body.t || "").trim().slice(0, 1500); if (!t) return bad("اكتب نص التبليغ");
-    await fset(env, "nw", pid(), { t, at: Date.now(), by: A.n }); bust("news"); return J({ ok: true });
+    await fset(env, "nw", pid(), { t, at: Date.now(), by: A.n }); bust("news"); await sendPushToTopic(env, "students", "📢 تبليغ جديد", t.slice(0, 140), { type: "news" }).catch(() => {}); return J({ ok: true });
   }
   if (p === "/api/news/del" && FULL.includes(A.r)) { const id = String(body.id || "").trim(); if (!id || id.includes("/")) return bad("معرّف التبليغ مطلوب"); await fdel(env, "nw", id); bust("news"); return J({ ok: true }); }
 // @ts-check
@@ -1862,6 +1872,39 @@ async function api(env, req, url) {
     bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
     return clearSessionResponse();
   }
+  if (p === "/api/push/register" && req.method === "POST") {
+    if (A.r === "guest") return bad("غير مسموح للضيف", 403);
+    const token = String(body.token || "").trim();
+    if (token.length < 20 || token.length > 512 || /\s/.test(token)) return bad("رمز الإشعارات غير صالح");
+    if (A.r === "owner" || A.r === "admin") {
+      const d = await fget(env, "fcm_staff", A.c, ["tokens"]).catch(() => null);
+      const cur = Array.isArray(d && d.tokens) ? d.tokens.filter((x) => typeof x === "string" && x !== token) : [];
+      await fset(env, "fcm_staff", A.c, { tokens: [token, ...cur].slice(0, 5), at: Date.now() });
+      return J({ ok: true });
+    }
+    const u = await fget(env, "usr", A.c, ["fcmTokens"]);
+    if (!u) return bad("الحساب غير موجود", 404);
+    const cur = Array.isArray(u.fcmTokens) ? u.fcmTokens.filter((x) => typeof x === "string" && x !== token) : [];
+    await fupd(env, "usr", A.c, { fcmTokens: [token, ...cur].slice(0, 5) });
+    return J({ ok: true });
+  }
+  if (p === "/api/push/unregister" && req.method === "POST") {
+    if (A.r === "guest") return J({ ok: true });
+    const token = String(body.token || "").trim();
+    if (!token) return J({ ok: true });
+    if (A.r === "owner" || A.r === "admin") {
+      const d = await fget(env, "fcm_staff", A.c, ["tokens"]).catch(() => null);
+      if (d && Array.isArray(d.tokens) && d.tokens.includes(token)) {
+        await fset(env, "fcm_staff", A.c, { tokens: d.tokens.filter((x) => x !== token), at: Date.now() });
+      }
+      return J({ ok: true });
+    }
+    const u = await fget(env, "usr", A.c, ["fcmTokens"]).catch(() => null);
+    if (u && Array.isArray(u.fcmTokens) && u.fcmTokens.includes(token)) {
+      await fupd(env, "usr", A.c, { fcmTokens: u.fcmTokens.filter((x) => x !== token) }).catch(() => {});
+    }
+    return J({ ok: true });
+  }
 // @ts-check
   // submissions
   if (p === "/api/my" && A.r === "student") {
@@ -1930,7 +1973,7 @@ async function api(env, req, url) {
     if (typeof ex.avg === "number") { try { await fupd(env, "exm", e, { avg: null }); AVGP.delete(e); bust("exams"); } catch (x) { /* اختياري */ } } // المتوسط المحفوظ يصبح قديماً بعد كل تصحيح جديد فيُعاد حسابه
     await audit(env, A, "submission.grade", { exam: e, code: c, total });
     const sent = await notifyGrade(env, u, ex, total, scores, comment);
-    await sendPushToStudent(env, c, "🎉 صدرت درجتك في " + ex.title, "حصلت على " + total + " — افتح التطبيق لمشاهدة ورقتك مصحّحة");
+    await sendPushToStudent(env, c, "🎉 صدرت درجتك في " + ex.title, "حصلت على " + total + " — افتح التطبيق لمشاهدة ورقتك مصحّحة", { type: "grade", examId: e }, u);
     return J({ ok: true, total, sent, tg: !!(u && u.tgid) });
   }
   if (p === "/api/img") {
@@ -2059,6 +2102,7 @@ if (p === "/api/ai/ask" && req.method === "POST") {
       const waitSec = Math.max(1, Math.ceil((winMs - (nowMs - oldest)) / 1000));
       const waitMin = Math.max(1, Math.ceil(waitSec / 60));
       const msgLim = `المتاح حالياً: سؤال واحد في الساعة؛ انتظر ${waitMin} دقيقة.`;
+      console.warn("ai-rate-limited " + JSON.stringify({ r: A.r, wait: waitMin }));
       return J({
         error: msgLim,
         reply: msgLim,
@@ -2099,7 +2143,9 @@ if (p === "/api/ai/ask" && req.method === "POST") {
   const isHeavy = Boolean(img) || mode === "grade";
   const modelChain = getGeminiModelChain(env, isHeavy);
 
-  const aiRes = await callGeminiWithFallback(
+  let aiRes;
+  try {
+    aiRes = await callGeminiWithFallback(
     apiKey,
     {
       systemInstruction: { parts: [{ text: sysPrompt }] },
@@ -2111,6 +2157,12 @@ if (p === "/api/ai/ask" && req.method === "POST") {
     },
     modelChain
   );
+  } catch (e) {
+    if (A.r === "student") ipRateRefund("ai_min|" + A.c);
+    throw e;
+  }
+  // الفشل لا يستهلك حصة الطالب: لا تُحتسب المحاولة إلا إذا نجحت الإجابة.
+  if (A.r === "student" && !aiRes.ok) ipRateRefund("ai_min|" + A.c);
   const j = aiRes.json || {};
   const errMsg = j?.error?.message ? String(j.error.message) : "";
   const rawReply = j?.candidates?.[0]?.content?.parts?.[0]?.text || (errMsg ? `تعذّر الحصول على رد: ${errMsg}` : "تعذّر الحصول على رد حالياً.");
@@ -2127,7 +2179,10 @@ if (p === "/api/ai/ask" && req.method === "POST") {
           contents: [{ role: "user", parts: [{ text: imgPrompt }] }],
           generationConfig: { responseModalities: ["IMAGE"] },
         },
-        GEMINI_LATEST_IMAGE_MODELS
+        (() => {
+          const customImg = String((env && env.GEMINI_IMAGE_MODEL) || "").trim();
+          return customImg ? [customImg, ...GEMINI_LATEST_IMAGE_MODELS.filter((m) => m !== customImg)] : GEMINI_LATEST_IMAGE_MODELS;
+        })()
       );
       const partsOut = imgRes.json?.candidates?.[0]?.content?.parts || [];
       const imgPart = partsOut.find((pt) => pt?.inlineData?.data);
@@ -3316,24 +3371,72 @@ if (p === "/api/study-room/leave" && req.method === "POST") {
 }
 // @ts-check
 
-// 11) دالة مساعدة لإرسال إشعار منبثق (Push Notification) لهاتف الطالب عبر OneSignal حتى لو كان التطبيق مغلقاً
-// استدعِها داخل مسار /api/grade عند حفظ الدرجة: await sendPushToStudent(env, body.code, "🎉 صدرت درجتك", "تم تصحيح ورقتك، افتح التطبيق لمشاهدة النتيجة");
-async function sendPushToStudent(env, studentCode, title, message) {
-  if (!env.ONESIGNAL_APP_ID || !env.ONESIGNAL_API_KEY) return;
-  await fetch("https://api.onesignal.com/notifications", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "authorization": "Key " + env.ONESIGNAL_API_KEY,
-    },
-    body: JSON.stringify({
-      app_id: env.ONESIGNAL_APP_ID,
-      include_aliases: { external_id: [String(studentCode).toLowerCase()] },
-      target_channel: "push",
-      headings: { ar: title, en: title },
-      contents: { ar: message, en: message },
-    }),
-  }).catch(() => {});
+// 11) إرسال إشعارات فورية مجانية بالكامل عبر Firebase Cloud Messaging (FCM HTTP v1) باستخدام FIREBASE_KEY
+function fcmData(data) {
+  const out = {};
+  if (data && typeof data === "object") {
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined && v !== null) out[String(k)] = String(v);
+    }
+  }
+  return out;
+}
+async function fcmSend(env, target, title, message, data = {}) {
+  if (!env.FIREBASE_KEY) return { ok: false, dead: false };
+  try {
+    const t = await getToken(env);
+    const payload = {
+      message: {
+        ...target,
+        notification: { title: String(title || ""), body: String(message || "") },
+        data: fcmData(data),
+        android: {
+          priority: "high",
+          notification: { channel_id: "imtihanani_exams_high", sound: "default" },
+        },
+        apns: { payload: { aps: { sound: "default" } } },
+      },
+    };
+    const r = await fetchWithTimeout(
+      "https://fcm.googleapis.com/v1/projects/" + t.project + "/messages:send",
+      {
+        method: "POST",
+        headers: { authorization: "Bearer " + t.token, "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+      8000
+    );
+    if (r.ok) return { ok: true, dead: false };
+    const txt = await r.text().catch(() => "");
+    const dead = r.status === 404 || /UNREGISTERED|registration-token-not-registered/i.test(txt);
+    return { ok: false, dead };
+  } catch (_) {
+    return { ok: false, dead: false };
+  }
+}
+async function sendPushToStudent(env, studentCode, title, message, data = {}, userDoc = null) {
+  if (!env.FIREBASE_KEY || !studentCode) return;
+  const code = lc(studentCode);
+  const u = userDoc || (await fget(env, "usr", code, ["fcmTokens"]).catch(() => null));
+  const tokens = Array.isArray(u && u.fcmTokens) ? u.fcmTokens.filter((x) => typeof x === "string" && x.length >= 20) : [];
+  if (!tokens.length) return;
+  const deadTokens = [];
+  await Promise.all(
+    tokens.slice(0, 5).map(async (token) => {
+      const res = await fcmSend(env, { token }, title, message, data);
+      if (res.dead) deadTokens.push(token);
+    })
+  );
+  if (deadTokens.length) {
+    const alive = tokens.filter((t) => !deadTokens.includes(t));
+    await fupd(env, "usr", code, { fcmTokens: alive }).catch(() => {});
+  }
+}
+async function sendPushToTopic(env, topic, title, message, data = {}) {
+  if (!env.FIREBASE_KEY) return;
+  const cleanTopic = String(topic || "").replace(/[^a-zA-Z0-9_.~%-]/g, "_");
+  if (!cleanTopic) return;
+  await fcmSend(env, { topic: cleanTopic }, title, message, data);
 }
 
 // ---------- Telegram bot ----------
@@ -3672,7 +3775,9 @@ const GEMINI_CHEAPEST_MODEL = "gemini-3.5-flash-lite";
 const GEMINI_RESERVE_MODEL = "gemini-3.6-flash";
 const GEMINI_LATEST_TEXT_MODELS = [GEMINI_CHEAPEST_MODEL, GEMINI_RESERVE_MODEL];
 const GEMINI_LATEST_REASONING_MODELS = [GEMINI_CHEAPEST_MODEL, GEMINI_RESERVE_MODEL];
-const GEMINI_LATEST_IMAGE_MODELS = ["gemini-2.5-flash-image", "gemini-3.5-flash"];
+// توليد الصور: gemini-2.5-flash-image أُوقف (2 أكتوبر 2026) وبديله الرسمي gemini-3.1-flash-image.
+// gemini-3.5-flash نموذج نصي ولا يولّد صوراً، فأُزيل. لتغيير النموذج دون نشر جديد: متغير البيئة GEMINI_IMAGE_MODEL.
+const GEMINI_LATEST_IMAGE_MODELS = ["gemini-3.1-flash-image"];
 // أقصى عدد استدعاءات لـ Gemini للطلب الواحد (الأول + احتياطي واحد). كان يصل إلى 5.
 const GEMINI_MAX_ATTEMPTS = 1;
 
@@ -3696,6 +3801,14 @@ function getGeminiModelChain(env, isHeavyReasoning) {
   const custom = String((env && ((isHeavyReasoning && env.GEMINI_HEAVY_MODEL) || env.GEMINI_MODEL)) || "").trim();
   if (!custom) return base;
   return [custom, ...base.filter((m) => m !== custom)];
+}
+
+// سجل منظّم لفشل Gemini يظهر في Cloudflare Workers Logs بالكلمة المفتاحية gemini-error (دون بيانات شخصية).
+function geminiLogFailure(model, status, json, err) {
+  try {
+    const msg = err ? String(err && err.message || err) : String((json && json.error && json.error.message) || "");
+    console.error("gemini-error " + JSON.stringify({ m: String(model || ""), st: Number(status) || 0, e: msg.slice(0, 200) }));
+  } catch (_) { /* التسجيل لا يجوز أن يكسر الطلب */ }
 }
 
 async function callGeminiWithFallback(apiKey, payload, models, maxAttempts) {
@@ -3741,8 +3854,10 @@ async function callGeminiWithFallback(apiKey, payload, models, maxAttempts) {
       // 404 (غير متاح) / 429 (حد الاستخدام) / 5xx (عطل مؤقت). أما 400/401/403 أو رد فارغ (حجب أمان)
       // فنفس الطلب سيفشل على أي نموذج، فنتوقف فوراً بدل دفع تكلفة استدعاء ثانٍ.
       const switchable = r.status === 404 || r.status === 429 || r.status >= 500;
+      geminiLogFailure(model, r.status, j);
       if (!switchable) return { ok: false, status: r.status, json: j, modelUsed: model };
     } catch (e) {
+      geminiLogFailure(model, 0, null, e);
       if (typeof cbFailure === "function") cbFailure(cbKey, e && e.message, 3, 20000);
     }
   }

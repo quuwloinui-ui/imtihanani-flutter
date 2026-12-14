@@ -23,4 +23,13 @@ class UserRepository extends BaseRepository {
 
   Future<Map<String, dynamic>> findStudent(String query) =>
       api.get('student/find?q=${BaseRepository.q(query)}');
+
+  Future<Map<String, dynamic>> registerPushToken(
+    String token, {
+    String platform = '',
+  }) =>
+      api.post('push/register', {'token': token, 'platform': platform});
+
+  Future<Map<String, dynamic>> unregisterPushToken(String token) =>
+      api.post('push/unregister', {'token': token});
 }

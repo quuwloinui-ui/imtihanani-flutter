@@ -65,7 +65,7 @@ class AuthProvider extends ChangeNotifier {
         }
         _botUsername = (res['bot'] ?? '').toString();
         themeProvider.syncFromServer();
-        NotificationService.instance.bindUser(_user!.code);
+        NotificationService.instance.bindUser(_user!.code, role: _user!.role, gids: _user!.gids);
       } else {
         _user = null;
       }
@@ -103,7 +103,7 @@ class AuthProvider extends ChangeNotifier {
     _bootError = null;
     _notify();
     themeProvider.syncFromServer();
-    NotificationService.instance.bindUser(_user!.code);
+    NotificationService.instance.bindUser(_user!.code, role: _user!.role, gids: _user!.gids);
   }
 
   Future<void> loginWithGoogle(ThemeProvider themeProvider,
@@ -144,7 +144,7 @@ class AuthProvider extends ChangeNotifier {
     _bootError = null;
     _notify();
     themeProvider.syncFromServer();
-    NotificationService.instance.bindUser(_user!.code);
+    NotificationService.instance.bindUser(_user!.code, role: _user!.role, gids: _user!.gids);
   }
 
   Future<void> loginAsGuest(ThemeProvider themeProvider) async {
@@ -190,6 +190,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout(ThemeProvider themeProvider) async {
+    await NotificationService.instance.unbindUser();
     try {
       await _repo.logout();
     } catch (e, st) {
@@ -200,7 +201,6 @@ class AuthProvider extends ChangeNotifier {
     ExamRepository.instance.invalidateExams();
     OnlineQuizzesController.clearStaticCaches();
     AuthImageCache.clear();
-    NotificationService.instance.unbindUser();
     themeProvider.clearOnLogout();
     _user = null;
     _botUsername = '';
@@ -210,13 +210,13 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> deleteAccount(ThemeProvider themeProvider) async {
+    await NotificationService.instance.unbindUser();
     await _repo.deleteAccount();
     await _repo.clearSession();
     await PrefsStorage.clearUserSessionPrefs();
     ExamRepository.instance.invalidateExams();
     OnlineQuizzesController.clearStaticCaches();
     AuthImageCache.clear();
-    NotificationService.instance.unbindUser();
     themeProvider.clearOnLogout();
     _user = null;
     _botUsername = '';

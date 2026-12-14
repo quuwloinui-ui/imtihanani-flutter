@@ -35,7 +35,7 @@ async function mintToken(env) {
   const key = JSON.parse(env.FIREBASE_KEY);
   const now = Math.floor(Date.now() / 1000);
   const header = b64u(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claim = b64u(JSON.stringify({ iss: key.client_email, scope: "https://www.googleapis.com/auth/datastore", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
+  const claim = b64u(JSON.stringify({ iss: key.client_email, scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
   const data = header + "." + claim;
   const pem = key.private_key.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
   const der = b64bytes(pem);

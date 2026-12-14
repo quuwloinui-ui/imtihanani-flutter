@@ -32,7 +32,6 @@ jobs:
         env:
           BASE_URL: ${{ secrets.BASE_URL }}
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
-          ONESIGNAL_APP_ID: ${{ secrets.ONESIGNAL_APP_ID }}
         run: |
           if [ -z "$BASE_URL" ]; then
             BASE_URL="https://chem-exam.pages.dev"
@@ -40,7 +39,7 @@ jobs:
           flutter build web --release \
             --dart-define=BASE_URL="$BASE_URL" \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
-            --dart-define=ONESIGNAL_APP_ID="$ONESIGNAL_APP_ID" \
+            \
             --dart-define=APP_VERSION="${{ github.sha }}"
       - uses: actions/setup-node@v4
         with:

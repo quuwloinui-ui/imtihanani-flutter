@@ -55,6 +55,8 @@ function failKey(req, c) { return (req.headers.get("CF-Connecting-IP") || "x") +
 function blocked(k, max) { const f = FAILS.get(k); return !!f && f.n >= (max || 6) && f.t > Date.now(); }
 const IPR = new Map();
 function ipRate(k, max, win) { const n = Date.now(), a = (IPR.get(k) || []).filter((x) => n - x < win); if (a.length >= max) { IPR.set(k, a); return false; } a.push(n); IPR.set(k, a); if (IPR.size > 8000) { for (const [key, arr] of IPR) if (!arr.some((x) => n - x < win)) IPR.delete(key); } return true; }
+// يُعيد الحصة المستهلكة في ipRate (يحذف آخر طابع زمني) عندما لا يُنجَز الطلب فعلياً.
+function ipRateRefund(k) { const a = IPR.get(k); if (a && a.length) { a.pop(); IPR.set(k, a); } }
 async function passVer(env, role) { const s = role === "owner" ? env.OWNER_PASS : env.ADMIN_PASS; const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(env.SESSION_SECRET) + "|" + role + "|" + s)); return [...new Uint8Array(d)].slice(0, 6).map((b) => b.toString(16).padStart(2, "0")).join(""); }
 function fail(k) { const n = Date.now(); if (FAILS.size > 5000) { for (const [key, v] of FAILS) if (v.t <= n) FAILS.delete(key); } const f = FAILS.get(k) || { n: 0, t: 0 }; f.n++; f.t = n + 600000; FAILS.set(k, f); }
 

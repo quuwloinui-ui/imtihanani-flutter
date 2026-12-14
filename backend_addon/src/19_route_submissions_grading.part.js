@@ -66,7 +66,7 @@
     if (typeof ex.avg === "number") { try { await fupd(env, "exm", e, { avg: null }); AVGP.delete(e); bust("exams"); } catch (x) { /* اختياري */ } } // المتوسط المحفوظ يصبح قديماً بعد كل تصحيح جديد فيُعاد حسابه
     await audit(env, A, "submission.grade", { exam: e, code: c, total });
     const sent = await notifyGrade(env, u, ex, total, scores, comment);
-    await sendPushToStudent(env, c, "🎉 صدرت درجتك في " + ex.title, "حصلت على " + total + " — افتح التطبيق لمشاهدة ورقتك مصحّحة");
+    await sendPushToStudent(env, c, "🎉 صدرت درجتك في " + ex.title, "حصلت على " + total + " — افتح التطبيق لمشاهدة ورقتك مصحّحة", { type: "grade", examId: e }, u);
     return J({ ok: true, total, sent, tg: !!(u && u.tgid) });
   }
   if (p === "/api/img") {

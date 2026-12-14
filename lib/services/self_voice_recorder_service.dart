@@ -85,13 +85,17 @@ class SelfVoiceRecorderService {
   Future<void> setSpeed(double speed) async {
     try {
       await _player.setSpeed(speed);
-    } catch (_) {}
+    } catch (_) {
+      // تغيير السرعة غير حرج: نتجاهل الفشل إن لم يدعمه المشغّل الحالي.
+    }
   }
 
   Future<void> stopPlayback() async {
     try {
       await _player.stop();
-    } catch (_) {}
+    } catch (_) {
+      // الإيقاف غير حرج: المشغّل قد يكون متوقفًا أو مُتخلَّصًا منه أصلًا.
+    }
   }
 
   StreamSubscription<PlayerState>? _playerSub;

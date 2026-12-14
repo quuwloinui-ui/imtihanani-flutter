@@ -11,11 +11,11 @@
     if (!ipRate("u|" + A.c, A.r === "student" ? 300 : 600, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
     let acc; try { acc = await memo("acc:" + A.c, A.r === "student" ? 30000 : 60000, () => fget(env, "usr", A.c, ["role", "locked", "exp", "trialEnd", "subEnd"])); } catch (x) { acc = undefined; } // عند عطل قاعدة البيانات لا نمنع أحداً أثناء الامتحان
     if (acc === null || (acc && (isLocked(acc) || acc.role !== A.r))) return bad("الحساب غير متاح", 401);
-    const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/profile/update", "/api/account/delete"]);
+    const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/profile/update", "/api/account/delete", "/api/push/register", "/api/push/unregister"]);
     if (A.r === "student" && acc && !hasActiveAccess(acc) && !subAllowed.has(p)) {
       return J({ error: "انتهت فترة التجربة (3 ساعات). يرجى تفعيل الاشتراك الشهري للاستمرار.", code: "SUBSCRIPTION_REQUIRED" }, 403);
     }
   }
   const isStaff = STAFF.includes(A.r);
-  const mutating = new Set(["/api/exam", "/api/exam/end", "/api/exam/pub", "/api/imgup", "/api/imgdel", "/api/group", "/api/group/del", "/api/news/add", "/api/news/del", "/api/exam/del", "/api/user", "/api/users/bulk", "/api/user/groups", "/api/user/edit", "/api/user/del", "/api/assign/auto", "/api/assignment", "/api/class", "/api/class/del", "/api/subject", "/api/subject/del"]);
+  const mutating = new Set(["/api/exam", "/api/exam/end", "/api/exam/pub", "/api/imgup", "/api/imgdel", "/api/group", "/api/group/del", "/api/news/add", "/api/news/del", "/api/exam/del", "/api/user", "/api/users/bulk", "/api/user/groups", "/api/user/edit", "/api/user/del", "/api/assign/auto", "/api/assignment", "/api/class", "/api/class/del", "/api/subject", "/api/subject/del", "/api/push/register", "/api/push/unregister"]);
   if (mutating.has(p) && req.method !== "POST") return bad("طريقة الطلب غير مسموحة", 405);

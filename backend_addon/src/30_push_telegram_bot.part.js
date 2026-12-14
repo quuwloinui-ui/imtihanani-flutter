@@ -1,23 +1,71 @@
 // @ts-check
 
-// 11) دالة مساعدة لإرسال إشعار منبثق (Push Notification) لهاتف الطالب عبر OneSignal حتى لو كان التطبيق مغلقاً
-// استدعِها داخل مسار /api/grade عند حفظ الدرجة: await sendPushToStudent(env, body.code, "🎉 صدرت درجتك", "تم تصحيح ورقتك، افتح التطبيق لمشاهدة النتيجة");
-async function sendPushToStudent(env, studentCode, title, message) {
-  if (!env.ONESIGNAL_APP_ID || !env.ONESIGNAL_API_KEY) return;
-  await fetch("https://api.onesignal.com/notifications", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "authorization": "Key " + env.ONESIGNAL_API_KEY,
-    },
-    body: JSON.stringify({
-      app_id: env.ONESIGNAL_APP_ID,
-      include_aliases: { external_id: [String(studentCode).toLowerCase()] },
-      target_channel: "push",
-      headings: { ar: title, en: title },
-      contents: { ar: message, en: message },
-    }),
-  }).catch(() => {});
+// 11) إرسال إشعارات فورية مجانية بالكامل عبر Firebase Cloud Messaging (FCM HTTP v1) باستخدام FIREBASE_KEY
+function fcmData(data) {
+  const out = {};
+  if (data && typeof data === "object") {
+    for (const [k, v] of Object.entries(data)) {
+      if (v !== undefined && v !== null) out[String(k)] = String(v);
+    }
+  }
+  return out;
+}
+async function fcmSend(env, target, title, message, data = {}) {
+  if (!env.FIREBASE_KEY) return { ok: false, dead: false };
+  try {
+    const t = await getToken(env);
+    const payload = {
+      message: {
+        ...target,
+        notification: { title: String(title || ""), body: String(message || "") },
+        data: fcmData(data),
+        android: {
+          priority: "high",
+          notification: { channel_id: "imtihanani_exams_high", sound: "default" },
+        },
+        apns: { payload: { aps: { sound: "default" } } },
+      },
+    };
+    const r = await fetchWithTimeout(
+      "https://fcm.googleapis.com/v1/projects/" + t.project + "/messages:send",
+      {
+        method: "POST",
+        headers: { authorization: "Bearer " + t.token, "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+      8000
+    );
+    if (r.ok) return { ok: true, dead: false };
+    const txt = await r.text().catch(() => "");
+    const dead = r.status === 404 || /UNREGISTERED|registration-token-not-registered/i.test(txt);
+    return { ok: false, dead };
+  } catch (_) {
+    return { ok: false, dead: false };
+  }
+}
+async function sendPushToStudent(env, studentCode, title, message, data = {}, userDoc = null) {
+  if (!env.FIREBASE_KEY || !studentCode) return;
+  const code = lc(studentCode);
+  const u = userDoc || (await fget(env, "usr", code, ["fcmTokens"]).catch(() => null));
+  const tokens = Array.isArray(u && u.fcmTokens) ? u.fcmTokens.filter((x) => typeof x === "string" && x.length >= 20) : [];
+  if (!tokens.length) return;
+  const deadTokens = [];
+  await Promise.all(
+    tokens.slice(0, 5).map(async (token) => {
+      const res = await fcmSend(env, { token }, title, message, data);
+      if (res.dead) deadTokens.push(token);
+    })
+  );
+  if (deadTokens.length) {
+    const alive = tokens.filter((t) => !deadTokens.includes(t));
+    await fupd(env, "usr", code, { fcmTokens: alive }).catch(() => {});
+  }
+}
+async function sendPushToTopic(env, topic, title, message, data = {}) {
+  if (!env.FIREBASE_KEY) return;
+  const cleanTopic = String(topic || "").replace(/[^a-zA-Z0-9_.~%-]/g, "_");
+  if (!cleanTopic) return;
+  await fcmSend(env, { topic: cleanTopic }, title, message, data);
 }
 
 // ---------- Telegram bot ----------

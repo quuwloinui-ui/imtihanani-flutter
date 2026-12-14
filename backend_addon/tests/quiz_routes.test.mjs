@@ -24,6 +24,7 @@ const MGR = ["owner", "admin", "deputy", "group_admin", "teacher"];
 function makeEnv() {
   const db = new Map();
   const key = (c, i) => c + "/" + i;
+  const IPR = new Map();
   const ctx = {
     db, MGR,
     env: {},
@@ -32,7 +33,8 @@ function makeEnv() {
     memo: async (_k, _t, fn) => fn(),
     bust() {},
     genCode: (() => { let n = 0; return () => "id" + ++n; })(),
-    ipRate: () => true,
+    ipRate: (k, max, win) => { const n = Date.now(), a = (IPR.get(k) || []).filter((x) => n - x < win); if (a.length >= max) { IPR.set(k, a); return false; } a.push(n); IPR.set(k, a); return true; },
+    ipRateRefund: (k) => { const a = IPR.get(k); if (a && a.length) { a.pop(); IPR.set(k, a); } },
     J: (o, s = 200) => ({ status: s, body: o }),
     bad: (m, s = 400) => ({ status: s, error: m }),
     fget: async (_e, c, i) => (db.has(key(c, i)) ? structuredClone(db.get(key(c, i))) : null),
@@ -69,7 +71,7 @@ function makeEnv() {
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
-    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
+    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });
@@ -447,7 +449,7 @@ test("/api/ai/ask forwards student intent + local book context, and caps output 
   }
 });
 
-test("/api/ai/ask enforces 1 question/min for free accounts and 2 questions/min for subscribed accounts", async () => {
+test("/api/ai/ask enforces 1 question/hour per student for free and subscribed accounts", async () => {
   const ctx = makeEnv();
   ctx.env.GEMINI_API_KEY = "test-key";
   const now = Date.now();
@@ -464,7 +466,7 @@ test("/api/ai/ask enforces 1 question/min for free accounts and 2 questions/min 
   try {
     const askRun = runner(ctx, "/api/ai/ask");
 
-    // 1. Free/trial student: 1 question/min allowed, 2nd within 60s blocked with 429
+    // 1. Free/trial student: 1 question/hour allowed per student, 2nd within the hour blocked with 429
     const t1 = await askRun({ A: student("trial_u"), body: { message: "سؤال 1" } });
     assert.equal(t1.status, 200);
 
@@ -483,6 +485,76 @@ test("/api/ai/ask enforces 1 question/min for free accounts and 2 questions/min 
     assert.ok(a2.body.retryAfterSec >= 1);
   } finally {
     globalThis.fetch = origFetch;
+  }
+});
+
+test("/api/ai/ask: a failed AI call does not consume the student's hourly quota", async () => {
+  const ctx = makeEnv();
+  ctx.env.GEMINI_API_KEY = "test-key";
+  ctx.db.set("usr/refund_u", { code: "refund_u", role: "student", name: "طالب", subEnd: Date.now() + 86400000 });
+
+  const origFetch = globalThis.fetch;
+  try {
+    const askRun = runner(ctx, "/api/ai/ask");
+
+    // 1. Upstream failure: the request fails but must not burn the quota
+    globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({ error: { message: "unavailable" } }) });
+    const f1 = await askRun({ A: student("refund_u"), body: { message: "سؤال يفشل" } });
+    assert.notEqual(f1.status, 429);
+
+    // 2. Retry right away succeeds (quota was refunded)
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "إجابة" }] } }] }) });
+    const ok1 = await askRun({ A: student("refund_u"), body: { message: "سؤال ينجح" } });
+    assert.equal(ok1.status, 200);
+
+    // 3. A successful answer does consume it
+    const ok2 = await askRun({ A: student("refund_u"), body: { message: "سؤال ثالث" } });
+    assert.equal(ok2.status, 429);
+    assert.equal(ok2.body.rateLimited, true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("/api/ai/ask: image generation uses the current image model and Gemini failures are logged", async () => {
+  const ctx = makeEnv();
+  ctx.env.GEMINI_API_KEY = "test-key";
+  ctx.db.set("usr/img_u", { code: "img_u", role: "student", name: "طالب", subEnd: Date.now() + 86400000 });
+  ctx.db.set("usr/img_v", { code: "img_v", role: "student", name: "طالب", subEnd: Date.now() + 86400000 });
+
+  const origFetch = globalThis.fetch;
+  const origErr = console.error;
+  const urls = [];
+  const logs = [];
+  console.error = (...a) => { logs.push(a.join(" ")); };
+  try {
+    const askRun = runner(ctx, "/api/ai/ask");
+
+    globalThis.fetch = async (url) => {
+      urls.push(String(url));
+      const isImg = String(url).includes("image");
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [isImg ? { inlineData: { data: "QUJD", mimeType: "image/png" } } : { text: "شرح" }] } }] }) };
+    };
+    const r1 = await askRun({ A: student("img_u"), body: { message: "ارسم مخطط الخلية", generateImage: true } });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.body.generatedImage, "QUJD");
+    const imgUrl = urls.find((u) => u.includes("image"));
+    assert.ok(imgUrl && imgUrl.includes("models/gemini-3.1-flash-image:generateContent"), "image call must use gemini-3.1-flash-image: " + imgUrl);
+    assert.ok(!urls.some((u) => u.includes("gemini-2.5-flash-image")), "retired image model must not be called");
+
+    // فشل Gemini يُسجَّل بصيغة منظّمة قابلة للتصفية
+    logs.length = 0;
+    globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({ error: { message: "overloaded" } }) });
+    await askRun({ A: student("img_v"), body: { message: "سؤال" } });
+    const line = logs.find((l) => l.startsWith("gemini-error "));
+    assert.ok(line, "expected a gemini-error log line");
+    const rec = JSON.parse(line.slice("gemini-error ".length));
+    assert.equal(rec.st, 503);
+    assert.match(rec.e, /overloaded/);
+    assert.ok(rec.m.startsWith("gemini-"));
+  } finally {
+    globalThis.fetch = origFetch;
+    console.error = origErr;
   }
 });
 

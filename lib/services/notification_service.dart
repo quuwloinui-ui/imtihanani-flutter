@@ -1,15 +1,28 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import '../core/l10n/app_strings.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:onesignal_flutter/onesignal_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
-import '../core/config/app_config.dart';
+
+import '../core/l10n/app_strings.dart';
 import '../core/storage/prefs_storage.dart';
+import '../core/utils/app_log.dart';
 import '../core/utils/formatters.dart';
 import '../models/exam_model.dart';
 import '../models/submission_model.dart';
-import '../core/utils/app_log.dart';
+import '../repositories/user_repository.dart';
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp();
+    }
+  } catch (_) {}
+}
 
 class NotificationService {
   NotificationService._();
@@ -18,11 +31,16 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   Future<void>? _initFuture;
+  bool _firebaseReady = false;
+  String? _boundUserCode;
+  final Set<String> _subscribedTopics = <String>{};
+  StreamSubscription<RemoteMessage>? _fgSub;
+  StreamSubscription<String>? _tokenSub;
 
   static const _channelId = 'imtihanani_exams_high';
   static const _channelName = 'تنبيهات الامتحانات والنتائج';
 
-  /// آمن عند الاستدعاء المتزامن؛ يُنفَّذ مرة واحدة، ولا يُسقط التطبيق إن فشل (يُسجَّل ويمكن إعادة المحاولة).
+  /// آمن عند الاستدعاء المتزامن؛ يُنفَّذ مرة واحدة، ولا يُسقط التطبيق إن فشل.
   Future<void> init() =>
       _initFuture ??= _doInit().catchError((Object e, StackTrace st) {
         AppLog.error('notification_service.init', e, st);
@@ -50,28 +68,138 @@ class NotificationService {
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await androidPlugin?.requestNotificationsPermission();
+    await androidPlugin?.createNotificationChannel(
+      const AndroidNotificationChannel(
+        _channelId,
+        _channelName,
+        description: 'إشعارات الامتحانات، الدرجات، الدردشة والتبليغات',
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+      ),
+    );
 
-    if (AppConfig.oneSignalAppId.isNotEmpty) {
-      OneSignal.initialize(AppConfig.oneSignalAppId);
-      await OneSignal.Notifications.requestPermission(true);
+    await _initFirebaseMessaging();
+  }
+
+  Future<void> _initFirebaseMessaging() async {
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp();
+      }
+      _firebaseReady = true;
+    } catch (e, st) {
+      // التطبيق يستمر بالإشعارات المحلية حتى لو لم يُضف google-services.json بعد
+      _firebaseReady = false;
+      AppLog.error('notification_service.firebase_init', e, st);
+      return;
+    }
+
+    try {
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+      await FirebaseMessaging.instance
+          .setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      await _fgSub?.cancel();
+      _fgSub = FirebaseMessaging.onMessage.listen((RemoteMessage msg) {
+        final notif = msg.notification;
+        final title = notif?.title ?? (msg.data['title'] ?? '').toString();
+        final body = notif?.body ?? (msg.data['body'] ?? '').toString();
+        if (title.isEmpty && body.isEmpty) return;
+        showNow(
+          id: msg.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch,
+          title: title.isNotEmpty ? title : AppStrings.appName,
+          body: body,
+        );
+      });
+
+      await _tokenSub?.cancel();
+      _tokenSub =
+          FirebaseMessaging.instance.onTokenRefresh.listen((String newToken) {
+        if ((_boundUserCode ?? '').isEmpty || newToken.isEmpty) return;
+        UserRepository.instance
+            .registerPushToken(
+              newToken,
+              platform: defaultTargetPlatform.name,
+            )
+            .catchError((Object e, StackTrace st) {
+          AppLog.error('notification_service.token_refresh', e, st);
+          return <String, dynamic>{};
+        });
+      });
+    } catch (e, st) {
+      AppLog.error('notification_service.fcm_setup', e, st);
     }
   }
 
-  Future<void> bindUser(String userCode) async {
-    if (AppConfig.oneSignalAppId.isEmpty || userCode.isEmpty) return;
+  String _sanitizeTopic(String raw) =>
+      raw.replaceAll(RegExp(r'[^a-zA-Z0-9_.~%-]'), '_');
+
+  Future<void> bindUser(
+    String userCode, {
+    String role = 'student',
+    List<String> gids = const [],
+  }) async {
+    if (userCode.isEmpty) return;
+    _boundUserCode = userCode.toLowerCase();
+    await init();
+    if (!_firebaseReady || kIsWeb) return;
+
     try {
-      await OneSignal.login(userCode.toLowerCase());
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null && token.isNotEmpty) {
+        await UserRepository.instance.registerPushToken(
+          token,
+          platform: defaultTargetPlatform.name,
+        );
+      }
+      if (role == 'student') {
+        final desired = <String>{
+          'students',
+          for (final g in gids.where((x) => x.isNotEmpty).take(15))
+            _sanitizeTopic('group_$g'),
+        };
+        for (final topic in desired) {
+          if (!_subscribedTopics.contains(topic)) {
+            await FirebaseMessaging.instance.subscribeToTopic(topic);
+            _subscribedTopics.add(topic);
+          }
+        }
+      }
     } catch (e, st) {
-      AppLog.error('notification_service', e, st);
+      AppLog.error('notification_service.bind', e, st);
     }
   }
 
   Future<void> unbindUser() async {
-    if (AppConfig.oneSignalAppId.isEmpty) return;
+    _boundUserCode = null;
+    if (!_firebaseReady || kIsWeb) return;
+
     try {
-      await OneSignal.logout();
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null && token.isNotEmpty) {
+        await UserRepository.instance.unregisterPushToken(token);
+      }
     } catch (e, st) {
-      AppLog.error('notification_service', e, st);
+      AppLog.error('notification_service.unbind_token', e, st);
+    }
+
+    try {
+      for (final topic in _subscribedTopics.toList()) {
+        await FirebaseMessaging.instance.unsubscribeFromTopic(topic);
+      }
+      _subscribedTopics.clear();
+    } catch (e, st) {
+      AppLog.error('notification_service.unbind_topics', e, st);
     }
   }
 
