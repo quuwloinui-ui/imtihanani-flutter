@@ -136,7 +136,7 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
   }
 
   bool get _isManager =>
-      AppConstants.isManager(context.read<AuthProvider>().user?.role);
+      AppConstants.isManager(context.read<AuthProvider>().user?.role ?? '');
 
   Future<void> _openRoomForStudents() async {
     final id = _room?['id']?.toString() ?? '';

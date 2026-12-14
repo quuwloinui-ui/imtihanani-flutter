@@ -22,6 +22,10 @@ class AppThemeColors {
   final Color gold;
   final Color goldSoft;
 
+  Color get success => ok;
+  Color get warning => warn;
+  Color get danger => no;
+
   const AppThemeColors({
     required this.bg,
     required this.surface,
