@@ -1,5 +1,6 @@
 import '../repositories/auth_repository.dart';
 import '../repositories/exam_repository.dart';
+import '../screens/ai/ai_assistant_screen.dart';
 import '../screens/quiz/online_quizzes_controller.dart';
 import '../widgets/status_tag.dart';
 import 'package:flutter/foundation.dart';
@@ -183,6 +184,7 @@ class AuthProvider extends ChangeNotifier {
           updateServerTime((res['now'] as num).toInt());
         }
         _notify();
+        NotificationService.instance.syncTopics(_user!.role, _user!.gids);
       }
     } catch (e, st) {
       AppLog.error('auth_provider', e, st);
@@ -200,6 +202,7 @@ class AuthProvider extends ChangeNotifier {
     await PrefsStorage.clearUserSessionPrefs();
     ExamRepository.instance.invalidateExams();
     OnlineQuizzesController.clearStaticCaches();
+    AiAssistantScreen.clearMessages();
     AuthImageCache.clear();
     themeProvider.clearOnLogout();
     _user = null;
@@ -216,6 +219,7 @@ class AuthProvider extends ChangeNotifier {
     await PrefsStorage.clearUserSessionPrefs();
     ExamRepository.instance.invalidateExams();
     OnlineQuizzesController.clearStaticCaches();
+    AiAssistantScreen.clearMessages();
     AuthImageCache.clear();
     themeProvider.clearOnLogout();
     _user = null;
@@ -229,8 +233,11 @@ class AuthProvider extends ChangeNotifier {
     if (_user == null) return;
     ExamRepository.instance.invalidateExams();
     OnlineQuizzesController.clearStaticCaches();
+    AiAssistantScreen.clearMessages();
     AuthImageCache.clear();
-    NotificationService.instance.unbindUser();
+    // الجلسة قد تكون منتهية (401) فـ /api/push/unregister قد يرفض،
+    // لكن إلغاء اشتراك المواضيع محلياً يظل ضرورياً، والخادم ينظّف ملكية الرمز عند تسجيل دخول مستخدم جديد.
+    await NotificationService.instance.unbindUser();
     themeProvider.clearOnLogout();
     _user = null;
     _botUsername = '';

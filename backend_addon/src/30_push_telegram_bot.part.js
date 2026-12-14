@@ -37,11 +37,49 @@ async function fcmSend(env, target, title, message, data = {}) {
     );
     if (r.ok) return { ok: true, dead: false };
     const txt = await r.text().catch(() => "");
-    const dead = r.status === 404 || /UNREGISTERED|registration-token-not-registered/i.test(txt);
+    const dead = r.status === 404 || /UNREGISTERED|registration-token-not-registered/i.test(txt) || (r.status === 400 && /INVALID_ARGUMENT/i.test(txt));
+    console.error(JSON.stringify({ level: "error", type: "fcm-error", status: r.status, dead, body: txt.slice(0, 200) }));
     return { ok: false, dead };
-  } catch (_) {
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", type: "fcm-error", status: 0, body: String((e && e.message) || e).slice(0, 200) }));
     return { ok: false, dead: false };
   }
+}
+async function googleSubHash(sub) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("google:" + String(sub || "")));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 40);
+}
+async function fcmTokenHash(token) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(token || "")));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 40);
+}
+async function sendPushToStaff(env, title, message, data = {}) {
+  if (!env.FIREBASE_KEY) return;
+  const targetKey = data ? [data.examId, data.student, data.room].filter(Boolean).join(":") : "";
+  if (targetKey && data && data.type) {
+    const ck = "staff_push:" + data.type + ":" + targetKey;
+    const hit = MEM.get(ck);
+    if (hit && hit.exp > Date.now()) return;
+    MEM.set(ck, { v: 1, exp: Date.now() + 120000 });
+  }
+  const docs = await fq(env, "fcm_staff", null, 20, false, ["tokens"]).catch(() => []);
+  await Promise.all(
+    docs.map(async (doc) => {
+      const tokens = Array.isArray(doc && doc.tokens) ? doc.tokens.filter((x) => typeof x === "string" && x.length >= 20) : [];
+      if (!tokens.length) return;
+      const deadTokens = [];
+      await Promise.all(
+        tokens.slice(0, 5).map(async (token) => {
+          const res = await fcmSend(env, { token }, title, message, data);
+          if (res.dead) deadTokens.push(token);
+        })
+      );
+      if (deadTokens.length) {
+        const alive = tokens.filter((t) => !deadTokens.includes(t));
+        await fset(env, "fcm_staff", doc.id, { tokens: alive, at: Date.now() }).catch(() => {});
+      }
+    })
+  );
 }
 async function sendPushToStudent(env, studentCode, title, message, data = {}, userDoc = null) {
   if (!env.FIREBASE_KEY || !studentCode) return;
@@ -103,7 +141,8 @@ async function subState(env, id) {   // حالة ورقة الطالب: منته
   SUBP.set(id, p);
   try { return await p; } finally { SUBP.delete(id); }
 }
-async function handle(env, update) {
+async function handle(_env, _update) {
+  return;
   const msg = update.message;
   if (!msg || !msg.from || !msg.chat) return;
   const uid = String(msg.from.id);
@@ -138,10 +177,10 @@ async function health(env) {
   const tFs = Date.now();
   try { await fset(env, "_test", "ping", { t: new Date().toISOString() }); r.firestore = "ok"; } catch (e) { r.firestore = "error: " + String(e.message).slice(0, 120); }
   r.firestoreMs = Date.now() - tFs;
-  const tTg = Date.now();
-  try { const x = await (await tg(env, "getMe")).json(); r.telegram = x.ok ? "ok" : "error: " + String(x.description).slice(0, 80); } catch (e) { r.telegram = "error"; }
-  r.telegramMs = Date.now() - tTg;
-  try { const x = await (await tg(env, "getWebhookInfo")).json(); r.webhook = x.ok ? x.result.url || "(none)" : "error"; } catch (e) { r.webhook = "error"; }
+  if (!env.FIREBASE_KEY) { r.fcm = "error: missing FIREBASE_KEY"; } else { try { await getToken(env); r.fcm = "ok"; } catch (e) { r.fcm = "error: " + String((e && e.message) || e).slice(0, 120); } }
+  r.telegram = "disabled (FCM active)";
+  r.telegramMs = 0;
+  r.webhook = "disabled";
   r.cache = { memSize: MEM.size, infSize: INF.size, erruSize: ERRU.size, idempSize: IDEMP.size };
   r.circuits = cbSnapshot();
   return r;

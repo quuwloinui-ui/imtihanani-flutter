@@ -219,7 +219,8 @@
     return J({ ok: true, monthlyCode });
   }
   if (p === "/api/subscription/redeem" && req.method === "POST") {
-    if (!ipRate("redeem|" + A.c, 10, 60000)) return bad("محاولات كثيرة، انتظر قليلاً", 429);
+    const rLims = [{ k: "redeem|" + A.c, max: 5 }, { k: "redeem_ip|" + (req.headers.get("CF-Connecting-IP") || "x"), max: 10 }];
+    if (!ipRate("redeem|" + A.c, 10, 60000) || await rlBlocked(env, rLims)) return bad("محاولات كثيرة، انتظر 10 دقائق", 429);
     const inputCode = String(body.code || "").trim().toUpperCase();
     if (!inputCode) return bad("أدخل رمز التفعيل الذي أرسله لك المدير");
     const u = await fget(env, "usr", A.c);
@@ -227,11 +228,11 @@
     const ac = await fget(env, "actcode", inputCode);
     const redemptionId = inputCode + "_" + A.c;
     if (ac) {
-      if (ac.used === true || (ac.targetUser && !sameCode(ac.targetUser, A.c))) return bad("رمز التفعيل غير صحيح أو مخصص لطالب آخر");
+      if (ac.used === true || (ac.targetUser && !sameCode(ac.targetUser, A.c))) { await rlFail(env, rLims); return bad("رمز التفعيل غير صحيح أو مخصص لطالب آخر"); }
     } else {
       const expected = String(u.monthlyCode || "").trim().toUpperCase();
       if (!expected || u.monthlyCodeUsed === true || expected !== inputCode) {
-        return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً");
+        { await rlFail(env, rLims); return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً"); }
       }
     }
     const nx = addMonth(Date.now());
@@ -259,11 +260,151 @@
   if (p === "/api/account/delete" && req.method === "POST") {
     if (A.r !== "student") return bad("حذف الحساب الذاتي متاح للطلاب فقط", 403);
     const u = await fget(env, "usr", A.c);
-    if (u && u.tgid) await fdel(env, "tgu", u.tgid).catch(() => {});
+    if (u && u.gsub) {
+      const gh = await googleSubHash(u.gsub);
+      await fset(env, "trial_guard", gh, {
+        trialEnd: Number(u.trialEnd || 0),
+        subEnd: Number(u.subEnd || 0),
+        locked: Boolean(u.locked),
+        deletedAt: Date.now(),
+      });
+    }
+
+    const wDel = (col, id) => (root) => ({ delete: root + col + "/" + eid(id) });
+    const wMaskUpd = (col, id, upd) => (root) => ({
+      update: { name: root + col + "/" + eid(id), fields: encF(upd) },
+      updateMask: { fieldPaths: Object.keys(upd) },
+    });
+
+    const [
+      subs, sentMsgs, dmMsgs, objs, qzRes, subReqs,
+      fReqFrom, fReqTo, actCodes, mems, chlFrom, chlTo, srms, myFrnd,
+    ] = await Promise.all([
+      fq(env, "sub", [["code", A.c]], 20000),
+      fq(env, "msg", [["c", A.c]], 20000),
+      fq(env, "msg", [["room", "d_" + A.c]], 20000),
+      fq(env, "obj", [["code", A.c]], 20000),
+      fq(env, "qzs", [["code", A.c]], 20000),
+      fq(env, "subreq", [["code", A.c]], 20000),
+      fq(env, "frndreq", [["fromCode", A.c]], 20000),
+      fq(env, "frndreq", [["toCode", A.c]], 20000),
+      fq(env, "actcode", [["targetUser", A.c]], 20000),
+      fq(env, "mem", [["student", A.c]], 20000),
+      fq(env, "chl", [["fromCode", A.c]], 20000),
+      fq(env, "chl", [["toCode", A.c]], 20000),
+      fq(env, "srm", null, 20000),
+      fget(env, "frnd", A.c),
+    ]);
+
+    const r2Keys = [];
+    const writes = [];
+
+    for (const sb of subs) {
+      for (const rawP of (Array.isArray(sb.pages) ? sb.pages : [])) {
+        const ref = String(rawP || "").split("|")[0];
+        if (!ref) continue;
+        if (ref.startsWith("p/")) r2Keys.push(ref);
+        else if (ref.startsWith("f/")) writes.push(wDel("pgi", ref.slice(2)));
+        else writes.push(wDel("pgi", ref));
+      }
+      writes.push(wDel("sub", sb.id));
+      if (sb.exam) { bust("subs:" + sb.exam); bust("rank:" + sb.exam); }
+      bust("sub:" + sb.id);
+    }
+
+    const seenMsgIds = new Set();
+    for (const m of [...sentMsgs, ...dmMsgs]) {
+      if (!m || !m.id || seenMsgIds.has(m.id)) continue;
+      seenMsgIds.add(m.id);
+      if (m.img) writes.push(wDel("cimg", String(m.img)));
+      writes.push(wDel("msg", m.id));
+      if (m.room) bust("chat:" + m.room);
+    }
+
+    for (const o of objs) {
+      writes.push(wDel("obj", o.id));
+      if (o.exam) bust("objs:" + o.exam);
+    }
+
+    for (const q of qzRes) writes.push(wDel("qzs", q.id));
+    bust("qzm:" + A.c); bust("quiz:");
+
+    for (const sr of subReqs) writes.push(wDel("subreq", sr.id));
+
+    const seenFrIds = new Set();
+    for (const fr of [...fReqFrom, ...fReqTo]) {
+      if (!fr || !fr.id || seenFrIds.has(fr.id)) continue;
+      seenFrIds.add(fr.id);
+      writes.push(wDel("frndreq", fr.id));
+    }
+
+    for (const ac of actCodes) writes.push(wDel("actcode", ac.id));
+    for (const m of mems) writes.push(wDel("mem", m.id));
+
+    if (u && Array.isArray(u.fcmTokens)) {
+      for (const tok of u.fcmTokens) {
+        if (typeof tok === "string" && tok) {
+          const th = await fcmTokenHash(tok);
+          writes.push(wDel("fcm_dev", th));
+        }
+      }
+    }
+
+    const seenChl = new Set();
+    for (const ch of [...chlFrom, ...chlTo]) {
+      if (!ch || !ch.id || seenChl.has(ch.id)) continue;
+      seenChl.add(ch.id);
+      const upd = {};
+      if (sameCode(ch.fromCode, A.c)) upd.fromName = "حساب محذوف";
+      if (sameCode(ch.toCode, A.c)) upd.toName = "حساب محذوف";
+      if (Object.keys(upd).length) writes.push(wMaskUpd("chl", ch.id, upd));
+    }
+
+    for (const rm of srms) {
+      if (!rm || !rm.id) continue;
+      let changed = false;
+      const upd = {};
+      if (sameCode(rm.hostCode, A.c) && rm.hostName !== "حساب محذوف") {
+        upd.hostName = "حساب محذوف";
+        changed = true;
+      }
+      if (Array.isArray(rm.members) && rm.members.some((m) => m && sameCode(m.code, A.c))) {
+        upd.members = rm.members.map((m) => (m && sameCode(m.code, A.c) ? { ...m, name: "حساب محذوف" } : m));
+        changed = true;
+      }
+      if (Array.isArray(rm.pending) && rm.pending.some((m) => m && sameCode(m.code, A.c))) {
+        upd.pending = rm.pending.filter((m) => m && !sameCode(m.code, A.c));
+        changed = true;
+      }
+      if (changed) writes.push(wMaskUpd("srm", rm.id, upd));
+    }
+
+    if (myFrnd && Array.isArray(myFrnd.list)) {
+      const friendCodes = myFrnd.list
+        .map((x) => lc(x && typeof x === "object" ? x.code : x))
+        .filter((fc) => fc && !sameCode(fc, A.c));
+      const friendDocs = await fbatchGet(env, "frnd", friendCodes);
+      for (const doc of friendDocs) {
+        if (!doc || !doc.id || !Array.isArray(doc.list)) continue;
+        const filtered = doc.list.filter((x) => !sameCode(x && typeof x === "object" ? x.code : x, A.c));
+        if (filtered.length !== doc.list.length) {
+          writes.push(wMaskUpd("frnd", doc.id, { list: filtered }));
+        }
+      }
+    }
+
+    if (u && u.tgid) writes.push(wDel("tgu", u.tgid));
+    writes.push(wDel("frnd", A.c));
+    writes.push(wDel("prf", A.c));
+    writes.push(wDel("ai_prof", A.c));
+
+    if (env.R2 && r2Keys.length) {
+      await Promise.all(r2Keys.map((k) => env.R2.delete(k)));
+    }
+    for (let i = 0; i < writes.length; i += 400) {
+      await fcommit(env, writes.slice(i, i + 400));
+    }
     await fdel(env, "usr", A.c);
-    await fdel(env, "frnd", A.c).catch(() => {});
-    await fdel(env, "prf", A.c).catch(() => {});
-    await fdel(env, "ai_prof", A.c).catch(() => {});
     bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
     return clearSessionResponse();
   }
@@ -271,22 +412,42 @@
     if (A.r === "guest") return bad("غير مسموح للضيف", 403);
     const token = String(body.token || "").trim();
     if (token.length < 20 || token.length > 512 || /\s/.test(token)) return bad("رمز الإشعارات غير صالح");
+    const th = await fcmTokenHash(token);
+    const prev = await fget(env, "fcm_dev", th).catch(() => null);
+    if (prev && prev.code && prev.code !== A.c) {
+      if (prev.role === "owner" || prev.role === "admin") {
+        const pd = await fget(env, "fcm_staff", prev.code, ["tokens"]).catch(() => null);
+        if (pd && Array.isArray(pd.tokens) && pd.tokens.includes(token)) {
+          await fset(env, "fcm_staff", prev.code, { tokens: pd.tokens.filter((x) => x !== token), at: Date.now() }).catch(() => {});
+        }
+      } else {
+        const pu = await fget(env, "usr", prev.code, ["fcmTokens"]).catch(() => null);
+        if (pu && Array.isArray(pu.fcmTokens) && pu.fcmTokens.includes(token)) {
+          await fupd(env, "usr", prev.code, { fcmTokens: pu.fcmTokens.filter((x) => x !== token) }).catch(() => {});
+        }
+      }
+    }
     if (A.r === "owner" || A.r === "admin") {
       const d = await fget(env, "fcm_staff", A.c, ["tokens"]).catch(() => null);
       const cur = Array.isArray(d && d.tokens) ? d.tokens.filter((x) => typeof x === "string" && x !== token) : [];
       await fset(env, "fcm_staff", A.c, { tokens: [token, ...cur].slice(0, 5), at: Date.now() });
+      await fset(env, "fcm_dev", th, { code: A.c, role: A.r, at: Date.now() }).catch(() => {});
       return J({ ok: true });
     }
     const u = await fget(env, "usr", A.c, ["fcmTokens"]);
     if (!u) return bad("الحساب غير موجود", 404);
     const cur = Array.isArray(u.fcmTokens) ? u.fcmTokens.filter((x) => typeof x === "string" && x !== token) : [];
     await fupd(env, "usr", A.c, { fcmTokens: [token, ...cur].slice(0, 5) });
+    await fset(env, "fcm_dev", th, { code: A.c, role: A.r, at: Date.now() }).catch(() => {});
     return J({ ok: true });
   }
   if (p === "/api/push/unregister" && req.method === "POST") {
     if (A.r === "guest") return J({ ok: true });
     const token = String(body.token || "").trim();
     if (!token) return J({ ok: true });
+    const th = await fcmTokenHash(token);
+    const prev = await fget(env, "fcm_dev", th).catch(() => null);
+    if (prev && prev.code === A.c) await fdel(env, "fcm_dev", th).catch(() => {});
     if (A.r === "owner" || A.r === "admin") {
       const d = await fget(env, "fcm_staff", A.c, ["tokens"]).catch(() => null);
       if (d && Array.isArray(d.tokens) && d.tokens.includes(token)) {

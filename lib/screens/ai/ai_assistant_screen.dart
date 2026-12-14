@@ -25,6 +25,8 @@ import '../../widgets/status_tag.dart';
 class AiAssistantScreen extends StatefulWidget {
   const AiAssistantScreen({super.key});
 
+  static void clearMessages() => _AiAssistantScreenState._persistedMessages.clear();
+
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
 }

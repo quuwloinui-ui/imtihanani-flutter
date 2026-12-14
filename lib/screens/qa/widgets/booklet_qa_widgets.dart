@@ -321,20 +321,13 @@ class BankInteractiveDashboard extends StatelessWidget {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: active
-                        ? tint.withValues(alpha: 0.18)
+                        ? tint.withValues(alpha: 0.14)
                         : colors.surface,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: active ? tint : colors.border,
-                      width: active ? 1.8 : 1.0,
+                      width: active ? 1.5 : 1.0,
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: tint.withValues(alpha: active ? 0.14 : 0.04),
-                        blurRadius: active ? 10 : 4,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1345,12 +1338,11 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
       alignment: Alignment.topCenter,
       children: [
         Card(
-          elevation: 2,
-          shadowColor: c.primary.withValues(alpha: 0.12),
+          elevation: 0,
           margin: const EdgeInsets.only(bottom: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: BorderSide(color: c.primary.withValues(alpha: 0.22)),
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: c.border),
           ),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1358,14 +1350,13 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (_cheerMessage != null)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 280),
+                  Container(
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 7),
                     decoration: BoxDecoration(
                       color: c.okBg.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: c.ok.withValues(alpha: 0.3)),
                     ),
                     child: Text(
@@ -1380,54 +1371,37 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                   ),
             Row(
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: c.primarySoft,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.emoji_events_rounded,
-                          size: 15, color: c.primary),
-                      const SizedBox(width: 5),
-                      Text(
-                        '$currentNum / $total',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: c.primary,
-                        ),
-                      ),
-                    ],
+                Text(
+                  'سؤال $currentNum من $total',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: c.primary,
                   ),
                 ),
                 const SizedBox(width: 8),
                 if (ctrl.srsDueCount > 0)
                   InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(16),
                     onTap: () => ctrl.setSrsDueOnly(!ctrl.srsDueOnly),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+                    child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
+                          horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: ctrl.srsDueOnly ? c.ok : c.okBg,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(16),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.repeat_rounded,
-                              size: 14,
+                              size: 13,
                               color: ctrl.srsDueOnly ? Colors.white : c.ok),
                           const SizedBox(width: 4),
                           Text(
                             '${ctrl.srsDueCount} للإعادة',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                               color: ctrl.srsDueOnly ? Colors.white : c.ok,
                             ),
@@ -1439,7 +1413,7 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                 const Spacer(),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: TweenAnimationBuilder<double>(
@@ -1447,24 +1421,14 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                   begin: 0,
                   end: total > 0 ? (currentNum / total).clamp(0.0, 1.0) : 0.0,
                 ),
-                duration: const Duration(milliseconds: 350),
+                duration: const Duration(milliseconds: 300),
                 curve: Curves.easeOutCubic,
                 builder: (_, val, __) => LinearProgressIndicator(
                   value: val,
-                  minHeight: 6,
+                  minHeight: 5,
                   backgroundColor: c.border.withValues(alpha: 0.45),
                   valueColor: AlwaysStoppedAnimation<Color>(c.primary),
                 ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: LinearProgressIndicator(
-                value: total > 0 ? (currentNum / total).clamp(0.0, 1.0) : 0.0,
-                minHeight: 7,
-                backgroundColor: c.primarySoft,
-                color: c.primary,
               ),
             ),
             const SizedBox(height: 12),
@@ -1523,18 +1487,39 @@ class _SoloChallengeQuestionCardState extends State<SoloChallengeQuestionCard> {
                   final selected = _answerMode == m.$1;
                   return Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: ChoiceChip(
-                      selected: selected,
-                      avatar: Icon(m.$3,
-                          size: 16,
-                          color: selected ? c.onPrimary : c.primary),
-                      label: Text(m.$2,
-                          style: const TextStyle(
-                              fontSize: 12, fontWeight: FontWeight.w700)),
-                      visualDensity: VisualDensity.compact,
-                      onSelected: answered
+                    child: InkWell(
+                      onTap: answered
                           ? null
-                          : (_) => setState(() => _answerMode = m.$1),
+                          : () => setState(() => _answerMode = m.$1),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: selected ? c.primarySoft : c.bg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: selected ? c.primary : c.border,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(m.$3,
+                                size: 15,
+                                color: selected ? c.primary : c.muted),
+                            const SizedBox(width: 5),
+                            Text(
+                              m.$2,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: selected ? c.primary : c.text,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   );
                 }).toList(),

@@ -224,6 +224,18 @@ class SelfTestController extends ChangeNotifier {
         return;
       }
       if (checking || result != null) return;
+      if (LocalBankExporter.isLocalQuestionId(q.id) || q.correctIndex >= 0) {
+        final res = LocalBankExporter.gradeLocalBankAnswer(q, choice: selectedMcq);
+        final sc = (res['score'] as num?)?.toInt() ?? 0;
+        totalPoints += sc;
+        result = (
+          correct: res['correct'] == true,
+          score: sc,
+          feedback: (res['feedback'] ?? '').toString(),
+        );
+        _notify();
+        return;
+      }
       checking = true;
       _notify();
       try {

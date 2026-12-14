@@ -18,7 +18,8 @@ import 'widgets/chat_colors.dart';
 import 'widgets/chat_screen_view.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
+  final String? initialRoomId;
+  const ChatScreen({super.key, this.initialRoomId});
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -36,6 +37,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final user = context.read<AuthProvider>().user!;
     _controller = ChatScreenController(
       role: user.role,
+      initialRoomId: widget.initialRoomId,
       chatProvider: context.read<ChatProvider>(),
       onError: _showError,
       onScrollToBottom: _scrollToBottom,

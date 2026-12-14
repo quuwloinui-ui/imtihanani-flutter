@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'core/config/app_config.dart';
+import 'core/navigation/app_nav.dart';
 import 'core/utils/app_log.dart';
 import 'core/utils/remote_error_reporter.dart';
 import 'core/theme/app_theme.dart';
@@ -99,12 +100,11 @@ class _ImtihananiAppState extends State<ImtihananiApp> {
       AuthRepository.instance.onUnauthorized = () {
         auth.forceLogout(theme);
       };
-      try {
-        await NotificationService.instance.init();
-      } catch (e, st) {
+      NotificationService.instance.init().catchError((Object e, StackTrace st) {
         AppLog.error('notifications.init', e, st);
-      }
+      });
       await auth.boot(theme);
+      if (!mounted) return;
       if (auth.isLoggedIn) {
         uq.restoreQueue();
       }
@@ -118,6 +118,7 @@ class _ImtihananiAppState extends State<ImtihananiApp> {
     final customHex = themeProv.themeHex.isEmpty ? null : themeProv.themeHex;
 
     return MaterialApp(
+      navigatorKey: AppNav.navigatorKey,
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar', 'IQ'),

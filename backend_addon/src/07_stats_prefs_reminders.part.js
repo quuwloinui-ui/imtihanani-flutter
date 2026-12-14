@@ -38,7 +38,7 @@ function prefsClean(b) {
   return o;
 }
 const objView = (o) => (o ? { q: o.q == null ? -1 : o.q, text: o.text || "", status: o.status || "open", reply: o.reply || "", at: o.at || 0, n: o.n || 1 } : null);
-async function say(env, u, t) { if (!u || !u.tgid) return false; try { return (await tg(env, "sendMessage", { chat_id: u.tgid, text: t })).ok; } catch (e) { return false; } }
+async function say(_env, _u, _t) { return false; }
 const fmtT = (t) => { try { return new Date(t).toLocaleTimeString("ar-IQ", { timeZone: "Asia/Baghdad", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
 async function reminders(env) {
   const now = Date.now(), M = 60000;

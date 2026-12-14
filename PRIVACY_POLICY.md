@@ -4,19 +4,21 @@
 يحترم تطبيق **امتحاناني** خصوصية المستخدمين ويلتزم بحماية بياناتهم وفق معايير Google Play.
 
 ## 1. البيانات التي نجمعها
-- **الاسم الكامل وعنوان البريد الإلكتروني (Google Sign-In):** يُستخدم لإنشاء حساب الطالب، التحقق من الهوية، وتفعيل فترة التجربة المجانية والاشتراك.
+- **الاسم الكامل وعنوان البريد الإلكتروني (Google Sign-In):** يُستخدم لإنشاء حساب الطالب، التحقق من الهوية، وإدارة فترة التجربة المجانية والاشتراك.
 - **صور أوراق الإجابات والأسئلة:** يرفعها الطالب طوعاً لتسليم الامتحانات أو لاستخدام المساعد الذكي في تصحيح الأسئلة.
-- **معرّف الإشعارات (OneSignal / Push Token):** يُستخدم حصراً لإرسال تنبيهات الامتحانات، النتائج، وتحديات المسابقات.
+- **معرّف الإشعارات (Firebase Cloud Messaging / FCM Push Token):** يُستخدم حصراً لإرسال تنبيهات الامتحانات، النتائج، الدردشة، وتحديات المسابقات.
 - **المحافظة ونتائج المسابقات:** لتحديد الترتيب في لوحة المتصدرين والمطابقة في التحديات.
+- **تقارير الأعطال غير الشخصية (`client-error`):** تُرسل عند حدوث عطل تقني في وضع الإصدار دون بيانات شخصية للمساعدة في استقرار التطبيق.
 
 ## 2. استخدام البيانات ومشاركتها
-- لا نبيع أو نؤجر بيانات المستخدمين لأي جهة خارجية.
-- تُرسل الصور أو النصوص المرسلة إلى المساعد الذكي إلى واجهة Gemini API للمعالجة التعليمية فقط، ولا تُستخدم لإعلانات مخصصة.
-- تُحفظ البيانات في خوادم مؤمنة (Cloudflare Workers + Google Cloud Firestore) مع تشفير النقل عبر HTTPS.
+- لا نبيع أو نؤجر بيانات المستخدمين لأي جهة خارجية، ولا نعرض إعلانات مخصصة.
+- تُرسل الصور أو النصوص المقدَّمة إلى المساعد الذكي إلى واجهة **Gemini API** للمعالجة التعليمية فقط.
+- تُحفظ البيانات في خوادم مؤمنة (Cloudflare Workers وGoogle Cloud Firestore وCloudflare R2) مع تشفير النقل عبر HTTPS.
 
 ## 3. الاحتفاظ بالبيانات وحذف الحساب
-- يُحتفظ ببيانات الحساب طوال فترة استخدام الطالب للتطبيق، وبحد أقصى مقترح 60 يوماً لصور التسليمات بعد انتهاء الامتحان.
-- **حق الحذف الفوري:** يمكن للطالب حذف حسابه وبياناته الشخصية نهائياً في أي وقت من داخل التطبيق عبر: **حسابي ← حذف الحساب** (نقطة النهاية `POST /api/account/delete`).
+- يُحتفظ ببيانات الحساب طوال فترة استخدام الطالب للتطبيق، وبحد أقصى مقترح 60 يوماً لصور التسليمات بعد انتهاء الامتحان، ويُحذف رمز الإشعارات (FCM Token) فوراً عند تسجيل الخروج أو حذف الحساب أو عند انتهاء صلاحيته.
+- **حق الحذف الفوري:** يمكن للطالب حذف حسابه وبياناته (التسليمات وصورها، الرسائل، الاعتراضات، نتائج المسابقات، وطلبات الاشتراك والصداقة) نهائياً من داخل التطبيق عبر: **حسابي ← حذف الحساب** (`POST /api/account/delete`)، مع إخفاء اسمه في تحديات المسابقات وغرف الدراسة.
+- **ما يُحتفظ به بعد الحذف:** يُحتفظ فقط بتجزئة تشفيرية غير قابلة للعكس (`SHA-256`) لمعرّف Google (`trial_guard`) مع حالة التجربة والاشتراك لمنع تكرار التجربة المجانية أو استغلال الحذف.
 
 ## 4. جهة التواصل
 للاستفسارات أو طلبات الخصوصية وحذف البيانات:
@@ -32,17 +34,19 @@ Last Updated: December 2026
 ## 1. Data We Collect
 - **Full Name & Google Email Address (via Google Sign-In):** Used for account creation, authentication, and managing the 3-hour free trial and monthly subscription.
 - **Answer Sheet & Question Images:** Uploaded voluntarily by the student for exam submissions or AI study assistance.
-- **Notification Identifier (OneSignal Push Token):** Used strictly to deliver exam reminders, grading results, and quiz challenge notifications.
+- **Notification Identifier (Firebase Cloud Messaging / FCM Push Token):** Used strictly to deliver exam reminders, grading results, chat alerts, and quiz challenge notifications.
 - **Governorate & Quiz Scores:** Used for the monthly leaderboard and challenge matchmaking.
+- **Non-Personal Crash Reports (`client-error`):** Sent in release mode on technical errors without personal identifiers to improve app stability.
 
 ## 2. How We Use & Share Data
 - We do **not** sell or rent user data to third parties, and we do not show personalized ads.
-- Content submitted to the AI assistant is processed via Gemini API solely for educational assistance.
-- All data is transmitted over HTTPS and stored securely in Cloudflare Workers and Google Cloud Firestore.
+- Content submitted to the AI assistant is processed via **Gemini API** solely for educational assistance.
+- All data is transmitted over HTTPS and stored securely in Cloudflare Workers, Google Cloud Firestore, and Cloudflare R2.
 
 ## 3. Data Retention & Account Deletion
-- Account data is retained while the account is active (with a recommended 60-day retention policy for exam page images).
-- **In-App Account Deletion:** Users can permanently delete their account and personal records at any time from inside the app via **Account (حسابي) → Delete Account (حذف الحساب)** (`POST /api/account/delete`).
+- Account data is retained while the account is active (with a recommended 60-day retention policy for exam page images). The FCM push token is deleted immediately upon logout, account deletion, or token expiration.
+- **In-App Account Deletion:** Users can permanently delete their account and records (exam submissions and images, messages, objections, quiz scores, and subscription/friend requests) at any time from inside the app via **Account (حسابي) → Delete Account (حذف الحساب)** (`POST /api/account/delete`), with names anonymized in challenge and study-room histories.
+- **Retained After Deletion:** Only a one-way cryptographic `SHA-256` hash of the Google account identifier (`trial_guard`) with trial/subscription status is retained to prevent free-trial abuse.
 
 ## 4. Contact
 For privacy inquiries or data deletion requests, contact the administrator on Telegram: `@Mostfai0`.

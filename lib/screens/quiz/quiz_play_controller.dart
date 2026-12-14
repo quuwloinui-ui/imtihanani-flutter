@@ -36,6 +36,7 @@ class QuizPlayController extends ChangeNotifier {
   int elapsedSec = 0;
   int remainingSec = 0;
   Timer? _timer;
+  Timer? _resultPollTimer;
   bool submitting = false;
   bool finished = false;
   int finalScore = 0;
@@ -51,7 +52,7 @@ class QuizPlayController extends ChangeNotifier {
 
   void init() {
     answers = List<dynamic>.filled(quiz.questions.length, null);
-    remainingSec = challengeId != null ? 10 * 60 : quiz.mins * 60;
+    remainingSec = challengeId != null ? (quiz.mins > 0 ? quiz.mins : 10) * 60 : quiz.mins * 60;
     if (challengeId == null) {
       final nowMs = authProvider.nowMs();
       final windowSec =
@@ -166,8 +167,12 @@ class QuizPlayController extends ChangeNotifier {
         finished = true;
         submitting = false;
         _notify();
-        if (ch != null && ch.winnerCode == myCode) {
+        if (ch != null &&
+            ch.winnerCode.isNotEmpty &&
+            ch.winnerCode.toLowerCase() == myCode.toLowerCase()) {
           onCelebrate();
+        } else if (ch != null && ch.winnerCode.isEmpty) {
+          _startResultPoll();
         }
       } else if (LocalBankExporter.isLocalQuizId(quiz.id)) {
         final localRes = LocalBankExporter.gradeLocalOnlineQuiz(quiz, answers);
@@ -218,6 +223,32 @@ class QuizPlayController extends ChangeNotifier {
     } catch (e, st) {
       AppLog.error('quiz.submit', e, st);
       if (!_disposed) {
+        if (challengeId != null) {
+          try {
+            final statusRes = await _repository.challengeStatus(challengeId!);
+            if (!_disposed && statusRes['challenge'] is Map) {
+              final ch = ChallengeModel.fromJson(
+                  Map<String, dynamic>.from(statusRes['challenge']));
+              final myCode = authProvider.user?.code ?? '';
+              final isFrom =
+                  ch.fromCode.toLowerCase() == myCode.toLowerCase();
+              final serverScore = isFrom ? ch.fromScore : ch.toScore;
+              if (serverScore != null ||
+                  ch.winnerCode.isNotEmpty ||
+                  ch.status == 'forfeited' ||
+                  ch.status == 'ended' ||
+                  ch.status == 'completed') {
+                challengeResult = ch;
+                finalScore = serverScore ?? finalScore;
+                finished = true;
+                submitting = false;
+                _notify();
+                if (ch.winnerCode.isEmpty) _startResultPoll();
+                return;
+              }
+            }
+          } catch (_) {}
+        }
         if (remainingSec > 0) _startTimer();
         submitting = false;
         _notify();
@@ -250,10 +281,39 @@ class QuizPlayController extends ChangeNotifier {
     }
   }
 
+  void _startResultPoll() {
+    if (challengeId == null) return;
+    _resultPollTimer?.cancel();
+    _resultPollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      refreshChallengeResult();
+    });
+  }
+
+  Future<void> refreshChallengeResult() async {
+    if (_disposed || challengeId == null) return;
+    try {
+      final res = await _repository.challengeStatus(challengeId!);
+      if (_disposed || res['challenge'] is! Map) return;
+      final ch = ChallengeModel.fromJson(
+          Map<String, dynamic>.from(res['challenge']));
+      challengeResult = ch;
+      final myCode = authProvider.user?.code ?? '';
+      if (ch.winnerCode.isNotEmpty ||
+          (ch.fromScore != null && ch.toScore != null)) {
+        _resultPollTimer?.cancel();
+        if (ch.winnerCode.toLowerCase() == myCode.toLowerCase()) {
+          onCelebrate();
+        }
+      }
+      _notify();
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _resultPollTimer?.cancel();
     super.dispose();
   }
 }

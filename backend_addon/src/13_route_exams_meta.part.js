@@ -1,9 +1,20 @@
 // @ts-check
   if (p === "/api/boot") {
+    const needUser = !["owner", "admin", "guest"].includes(A.r);
+    const needMyGroups = A.r === "teacher" || A.r === "group_admin";
+    const [u, gl, bot, staffGroups] = await Promise.all([
+      needUser ? fget(env, "usr", A.c) : Promise.resolve(null),
+      groups(env),
+      botName(env),
+      needMyGroups ? myGroupIds(env, A) : Promise.resolve([]),
+    ]);
     let me = { code: A.c, name: A.n, role: A.r, grd: "", tg: false };
-    if (!["owner", "admin", "guest"].includes(A.r)) { const u = await fget(env, "usr", A.c); if (!u || isLocked(u)) return bad("الحساب غير متاح", 401); me = pub(u); }
-    const gl = await groups(env); const mg = me.role === "student" ? sg(me) : (me.role === "teacher" || me.role === "group_admin") ? await myGroupIds(env, A) : []; me.gname = gl.filter((x) => mg.includes(x.id)).map((x) => x.name).join("، ");
-    return sessionResponse({ user: me, now: Date.now(), bot: await botName(env) }, await mkToken(env, { c: A.c, r: A.r, n: A.n, e: (me.role === "student" && Number(me.exp) > 0) ? Math.min(Date.now() + SESSION_MS, Number(me.exp)) : Date.now() + SESSION_MS, pv: A.pv })); // تجديد الجلسة عند كل فتح
+    if (needUser) { if (!u || isLocked(u)) return bad("الحساب غير متاح", 401); me = pub(u); }
+    const mg = me.role === "student" ? sg(me) : needMyGroups ? staffGroups : [];
+    me.gname = gl.filter((x) => mg.includes(x.id)).map((x) => x.name).join("، ");
+    const now = Date.now();
+    const exp = (me.role === "student" && Number(me.exp) > 0) ? Math.min(now + SESSION_MS, Number(me.exp)) : now + SESSION_MS;
+    return sessionResponse({ user: me, now, bot }, await mkToken(env, { c: A.c, r: A.r, n: A.n, e: exp, pv: A.pv })); // تجديد الجلسة عند كل فتح
   }
   if (p === "/api/exams") {
     if (isStaff && url.searchParams.get("fresh") === "1") bust("exams"); // الإدارة بعد إضافة/حذف: اقرأ من القاعدة مباشرة (كاش كل نسخة من الخادم منفصل)

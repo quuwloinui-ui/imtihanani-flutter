@@ -49,6 +49,7 @@ class OnlineQuizzesController extends ChangeNotifier {
   List<ChallengeModel> _challenges = [];
   List<Map<String, dynamic>> _friends = [];
   List<Map<String, dynamic>> _incomingFriendRequests = [];
+  List<Map<String, dynamic>> _outgoingFriendRequests = [];
   int friendsSubTab = 0; // 0: طلبات اللعب والأصدقاء, 1: طلبات الصداقة
   Map<String, dynamic>? _monthlyLeaderboard;
   bool loading = false;
@@ -61,6 +62,7 @@ class OnlineQuizzesController extends ChangeNotifier {
   List<ChallengeModel> get challenges => _challenges;
   List<Map<String, dynamic>> get friends => _friends;
   List<Map<String, dynamic>> get incomingFriendRequests => _incomingFriendRequests;
+  List<Map<String, dynamic>> get outgoingFriendRequests => _outgoingFriendRequests;
   Map<String, dynamic>? get monthlyLeaderboard => _monthlyLeaderboard;
 
   void _notify() {
@@ -103,6 +105,10 @@ class OnlineQuizzesController extends ChangeNotifier {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+      final outgoingFr = ((results[3]['outgoing'] as List?) ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       final localQuizzes = LocalBankExporter.localOnlineQuizzes();
       final existingIds = quizzes.map((q) => q.id).toSet();
       final deleted = _deletedQuizIds();
@@ -116,6 +122,7 @@ class OnlineQuizzesController extends ChangeNotifier {
       _challenges = challenges;
       _friends = friends;
       _incomingFriendRequests = incomingFr;
+      _outgoingFriendRequests = outgoingFr;
       loading = false;
       _notify();
     } catch (error, stack) {
@@ -153,9 +160,22 @@ class OnlineQuizzesController extends ChangeNotifier {
     if (index == 3 && _monthlyLeaderboard == null) loadMonthlyLeaderboard();
   }
 
-  Future<Map<String, dynamic>> randomChallenge(String quizId, String prov) {
-    return QuizRepository.instance
-        .randomChallenge({'quizId': quizId, 'prov': prov});
+  Future<Map<String, dynamic>> randomChallenge(
+    String quizId,
+    String prov, {
+    OnlineQuizModel? customQuiz,
+  }) {
+    final effectiveQuizId = (customQuiz != null && customQuiz.questions.isNotEmpty)
+        ? 'custom_${customQuiz.subject}_${customQuiz.mins}'
+        : quizId;
+    final body = <String, dynamic>{'quizId': effectiveQuizId, 'prov': prov};
+    if (customQuiz != null && customQuiz.questions.isNotEmpty) {
+      body['quizTitle'] = customQuiz.title;
+      body['subject'] = customQuiz.subject;
+      body['mins'] = customQuiz.mins;
+      body['qs'] = customQuiz.questions.map((q) => q.toJson()).toList();
+    }
+    return QuizRepository.instance.randomChallenge(body);
   }
 
   void selectFriendsSubTab(int index) {
@@ -163,15 +183,16 @@ class OnlineQuizzesController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> sendFriendRequest(String code) async {
-    await QuizRepository.instance.requestFriend(code);
+  Future<Map<String, dynamic>> sendFriendRequest(String code) async {
+    final res = await QuizRepository.instance.requestFriend(code);
     await load();
+    return res;
   }
 
   Future<void> respondFriendRequest(String fromCode, bool accept) async {
     final prevReqs = List<Map<String, dynamic>>.from(_incomingFriendRequests);
     _incomingFriendRequests = _incomingFriendRequests
-        .where((r) => (r['fromCode'] ?? r['code'] ?? '').toString() != fromCode)
+        .where((r) => (r['fromCode'] ?? r['code'] ?? '').toString().toLowerCase() != fromCode.toLowerCase())
         .toList();
     _notify();
     try {
@@ -193,9 +214,19 @@ class OnlineQuizzesController extends ChangeNotifier {
     _notify();
   }
 
-  Future<Map<String, dynamic>> createChallenge(String toCode, String quizId) {
-    return QuizRepository.instance
-        .createChallenge({'toCode': toCode, 'quizId': quizId});
+  Future<Map<String, dynamic>> createChallenge(
+    String toCode,
+    String quizId, {
+    OnlineQuizModel? customQuiz,
+  }) {
+    final body = <String, dynamic>{'toCode': toCode, 'quizId': quizId};
+    if (customQuiz != null && customQuiz.questions.isNotEmpty) {
+      body['quizTitle'] = customQuiz.title;
+      body['subject'] = customQuiz.subject;
+      body['mins'] = customQuiz.mins;
+      body['qs'] = customQuiz.questions.map((q) => q.toJson()).toList();
+    }
+    return QuizRepository.instance.createChallenge(body);
   }
 
   Future<void> respondChallenge(String id, bool accept) async {

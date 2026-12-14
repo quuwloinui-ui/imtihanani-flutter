@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../core/utils/telegram_launcher.dart';
@@ -63,6 +64,53 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
           children: [
             SubscriptionStatusBanner(colors: c, isActive: isActive, code: code),
             const SizedBox(height: 16),
+            if (AppConfig.isPlayBuild)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.info_outline_rounded, color: c.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isActive ? 'حالة الحساب' : 'تفعيل الحساب',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: c.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        isActive
+                            ? 'حسابك فعّال حالياً. يمكنك الضغط على زر التحديث أدناه للتحقق من أحدث حالة لحسابك.'
+                            : 'انتهت فترة التجربة المجانية. يرجى مراجعة الإدارة لتفعيل حسابك ثم اضغط على زر التحديث أدناه.',
+                        style: TextStyle(fontSize: 13.5, color: c.muted, height: 1.5),
+                      ),
+                      const SizedBox(height: 14),
+                      OutlinedButton.icon(
+                        onPressed: _ctrl.refreshing ? null : _ctrl.refresh,
+                        icon: _ctrl.refreshing
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.refresh_rounded),
+                        label: const Text('تحديث حالة الحساب'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(18),
@@ -214,6 +262,7 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
                 ),
               ),
             ),
+            ],
           ],
         );
       },

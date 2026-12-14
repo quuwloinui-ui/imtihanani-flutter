@@ -466,7 +466,7 @@ class LocalBankExporter {
     final clampedMins = [5, 10, 15, 30].contains(durationMins)
         ? durationMins
         : durationMins.clamp(5, 30);
-    final targetCount = [10, 15, 30].contains(questionCount)
+    final targetCount = [10, 15, 20, 30].contains(questionCount)
         ? questionCount
         : questionCount.clamp(10, 30);
     final subjectItems = kMinisterialQuestions2027
@@ -575,8 +575,8 @@ class LocalBankExporter {
     );
   }
 
-  /// توليد تحديات أونلاين محلية من بنك الأسئلة لجميع المواد السبعة (كاملة حسب الفصل، بمدة 30 دقيقة)
-  static List<OnlineQuizModel> localOnlineQuizzes() {
+  /// توليد تحديات أونلاين محلية من بنك الأسئلة لجميع المواد السبعة (15 سؤال عشوائي مختلط لكل موضوع)
+  static List<OnlineQuizModel> localOnlineQuizzes({int sampleCount = 15}) {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final quizzes = <OnlineQuizModel>[];
     for (var sIdx = 0; sIdx < allSevenSubjects.length; sIdx++) {
@@ -590,25 +590,23 @@ class LocalBankExporter {
       var idx = 0;
       for (final entry in byChapter.entries) {
         idx++;
-        final qs = entry.value.map((item) {
-          return QuizQuestionModel(
-            type: 'written',
-            text: item.question,
-            correctIndex: -1,
-            modelAnswer: item.answer,
-            points: 10,
-            explanation: item.answer,
-          );
-        }).toList();
-        if (qs.isEmpty) continue;
+        if (entry.value.isEmpty) continue;
+        final built = buildCustomOnlineQuiz(
+          subject: subj,
+          chapters: [entry.key],
+          fullChapter: false,
+          durationMins: 10,
+          questionCount: sampleCount.clamp(10, 20),
+          mode: 'mixed',
+        );
         quizzes.add(OnlineQuizModel(
           id: '${localQuizPrefix}s${sIdx}_ch$idx',
-          title: 'تحدي $subj — ${entry.key} (${qs.length} سؤال)',
+          title: 'تحدي $subj — ${entry.key}',
           subject: subj,
           start: nowMs - 60000,
-          mins: 30,
+          mins: 10,
           ended: false,
-          questions: qs,
+          questions: built.questions,
         ));
       }
     }

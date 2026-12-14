@@ -46,6 +46,7 @@ Future<void> openTelegramDirect(
               const ClipboardData(text: '@${AppConstants.adminTelegramHandle}'),
             );
             Navigator.pop(ctx);
+            if (!context.mounted) return;
             showAppToast(
               context,
               'تم نسخ المعرف @${AppConstants.adminTelegramHandle}',

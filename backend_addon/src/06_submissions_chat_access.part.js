@@ -53,7 +53,7 @@ async function notifyGrade(env, u, ex, total, scores, comment) {
   let t = "📊 تم تصحيح امتحانك: " + ex.title + "\n\n🏷 الدرجة: " + total + " / " + max + "\n";
   t += ex.qs.map((q, i) => "• " + q.n + ": " + scores[i] + " / " + q.max).join("\n");
   if (comment) t += "\n\n📝 ملاحظة المصحح: " + comment;
-  try { await tg(env, "sendMessage", { chat_id: u.tgid, text: t }); return true; } catch (e) { return false; }
+  return false;
 }
 
 

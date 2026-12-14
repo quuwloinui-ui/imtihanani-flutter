@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/status_tag.dart';
 
@@ -58,16 +59,22 @@ class SubscriptionStatusBanner extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            isActive ? 'اشتراكك فعّال' : 'انتهت فترة التجربة (3 ساعات)',
+            isActive
+                ? (AppConfig.isPlayBuild ? 'حسابك فعّال' : 'اشتراكك فعّال')
+                : 'انتهت فترة التجربة (3 ساعات)',
             style: TextStyle(
                 fontSize: 20, fontWeight: FontWeight.w800, color: colors.text),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 6),
           Text(
-            isActive
-                ? 'يمكنك تجديد اشتراكك الشهري في أي وقت أو متابعة حالة حسابك.'
-                : 'حسابك مسجّل بشكل طبيعي، لكن جميع المميزات مقفلة حالياً. فعّل اشتراكك الشهري (30 يوماً) لفتح الامتحانات، المسابقات، الملازم، والمساعد الذكي.',
+            AppConfig.isPlayBuild
+                ? (isActive
+                    ? 'حسابك مفعّل ويمكنك استخدام جميع مميزات التطبيق.'
+                    : 'حسابك مسجّل بشكل طبيعي، لكن المميزات مقفلة حالياً. يرجى مراجعة الإدارة لتفعيل حسابك.')
+                : (isActive
+                    ? 'يمكنك تجديد اشتراكك الشهري في أي وقت أو متابعة حالة حسابك.'
+                    : 'حسابك مسجّل بشكل طبيعي، لكن جميع المميزات مقفلة حالياً. فعّل اشتراكك الشهري (30 يوماً) لفتح الامتحانات، المسابقات، الملازم، والمساعد الذكي.'),
             style: TextStyle(fontSize: 13.5, color: colors.muted, height: 1.5),
             textAlign: TextAlign.center,
           ),

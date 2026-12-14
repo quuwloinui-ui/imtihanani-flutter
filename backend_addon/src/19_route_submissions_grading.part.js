@@ -60,13 +60,17 @@
     });
     if (ann.reduce((a, x) => a + x.length, 0) > 700000) return bad("التأشيرات كبيرة جداً، قلل الرسم");
     const u = await fget(env, "usr", c);
+    const prevSub = await fget(env, "sub", sid(e, c), ["graded"]).catch(() => null);
+    const wasGraded = !!(prevSub && prevSub.graded);
     const comment = String(body.comment || "").slice(0, 1000);
     await fupd(env, "sub", sid(e, c), { exam: e, code: c, name: u ? u.name : "", scores, total, comment, ann, graded: true, gradedBy: A.c, gradedAt: Date.now() });
     bust("subs:" + e); bust("rank:" + e); bust("sub:" + sid(e, c));
     if (typeof ex.avg === "number") { try { await fupd(env, "exm", e, { avg: null }); AVGP.delete(e); bust("exams"); } catch (x) { /* اختياري */ } } // المتوسط المحفوظ يصبح قديماً بعد كل تصحيح جديد فيُعاد حسابه
     await audit(env, A, "submission.grade", { exam: e, code: c, total });
     const sent = await notifyGrade(env, u, ex, total, scores, comment);
-    await sendPushToStudent(env, c, "🎉 صدرت درجتك في " + ex.title, "حصلت على " + total + " — افتح التطبيق لمشاهدة ورقتك مصحّحة", { type: "grade", examId: e }, u);
+    if (!wasGraded) {
+      await sendPushToStudent(env, c, "🎉 صدرت درجتك في " + ex.title, "حصلت على " + total + " — افتح التطبيق لمشاهدة ورقتك مصحّحة", { type: "grade", examId: e }, u);
+    }
     return J({ ok: true, total, sent, tg: !!(u && u.tgid) });
   }
   if (p === "/api/img") {
@@ -89,9 +93,6 @@
       if (!d || !d.d) return new Response("not found", { status: 404 });
       return new Response(b64bytes(d.d), { headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
     }
-    if (!env.BOT_TOKEN) return new Response("not found", { status: 404 }); // صفحات قديمة كانت عبر تليكرام
-    const fp = await memo("fp:" + fid, 3000000, async () => { const j = await (await tg(env, "getFile", { file_id: fid })).json(); if (!j.ok) throw new Error("getFile"); return j.result.file_path; });
-    const f = await fetch("https://api.telegram.org/file/bot" + env.BOT_TOKEN + "/" + fp);
-    return new Response(f.body, { headers: { "content-type": f.headers.get("content-type") || "image/jpeg", "cache-control": "no-store" } });
+    return new Response("not found", { status: 404 }); // تم إيقاف بوت التليكرام
   }
 

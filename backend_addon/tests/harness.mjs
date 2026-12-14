@@ -61,13 +61,27 @@ export function makeDb() {
       }
       return R(200, out.slice(0, sq.limit || 1e9));
     }
+    if (rel === ":batchGet") {
+      const out = [];
+      for (const full of body.documents || []) {
+        const k = decodeURIComponent(String(full).split("/documents/")[1] || "");
+        if (store.has(k)) out.push({ found: docRes(k) });
+        else out.push({ missing: full });
+      }
+      return R(200, out);
+    }
     if (rel === ":commit") {
       for (const w of body.writes) {
+        if (w.delete) continue;
         const k = w.update.name.split("/documents/")[1];
         if (w.currentDocument && w.currentDocument.exists === false && store.has(k)) return R(409, { error: "ALREADY_EXISTS" });
       }
       for (const w of body.writes) {
-        const k = w.update.name.split("/documents/")[1];
+        if (w.delete) {
+          store.delete(decodeURIComponent(w.delete.split("/documents/")[1]));
+          continue;
+        }
+        const k = decodeURIComponent(w.update.name.split("/documents/")[1]);
         const cur = store.get(k) || {};
         const nf = fields(w.update.fields);
         for (const t of w.updateTransforms || []) {

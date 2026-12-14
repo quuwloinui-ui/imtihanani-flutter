@@ -66,7 +66,7 @@ flutter analyze --no-fatal-infos
 flutter test --coverage
 flutter build apk --debug
 ```
-يفرض `.github/workflows/ci.yml` تغطية أسطر لا تقل عن 60%، ويفحص مطابقة `_worker.js` لـ `src/` تلقائياً عند كل push. يتطلب بناء `release` وجود `android/key.properties` ومفتاح رفع صحيح؛ لا يوجد مسار لتوقيع release بمفتاح debug.
+يشغّل `.github/workflows/ci.yml` اختبارات الخادم وفحص مطابقة `_worker.js` لـ `src/` وفحص الأنواع (`npm run typecheck`) وتحليل Flutter واختباراته مع التغطية (`flutter test --coverage`) تلقائياً عند كل push (دون فرض حد تغطية آلي في CI حالياً). يتطلب بناء `release` وجود `android/key.properties` ومفتاح رفع صحيح؛ لا يوجد مسار لتوقيع release بمفتاح debug.
 
 في تحقق المرحلة الثانية استُخدم Flutter 3.29.3 وDart 3.7.2؛ نجح `flutter pub get` و`dart format --output=none --set-exit-if-changed .` و`flutter analyze` بدون ملاحظات، ونجح اختبار الوحدة الأساسي `14/14`. يلزم توفر Android SDK لتشغيل `flutter build apk --debug`. إذا انهار `frontend_server` عند اختبارات Widget الكبيرة، أعد التشغيل في بيئة Flutter كاملة بعد تنظيف `.dart_tool` و`build`، ولا تعتبر النتيجة تغطية نهائية قبل نجاح `flutter test --coverage`.
 
@@ -107,8 +107,6 @@ wrangler pages secret put WEBHOOK_SECRET --project-name chem-exam
 wrangler pages secret put BOT_USERNAME --project-name chem-exam
 wrangler pages secret put GEMINI_API_KEY --project-name chem-exam
 wrangler pages secret put GOOGLE_SERVER_CLIENT_ID --project-name chem-exam   # مطلوب: معرّف عميل Google (Web). عدة معرّفات مفصولة بفواصل. بدونه يُرفض تسجيل Google
-wrangler pages secret put ONESIGNAL_APP_ID --project-name chem-exam
-wrangler pages secret put ONESIGNAL_API_KEY --project-name chem-exam
 ```
 
 بعد النشر افحص:
@@ -117,17 +115,30 @@ wrangler pages secret put ONESIGNAL_API_KEY --project-name chem-exam
 curl --fail https://chem-exam.pages.dev/api/health
 ```
 
-## 8. Firestore في مشروع chem-exam
+## 8. Firestore و FCM في مشروع chem-exam-288a9
 
-`firebase.json` و`.firebaserc` و`firestore.rules` و`firestore.indexes.json` جاهزة. القواعد تمنع كل وصول مباشر من تطبيقات العملاء، والخادم فقط يستخدم حساب الخدمة عبر `FIREBASE_KEY`.
+`firebase.json` و`.firebaserc` و`firestore.rules` و`firestore.indexes.json` جاهزة (المشروع الفعلي هو `chem-exam-288a9` كما في `.firebaserc`). القواعد تمنع كل وصول مباشر من تطبيقات العملاء، والخادم فقط يستخدم حساب الخدمة عبر `FIREBASE_KEY`.
 
 ```bash
 firebase login
-firebase use chem-exam
+firebase use chem-exam-288a9
 firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-أنشئ حساب خدمة بصلاحية `Cloud Datastore User` فقط، ثم ضعه في `FIREBASE_KEY` عبر Pages Secret. لا ترفع ملف JSON إلى المستودع. لتدوير المفتاح، أنشئ مفتاحًا جديدًا، حدّث السر، اختبر `/api/health`، ثم احذف المفتاح القديم من Google Cloud Console.
+### صلاحيات حساب الخدمة (Service Account) و FCM
+1. في **Google Cloud Console** لمشروع `chem-exam-288a9`، فعّل **Firebase Cloud Messaging API**.
+2. أنشئ حساب خدمة بصلاحيتي:
+   - `Cloud Datastore User` (للوصول إلى Firestore)
+   - `Firebase Cloud Messaging API Admin` (لإرسال إشعارات FCM HTTP v1)
+3. ضع ملف JSON في `FIREBASE_KEY` عبر Pages Secret ولا ترفعه إلى المستودع. لتدوير المفتاح: أنشئ مفتاحًا جديدًا، حدّث السر، افحص `/api/health` (تحقّق أن `fcm: "ok"`), ثم احذف المفتاح القديم.
+
+### إشعارات iOS (APNs و GoogleService-Info.plist)
+- من **Apple Developer Portal → Keys** أنشئ مفتاح **APNs (`.p8`)** وارفعه في **Firebase Console → Project Settings → Cloud Messaging → Apple app configuration** مع `Key ID` و`Team ID`.
+- أضف تطبيق iOS في Firebase بحزمة `com.imtihanani.app` وحمّل `GoogleService-Info.plist` وضعه في `ios/Runner/GoogleService-Info.plist` (أو كسر `GOOGLE_SERVICE_INFO_PLIST_BASE64` في GitHub Actions). ملفا `ios/Runner/Runner.entitlements` و`UIBackgroundModes` (`remote-notification`) مهيّآن مسبقاً.
+
+### بصمة التوقيع (SHA-1 / SHA-256) وتقييد مفتاح API
+- سجّل بصمات **SHA-1** و**SHA-256** (لكل من مفتاح الرفع upload key ومفتاح Google Play App Signing) في **Firebase Console → Project Settings → Your apps (`com.imtihanani.app`)** ثم أعد تنزيل `google-services.json` لكي يعمل تسجيل Google على Android دون الخطأ `10`.
+- قيّد مفتاح `API key` الموجود في `google-services.json` من **Google Cloud Console → APIs & Services → Credentials** بحزمة التطبيق `com.imtihanani.app` وبصمة SHA-1.
 
 سياسة الاحتفاظ المقترحة للتسليمات هي 60 يومًا. عند اعتمادها، أضف حقل Firestore باسم `expireAt` من نوع Timestamp إلى كل تسليم جديد، فعّل TTL لهذا الحقل، وتأكد من حذف ملفات الصفحات المقابلة من R2 أو `pgi` قبل حذف وثيقة التسليم. لا يُفعّل TTL وحده قبل إضافة تنظيف الملفات التابعة حتى لا تبقى بيانات يتيمة.
 
@@ -137,7 +148,7 @@ firebase deploy --only firestore:rules,firestore:indexes
 
 - `BASE_URL`
 - `GOOGLE_SERVER_CLIENT_ID`
-- `ONESIGNAL_APP_ID`
+- `GOOGLE_SERVICES_JSON_BASE64` *(اختياري — يُكتب كـ `android/app/google-services.json` وقت البناء؛ البناء بدونه ينجح لكن دون إشعارات FCM)*
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
 - `ANDROID_KEYSTORE_BASE64`

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 class AppNav {
   AppNav._();
 
+  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
   /// يفتح شاشة جديدة ويعيد القيمة الممررة عند الإغلاق (إن وُجدت).
   static Future<dynamic> push(
     BuildContext context,

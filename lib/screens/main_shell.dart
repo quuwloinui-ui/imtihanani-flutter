@@ -60,6 +60,7 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final user = context.read<AuthProvider>().user;
       final role = user?.role ?? 'student';
       final tabs = _tabsFor(role);

@@ -28,6 +28,23 @@ class ApiClient implements ApiGateway {
   final Random _rng = Random();
   final Map<String, Future<Map<String, dynamic>>> _inFlightGets = {};
   final Map<String, Future<Map<String, dynamic>>> _inFlightPosts = {};
+  final Map<String, ({Map<String, dynamic> data, DateTime exp})> _getCache = {};
+  int _cacheEpoch = 0;
+
+  static bool _isCacheableGet(String path) {
+    if (path.contains('fresh=1')) return false;
+    final clean = path.split('?').first;
+    return clean == 'quizzes' ||
+        clean == 'friends' ||
+        clean == 'challenges' ||
+        clean == 'news' ||
+        clean == 'exams' ||
+        clean == 'bank/qa' ||
+        clean == 'quiz/leaderboard' ||
+        clean == 'quiz/monthly-leaderboard' ||
+        clean == 'study-rooms' ||
+        clean == 'subscription/status';
+  }
 
   /// آمن عند الاستدعاء المتزامن من أكثر من مكان (يُنفَّذ مرة واحدة فقط)
   Future<void> init() => _initFuture ??= _doInit().catchError((Object e, StackTrace st) {
@@ -39,10 +56,13 @@ class ApiClient implements ApiGateway {
     final instance = Dio(
       BaseOptions(
         baseUrl: '${AppConfig.baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/',
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 30),
-        sendTimeout: const Duration(seconds: 30),
-        headers: {'content-type': 'application/json'},
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 20),
+        sendTimeout: const Duration(seconds: 20),
+        headers: {
+          'content-type': 'application/json',
+          if (AppConfig.isPlayBuild) 'X-Play-Build': '1',
+        },
         validateStatus: (s) => s != null && s < 600,
       ),
     );
@@ -65,17 +85,37 @@ class ApiClient implements ApiGateway {
 
   Future<void> clearCookies() async {
     _unauthorizedInFlight = false;
+    _cacheEpoch++;
+    _getCache.clear();
+    _inFlightGets.clear();
     await clearPersistentCookies();
   }
 
   /// طلبات القراءة GET مع إعادة محاولة آمنة (429 / 5xx / انقطاع مؤقت) لتفادي أخطاء الضغط العالي
   @override
   Future<Map<String, dynamic>> get(String path) {
-    final existing = _inFlightGets[path];
+    if (_isCacheableGet(path)) {
+      final hit = _getCache[path];
+      if (hit != null && hit.exp.isAfter(DateTime.now())) {
+        return Future.value(hit.data);
+      }
+    }
+    final epoch = _cacheEpoch;
+    final inFlightKey = '$epoch|$path';
+    final existing = _inFlightGets[inFlightKey];
     if (existing != null) return existing;
-    final fut = _doGet(path);
-    _inFlightGets[path] = fut;
-    fut.whenComplete(() => _inFlightGets.remove(path));
+    final fut = _doGet(path).then((res) {
+      if (_isCacheableGet(path) && epoch == _cacheEpoch) {
+        if (_getCache.length > 60) _getCache.clear();
+        _getCache[path] = (
+          data: res,
+          exp: DateTime.now().add(const Duration(seconds: 10)),
+        );
+      }
+      return res;
+    });
+    _inFlightGets[inFlightKey] = fut;
+    fut.whenComplete(() => _inFlightGets.remove(inFlightKey));
     return fut;
   }
 
@@ -87,7 +127,7 @@ class ApiClient implements ApiGateway {
         final status = res.statusCode ?? 500;
         if ((status == 429 || status >= 500) && attempt < 2) {
           await Future.delayed(
-            Duration(milliseconds: 350 * (1 << attempt) + _rng.nextInt(300)),
+            Duration(milliseconds: 150 * (1 << attempt) + _rng.nextInt(120)),
           );
           continue;
         }
@@ -98,7 +138,7 @@ class ApiClient implements ApiGateway {
                 e.type == DioExceptionType.receiveTimeout ||
                 e.type == DioExceptionType.connectionError)) {
           await Future.delayed(
-            Duration(milliseconds: 350 * (1 << attempt) + _rng.nextInt(300)),
+            Duration(milliseconds: 150 * (1 << attempt) + _rng.nextInt(120)),
           );
           continue;
         }
@@ -112,6 +152,8 @@ class ApiClient implements ApiGateway {
   @override
   Future<Map<String, dynamic>> post(String path,
       [Map<String, dynamic>? body]) {
+    _cacheEpoch++;
+    _getCache.clear();
     String key;
     try {
       key = '$path|${jsonEncode(body ?? const <String, dynamic>{})}';
@@ -143,6 +185,8 @@ class ApiClient implements ApiGateway {
     Uint8List bytes, {
     String contentType = 'image/jpeg',
   }) async {
+    _cacheEpoch++;
+    _getCache.clear();
     await init();
     try {
       final res = await dio.post(

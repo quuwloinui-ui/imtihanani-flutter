@@ -5,4 +5,3 @@ pages_build_output_dir = "."
 
 # Add R2 bindings here only after the bucket is created and its name is confirmed.
 # Secrets are configured with `wrangler pages secret put` and are never committed.
-

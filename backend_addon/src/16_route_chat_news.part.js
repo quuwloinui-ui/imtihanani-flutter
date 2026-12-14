@@ -51,10 +51,11 @@
     const id = pid(); await fset(env, "msg", id, { room, n: A.n, r: A.r, c: A.c, t, at: Date.now(), img: img || undefined }); bust("chat:" + room);
     if (A.r === "student" && /^d_/.test(room)) { // عدّاد رسائل الطالب لإظهار شارة «رسائل جديدة» عند المصحح/المدير
       try { await fcommit(env, [(root) => ({ update: { name: root + "rmu/" + eid(room), fields: encF({ at: Date.now() }) }, updateMask: { fieldPaths: ["at"] }, updateTransforms: [{ fieldPath: "su", increment: { integerValue: "1" } }] })]); bust("unr"); } catch (e) { /* اختياري */ }
+      await sendPushToStaff(env, "💬 رسالة جديدة من طالب", A.n + ": " + (t ? t.slice(0, 100) : "📷 صورة جديدة"), { type: "chat", room }).catch(() => {});
     } else if (STAFF.includes(A.r) && /^d_/.test(room)) {
       await sendPushToStudent(env, room.slice(2), "💬 رسالة جديدة من " + A.n, t ? t.slice(0, 120) : "📷 أرسل صورة جديدة", { type: "chat", room }).catch(() => {});
     } else if (STAFF.includes(A.r) && /^g_/.test(room)) {
-      await sendPushToTopic(env, "group_" + room.slice(2), "💬 " + A.n, t ? t.slice(0, 120) : "📷 رسالة جديدة في المجموعة", { type: "chat", room }).catch(() => {});
+      await sendPushToTopic(env, "group_" + room.slice(2), "💬 رسالة جديدة في المجموعة", "افتح التطبيق لقراءة الرسالة الجديدة.", { type: "chat", room }).catch(() => {});
     }
     return J({ ok: true });
   }

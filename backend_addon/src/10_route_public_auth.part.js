@@ -56,12 +56,17 @@ async function api(env, req, url) {
     }
     if (!u) {
       const now = Date.now();
-      const trialEnd = now + TRIAL_MS;
+      const gh = await googleSubHash(fullSub);
+      const guard = await fget(env, "trial_guard", gh).catch(() => null);
+      const trialEnd = guard ? Number(guard.trialEnd || 0) : now + TRIAL_MS;
+      const subEnd = guard ? Number(guard.subEnd || 0) : 0;
+      const locked = guard ? Boolean(guard.locked) : false;
+      const exp = Math.max(trialEnd, subEnd);
       u = {
         id: code, code, gsub: fullSub, name: String(gj.name || gj.email || "طالب Google").slice(0, 60),
-        email: String(gj.email || ""), role: "student", gids: [], locked: false,
+        email: String(gj.email || ""), role: "student", gids: [], locked,
         prov: String(body.prov || "").slice(0, 40),
-        trialEnd, subEnd: 0, exp: trialEnd, at: now,
+        trialEnd, subEnd, exp, at: now,
       };
       await fset(env, "usr", code, u);
       bust("stu");

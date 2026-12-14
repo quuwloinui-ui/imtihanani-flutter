@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/data/local_bank_exporter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../widgets/status_tag.dart';
@@ -121,20 +122,34 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                       color: colors.text),
                 ),
                 const SizedBox(height: 14),
-                if (q.type == 'fill' || q.type == 'written')
-                  TextField(
-                    controller: _textCtrl,
-                    maxLines: q.type == 'written' ? 4 : 1,
-                    onChanged: controller.setTextAnswer,
-                    decoration: InputDecoration(
-                      labelText: q.type == 'fill'
-                          ? 'اكتب الناتج النهائي أو الكلمة المناسبة…'
-                          : 'اكتب الناتج النهائي فقط (للمسائل الرياضية) أو إجابتك…',
-                      helperText: 'في الأسئلة الرياضية والحسابية يكفي كتابة الناتج النهائي فقط — وسيظهر الحل الكامل بعد التسليم.',
-                      helperMaxLines: 2,
-                      alignLabelWithHint: true,
-                    ),
-                  )
+                if (q.type == 'fill' || q.type == 'written') ...[
+                  Builder(
+                    builder: (_) {
+                      final isCalc = LocalBankExporter.isCalculationQuestion(
+                        controller.quiz.subject,
+                        q.text,
+                        q.modelAnswer,
+                      );
+                      return TextField(
+                        controller: _textCtrl,
+                        maxLines: q.type == 'written' ? 4 : 1,
+                        onChanged: controller.setTextAnswer,
+                        decoration: InputDecoration(
+                          labelText: isCalc
+                              ? 'اكتب الناتج النهائي فقط…'
+                              : (q.type == 'fill'
+                                  ? 'اكتب الكلمة أو العبارة المناسبة…'
+                                  : 'اكتب إجابتك هنا بوضوح…'),
+                          helperText: isCalc
+                              ? 'في المسائل الرياضية والحسابية يكفي كتابة الناتج النهائي فقط — وسيظهر الحل الكامل بعد التسليم.'
+                              : 'سيُصحَّح جوابك وتظهر الإجابة النموذجية الكاملة بعد التسليم.',
+                          helperMaxLines: 2,
+                          alignLabelWithHint: true,
+                        ),
+                      );
+                    },
+                  ),
+                ]
                 else if (q.type == 'tf')
                   Row(
                     children: [
@@ -212,14 +227,32 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                           ),
                           child: Row(
                             children: [
-                              Icon(
-                                selected == i
-                                    ? Icons.radio_button_checked
-                                    : Icons.radio_button_unchecked,
-                                color: selected == i
-                                    ? colors.primary
-                                    : colors.muted,
-                                size: 20,
+                              Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: selected == i
+                                      ? colors.primary
+                                      : colors.surface,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: selected == i
+                                        ? colors.primary
+                                        : colors.border,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    const ['أ', 'ب', 'ج', 'د', 'هـ', 'و'][i < 6 ? i : 5],
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: selected == i
+                                          ? colors.onPrimary
+                                          : colors.muted,
+                                    ),
+                                  ),
+                                ),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -233,6 +266,9 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                                   ),
                                 ),
                               ),
+                              if (selected == i)
+                                Icon(Icons.check_circle_rounded,
+                                    color: colors.primary, size: 20),
                             ],
                           ),
                         ),
@@ -290,9 +326,12 @@ class QuizResultView extends StatelessWidget {
   Widget build(BuildContext context) {
     final ch = controller.challengeResult;
     if (controller.challengeId != null && ch != null) {
+      final myLow = myCode.toLowerCase();
       final bothDone = ch.fromScore != null && ch.toScore != null;
-      final won = bothDone && ch.winnerCode == myCode;
-      final draw = bothDone && ch.winnerCode == 'DRAW';
+      final isForfeited = ch.status == 'forfeited' && ch.winnerCode.isNotEmpty;
+      final isEnded = ch.winnerCode.isNotEmpty || bothDone;
+      final won = isEnded && ch.winnerCode.toLowerCase() == myLow;
+      final draw = isEnded && ch.winnerCode == 'DRAW';
 
       return ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -303,13 +342,17 @@ class QuizResultView extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    !bothDone
+                    !isEnded
                         ? '⏳ تم تسجيل نتيجتك!'
                         : (won
-                            ? '🏆 مبروك! فزت بالتحدي'
+                            ? (isForfeited
+                                ? '🏆 مبروك! فزت بالانسحاب'
+                                : '🏆 مبروك! فزت بالتحدي')
                             : (draw
                                 ? '🤝 تعادل!'
-                                : '💪 حظاً أوفر في المرة القادمة')),
+                                : (isForfeited
+                                    ? '🏳️ انتهت الجولة بالانسحاب'
+                                    : '💪 حظاً أوفر في المرة القادمة'))),
                     style: const TextStyle(
                         fontSize: 19, fontWeight: FontWeight.w700),
                   ),
@@ -340,10 +383,16 @@ class QuizResultView extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (!bothDone) ...[
+                  if (!isEnded) ...[
                     const SizedBox(height: 12),
-                    Text('بانتظار إكمال صديقك للتحدي لإعلان الفائز.',
+                    Text('بانتظار إكمال المنافس للتحدي (يتحدث تلقائياً)…',
                         style: TextStyle(color: colors.muted, fontSize: 13)),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: controller.refreshChallengeResult,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('تحديث النتيجة الآن'),
+                    ),
                   ],
                 ],
               ),

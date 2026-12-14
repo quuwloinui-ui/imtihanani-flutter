@@ -38,7 +38,7 @@ class SecureStorage {
       return fallbackPrefs?.getString(key) ?? '';
     } catch (e, st) {
       AppLog.error('secure_storage.read', e, st);
-      return fallbackPrefs?.getString(key) ?? '';
+      return '';
     }
   }
 

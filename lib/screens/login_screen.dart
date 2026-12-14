@@ -1,4 +1,5 @@
 import '../core/utils/telegram_launcher.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/config/app_config.dart';
@@ -12,6 +13,7 @@ import '../models/dream_radar_model.dart';
 import '../providers/auth_provider.dart';
 import '../providers/dream_radar_provider.dart';
 import '../widgets/dream_profession_picker.dart';
+import '../widgets/legal_docs_sheet.dart';
 
 class LoginScreen extends StatefulWidget {
   final String? initialError;
@@ -29,8 +31,11 @@ class _LoginScreenState extends State<LoginScreen>
   DreamProfession _selectedProf = kIraqiDreamProfessions.first;
   bool _loading = false;
   bool _showStaffLogin = false;
+  bool _acceptedTerms = false;
   String? _error;
   late final AnimationController _floatCtrl;
+  late final TapGestureRecognizer _termsTap;
+  late final TapGestureRecognizer _privacyTap;
 
   @override
   void initState() {
@@ -40,14 +45,34 @@ class _LoginScreenState extends State<LoginScreen>
       vsync: this,
       duration: const Duration(milliseconds: 4500),
     )..repeat(reverse: true);
+    _termsTap = TapGestureRecognizer()..onTap = () => _openLegalDoc(LegalDocType.terms);
+    _privacyTap = TapGestureRecognizer()..onTap = () => _openLegalDoc(LegalDocType.privacy);
   }
 
   @override
   void dispose() {
+    _termsTap.dispose();
+    _privacyTap.dispose();
     _floatCtrl.dispose();
     _codeCtrl.dispose();
     _nameCtrl.dispose();
     super.dispose();
+  }
+
+  void _openLegalDoc(LegalDocType type) {
+    LegalDocsSheet.show(
+      context,
+      type,
+      onAccept: () {
+        if (!mounted) return;
+        setState(() {
+          _acceptedTerms = true;
+          if (_error != null && _error!.contains('شروط الاستخدام')) {
+            _error = null;
+          }
+        });
+      },
+    );
   }
 
   Future<void> _submitStaff() async {
@@ -78,15 +103,21 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _submitGoogle() async {
     if (_loading) return;
+    if (!_acceptedTerms) {
+      setState(() => _error =
+          'يرجى الموافقة على شروط الاستخدام وسياسة الخصوصية قبل التسجيل بحساب Google.');
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      PrefsStorage.setString(
+      await PrefsStorage.setString(
         DreamRadarProvider.pendingProfessionKey,
         _selectedProf.id,
       );
+      if (!mounted) return;
       await context.read<AuthProvider>().loginWithGoogle(
             context.read<ThemeProvider>(),
             prov: _selectedProv,
@@ -286,7 +317,87 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                             ),
                           ],
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => setState(() {
+                              _acceptedTerms = !_acceptedTerms;
+                              if (_acceptedTerms &&
+                                  _error != null &&
+                                  _error!.contains('شروط الاستخدام')) {
+                                _error = null;
+                              }
+                            }),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: _acceptedTerms
+                                    ? c.primarySoft.withValues(alpha: 0.45)
+                                    : c.bg,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: _acceptedTerms
+                                      ? c.primary.withValues(alpha: 0.6)
+                                      : c.border.withValues(alpha: 0.6),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Checkbox(
+                                    value: _acceptedTerms,
+                                    activeColor: c.primary,
+                                    visualDensity: VisualDensity.compact,
+                                    onChanged: (v) => setState(() {
+                                      _acceptedTerms = v ?? false;
+                                      if (_acceptedTerms &&
+                                          _error != null &&
+                                          _error!.contains('شروط الاستخدام')) {
+                                        _error = null;
+                                      }
+                                    }),
+                                  ),
+                                  Expanded(
+                                    child: Text.rich(
+                                      TextSpan(
+                                        style: TextStyle(
+                                          color: c.text,
+                                          fontSize: 12.5,
+                                          height: 1.5,
+                                        ),
+                                        children: [
+                                          const TextSpan(text: 'أوافق على '),
+                                          TextSpan(
+                                            text: 'شروط الاستخدام',
+                                            recognizer: _termsTap,
+                                            style: TextStyle(
+                                              color: c.primary,
+                                              fontWeight: FontWeight.w800,
+                                              decoration:
+                                                  TextDecoration.underline,
+                                            ),
+                                          ),
+                                          const TextSpan(text: ' و '),
+                                          TextSpan(
+                                            text: 'سياسة الخصوصية',
+                                            recognizer: _privacyTap,
+                                            style: TextStyle(
+                                              color: c.primary,
+                                              fontWeight: FontWeight.w800,
+                                              decoration:
+                                                  TextDecoration.underline,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
                           ElevatedButton.icon(
                             onPressed: _loading ? null : _submitGoogle,
                             icon: _loading
@@ -379,18 +490,59 @@ class _LoginScreenState extends State<LoginScreen>
                     '© جميع الحقوق محفوظة — منصة امتحاناني',
                     style: TextStyle(color: c.muted, fontSize: 12),
                   ),
-                  const SizedBox(height: 4),
-                  InkWell(
-                    onTap: () => openTelegramDirect(context),
-                    child: Text(
-                      'الإدارة والتفعيل: @${AppConstants.adminTelegramHandle}',
-                      style: TextStyle(
-                        color: c.primary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _openLegalDoc(LegalDocType.terms),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          child: Text(
+                            'شروط الاستخدام',
+                            style: TextStyle(
+                              color: c.primary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Text('•', style: TextStyle(color: c.muted, fontSize: 12)),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => _openLegalDoc(LegalDocType.privacy),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          child: Text(
+                            'سياسة الخصوصية',
+                            style: TextStyle(
+                              color: c.primary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (!AppConfig.isPlayBuild) ...[
+                    const SizedBox(height: 4),
+                    InkWell(
+                      onTap: () => openTelegramDirect(context),
+                      child: Text(
+                        'الإدارة والتفعيل: @${AppConstants.adminTelegramHandle}',
+                        style: TextStyle(
+                          color: c.primary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

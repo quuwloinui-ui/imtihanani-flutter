@@ -25,6 +25,7 @@
     if (old && (old.n || 1) >= 3) return bad("استهلكت الحد الأقصى لطلبات المراجعة");
     const o = { exam: e, code: A.c, name: s.name || A.n, q, text, at: Date.now(), status: "open", reply: "", n: (old ? old.n || 1 : 0) + 1 };
     await fset(env, "obj", sid(e, A.c), o); bust("objs:" + e);
+    await sendPushToStaff(env, "📝 اعتراض جديد", A.n + " قدّم اعتراضاً على الدرجة", { type: "objection", examId: e, student: A.c }).catch(() => {});
     return J({ ok: true, obj: objView(o) });
   }
   if (p === "/api/obj/reply" && req.method === "POST" && (A.r === "grader" || MGR.includes(A.r))) {
@@ -36,9 +37,10 @@
     if (!o) return bad("لا يوجد طلب", 404);
     if (o.status === "done") return bad("تم الرد على هذا الطلب مسبقاً", 409);
     await fupd(env, "obj", sid(e, c), { status: "done", reply, repliedBy: A.n, repAt: Date.now() }); bust("objs:" + e);
-    const ex = (await exams(env)).find((x) => x.id === e), u = await fget(env, "usr", c);
-    const sent = await say(env, u, "📩 رد على طلب مراجعة درجتك" + (ex ? " في امتحان: " + ex.title : "") + "\n\n" + reply);
-    return J({ ok: true, sent });
+    const [exList, u] = await Promise.all([exams(env), fget(env, "usr", c)]);
+    const ex = exList.find((x) => x.id === e);
+    const sent = await sendPushToStudent(env, c, "📩 رد على طلب مراجعة درجتك", (ex ? ex.title + ": " : "") + reply.slice(0, 120), { type: "objection_reply", examId: e }, u).catch(() => false);
+    return J({ ok: true, sent: !!sent });
   }
   if (p === "/api/rank") {
     const e = String(url.searchParams.get("exam")); const ex = await examGet(env, A, e);

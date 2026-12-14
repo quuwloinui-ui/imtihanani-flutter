@@ -12,7 +12,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 const helperSrc = src.slice(src.indexOf("// ===== دوال مساعدة للمسابقات"));
 // تُقيَّم مرة واحدة كما في الخادم الحقيقي (QLOCK مشترك على مستوى الملف)
-const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext, GEMINI_LATEST_TEXT_MODELS, GEMINI_LATEST_REASONING_MODELS, GEMINI_LATEST_IMAGE_MODELS, AI_INTENT_RULES, getGeminiModelChain, callGeminiWithFallback, detectIraqiSubject, getIraqiMinisterialProtocol, findRelevantMinisterialRefs, cleanAiReplyText, normArSimple };")();
+const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, sanitizeChallengeQuestions, publicChallenge, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext, GEMINI_LATEST_TEXT_MODELS, GEMINI_LATEST_REASONING_MODELS, GEMINI_LATEST_IMAGE_MODELS, AI_INTENT_RULES, getGeminiModelChain, callGeminiWithFallback, detectIraqiSubject, getIraqiMinisterialProtocol, findRelevantMinisterialRefs, cleanAiReplyText, normArSimple };")();
 function block(route) {
   const re = new RegExp('^if \\(p === "' + route.replace(/[/]/g, "\\/") + '"[^\\n]*\\{\\n[\\s\\S]*?^\\}\\n', "m");
   const m = src.match(re);
@@ -71,7 +71,7 @@ function makeEnv() {
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
-    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
+    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,sanitizeChallengeQuestions,publicChallenge,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });
@@ -785,4 +785,156 @@ test("detectIraqiSubject respects word boundaries and findRelevantMinisterialRef
   assert.equal(H.detectIraqiSubject("ما هو الحث الكهرومغناطيسي"), "الفيزياء");
   const refs = H.findRelevantMinisterialRefs("اشرح تاثير الايون المشترك", []);
   assert.ok(refs.length >= 1);
+});
+
+
+test("/api/challenge/create & /respond & /submit: supports custom 10/15/20 sampled questions without server qz doc", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("usr/u1", { name: "Ali", role: "student" });
+  ctx.db.set("usr/u2", { name: "Sara", role: "student" });
+  const customQs = Array.from({ length: 15 }, (_, i) => ({
+    type: i % 2 === 0 ? "mcq" : "tf",
+    t: `Question ${i + 1}`,
+    opts: i % 2 === 0 ? ["A", "B", "C", "D"] : ["صح", "خطأ"],
+    ans: i % 2 === 0 ? 1 : 0,
+    pts: 10,
+    exp: `Exp ${i + 1}`,
+  }));
+  const rCreate = await runner(ctx, "/api/challenge/create")({
+    A: student("u1"),
+    body: {
+      toCode: "u2",
+      quizId: "local_quiz_custom_15",
+      quizTitle: "تحدي الأحياء — 15 سؤال",
+      subject: "الأحياء",
+      mins: 10,
+      qs: customQs,
+    },
+  });
+  assert.equal(rCreate.status, 200);
+  const ch = rCreate.body.challenge;
+  assert.equal(ch.questionCount, 15);
+  assert.equal(ch.qs.length, 15);
+  assert.equal(ch.qs[0].ans, undefined, "must strip ans from client response");
+
+  const rRespond = await runner(ctx, "/api/challenge/respond")({
+    A: student("u2"),
+    body: { challengeId: ch.id, accept: true },
+  });
+  assert.equal(rRespond.status, 200);
+  assert.equal(rRespond.body.challenge.qs.length, 15);
+  assert.equal(rRespond.body.challenge.qs[0].ans, undefined);
+
+  const ansU1 = Array.from({ length: 15 }, (_, i) => (i % 2 === 0 ? 1 : 0)); // all 150 pts
+  const ansU2 = Array.from({ length: 15 }, () => 0); // partial
+  const sub1 = await runner(ctx, "/api/challenge/submit")({
+    A: student("u1"),
+    body: { challengeId: ch.id, answers: ansU1, timeSec: 120 },
+  });
+  assert.equal(sub1.status, 200);
+  assert.equal(sub1.body.score, 150);
+
+  const sub2 = await runner(ctx, "/api/challenge/submit")({
+    A: student("u2"),
+    body: { challengeId: ch.id, answers: ansU2, timeSec: 100 },
+  });
+  assert.equal(sub2.status, 200);
+  assert.equal(sub2.body.challenge.winnerCode, "u1");
+});
+
+test("/api/challenge/submit: accepts within 30s grace window and handles forfeited challenge cleanly", async () => {
+  const ctx = makeEnv(); seedQuiz(ctx);
+  const now = Date.now();
+  ctx.db.set("chl/c_grace", {
+    id: "c_grace", quizId: "q1", fromCode: "a", toCode: "b",
+    status: "accepted", startedAt: now - 605000, roundEndsAt: now - 5000,
+    fromScore: null, toScore: null, winnerCode: "",
+  });
+  const submitRun = runner(ctx, "/api/challenge/submit");
+  const r = await submitRun({ A: student("a"), body: { challengeId: "c_grace", answers: [1, 0], timeSec: 600 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.score, 15);
+  assert.equal(r.body.challenge.status, "ended");
+
+  ctx.db.set("chl/c_forf", {
+    id: "c_forf", quizId: "q1", fromCode: "a", toCode: "b",
+    status: "forfeited", forfeitedBy: "b", winnerCode: "a",
+    fromScore: null, toScore: null,
+  });
+  const rf = await submitRun({ A: student("a"), body: { challengeId: "c_forf", answers: [1, 0], timeSec: 10 } });
+  assert.equal(rf.status, 200);
+  assert.equal(rf.body.already, true);
+  assert.equal(rf.body.challenge.winnerCode, "a");
+});
+
+test("/api/challenge/random: matches custom random challenges across different subjects/durations", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("usr/p1", { name: "P1", prov: "بغداد" });
+  ctx.db.set("usr/p2", { name: "P2", prov: "نينوى" });
+  const run = runner(ctx, "/api/challenge/random");
+  const qSample = [{ type: "mcq", t: "سؤال 1", opts: ["أ", "ب"], ans: 0, pts: 10 }];
+  const r1 = await run({ A: student("p1"), body: { quizId: "custom_الرياضيات_10", mins: 10, subject: "الرياضيات", qs: qSample } });
+  assert.equal(r1.status, 200);
+  assert.equal(r1.body.matched, false);
+
+  const r2 = await run({ A: student("p2"), body: { quizId: "custom_الأحياء_15", mins: 15, subject: "الأحياء", qs: qSample } });
+  assert.equal(r2.status, 200);
+  assert.equal(r2.body.matched, true);
+  assert.equal(r2.body.challenge.id, r1.body.challenge.id);
+  assert.equal(r2.body.challenge.toCode, "p2");
+});
+
+test("/api/challenge/status: reveals both scores and times once finished, and /cancel cancels pending friend challenge", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("chl/c_done", {
+    id: "c_done", quizId: "q1", fromCode: "p1", toCode: "p2",
+    status: "completed", fromScore: 90, fromTime: 45, toScore: 70, toTime: 60, winnerCode: "p1",
+  });
+  const statusRun = runner(ctx, "/api/challenge/status");
+  const st = await statusRun({ A: student("p1"), req: { method: "GET" }, url: new URL("https://x/y?id=c_done") });
+  assert.equal(st.status, 200);
+  assert.equal(st.body.challenge.fromScore, 90);
+  assert.equal(st.body.challenge.toScore, 70);
+  assert.equal(st.body.challenge.toTime, 60);
+
+  ctx.db.set("chl/c_pend", { id: "c_pend", quizId: "q1", fromCode: "p1", toCode: "p2", status: "pending" });
+  const cancelRun = runner(ctx, "/api/challenge/cancel");
+  await cancelRun({ A: student("p1"), body: { id: "c_pend" } });
+  assert.equal(ctx.db.get("chl/c_pend").status, "cancelled");
+});
+
+test("/api/friends/request & /requests & /respond: case-insensitive keys, mutual auto-accept, alreadyFriends", async () => {
+  const ctx = makeEnv();
+  ctx.db.set("usr/u1", { name: "Ali", role: "student", locked: false, prov: "بغداد" });
+  ctx.db.set("usr/u2", { name: "Noor", role: "student", locked: false, prov: "البصرة" });
+
+  const reqRun = runner(ctx, "/api/friends/request");
+  const listReqs = runner(ctx, "/api/friends/requests");
+  const listFriends = runner(ctx, "/api/friends");
+
+  // U1 (uppercase token code) sends request to u2
+  const r1 = await reqRun({ A: student("U1"), body: { code: "U2" } });
+  assert.equal(r1.status, 200);
+  assert.equal(r1.body.request.fromCode, "u1");
+
+  // u2 sees incoming, U1 sees outgoing
+  const u2Reqs = await listReqs({ A: student("u2"), req: { method: "GET" } });
+  assert.equal(u2Reqs.body.incoming.length, 1);
+  const u1Reqs = await listReqs({ A: student("U1"), req: { method: "GET" } });
+  assert.equal(u1Reqs.body.outgoing.length, 1);
+
+  // u2 sends request back to U1 -> auto-accepted immediately!
+  const r2 = await reqRun({ A: student("u2"), body: { code: "U1" } });
+  assert.equal(r2.status, 200);
+  assert.equal(r2.body.autoAccepted, true);
+  assert.equal(r2.body.friends.length, 1);
+
+  // U1 fetches friends -> finds u2 despite uppercase A.c
+  const u1Friends = await listFriends({ A: student("U1"), req: { method: "GET" } });
+  assert.equal(u1Friends.body.friends.length, 1);
+  assert.equal(u1Friends.body.friends[0].code, "u2");
+
+  // Sending again returns alreadyFriends
+  const r3 = await reqRun({ A: student("U1"), body: { code: "u2" } });
+  assert.equal(r3.body.alreadyFriends, true);
 });

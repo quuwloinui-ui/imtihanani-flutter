@@ -90,7 +90,12 @@ class MatchmakingRadarDialogState extends State<MatchmakingRadarDialog> {
     final mins = (_remainingSec ~/ 60).toString().padLeft(2, '0');
     final secs = (_remainingSec % 60).toString().padLeft(2, '0');
 
-    return AlertDialog(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _manualCancel();
+      },
+      child: AlertDialog(
       title: const Text('جاري البحث في محافظات العراق 🇮🇶',
           textAlign: TextAlign.center),
       content: Column(
@@ -115,6 +120,7 @@ class MatchmakingRadarDialogState extends State<MatchmakingRadarDialog> {
       actions: [
         TextButton(onPressed: _manualCancel, child: const Text('إلغاء البحث')),
       ],
+      ),
     );
   }
 }

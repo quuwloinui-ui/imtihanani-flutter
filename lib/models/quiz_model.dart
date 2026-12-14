@@ -217,6 +217,10 @@ class ChallengeModel {
   final String forfeitedBy;
   final int? fromAnswered;
   final int? toAnswered;
+  final String subject;
+  final int mins;
+  final int questionCount;
+  final List<QuizQuestionModel> questions;
 
   const ChallengeModel({
     required this.id,
@@ -237,32 +241,58 @@ class ChallengeModel {
     this.forfeitedBy = '',
     this.fromAnswered,
     this.toAnswered,
+    this.subject = '',
+    this.mins = 10,
+    this.questionCount = 0,
+    this.questions = const [],
   });
 
   bool isExpiredAt(int nowMs) =>
       status == 'expired' ||
       (status == 'pending' && expiresAt != null && nowMs > expiresAt!);
 
-  factory ChallengeModel.fromJson(Map<String, dynamic> j) => ChallengeModel(
-        id: (j['id'] ?? '').toString(),
-        quizId: (j['quizId'] ?? '').toString(),
-        quizTitle: (j['quizTitle'] ?? '').toString(),
-        fromCode: (j['fromCode'] ?? '').toString(),
-        fromName: (j['fromName'] ?? '').toString(),
-        toCode: (j['toCode'] ?? '').toString(),
-        toName: (j['toName'] ?? '').toString(),
-        fromScore: (j['fromScore'] as num?)?.toInt(),
-        fromTime: (j['fromTime'] as num?)?.toInt(),
-        toScore: (j['toScore'] as num?)?.toInt(),
-        toTime: (j['toTime'] as num?)?.toInt(),
-        winnerCode: (j['winnerCode'] ?? '').toString(),
-        status: (j['status'] ?? '').toString(),
-        expiresAt: (j['expiresAt'] as num?)?.toInt(),
-        roundEndsAt: (j['roundEndsAt'] as num?)?.toInt(),
-        forfeitedBy: (j['forfeitedBy'] ?? '').toString(),
-        fromAnswered: (j['fromAnswered'] as num?)?.toInt(),
-        toAnswered: (j['toAnswered'] as num?)?.toInt(),
+  OnlineQuizModel toOnlineQuizModel() => OnlineQuizModel(
+        id: quizId.isNotEmpty ? quizId : id,
+        title: quizTitle.isNotEmpty ? quizTitle : 'تحدي أونلاين',
+        subject: subject,
+        start: DateTime.now().millisecondsSinceEpoch - 60000,
+        mins: mins > 0 ? mins : 10,
+        ended: false,
+        questions: questions,
       );
+
+  factory ChallengeModel.fromJson(Map<String, dynamic> j) {
+    final parsedQs = (j['qs'] is List)
+        ? (j['qs'] as List)
+            .whereType<Map>()
+            .map((e) => QuizQuestionModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <QuizQuestionModel>[];
+    return ChallengeModel(
+      id: (j['id'] ?? '').toString(),
+      quizId: (j['quizId'] ?? '').toString(),
+      quizTitle: (j['quizTitle'] ?? j['title'] ?? '').toString(),
+      fromCode: (j['fromCode'] ?? '').toString(),
+      fromName: (j['fromName'] ?? '').toString(),
+      toCode: (j['toCode'] ?? '').toString(),
+      toName: (j['toName'] ?? '').toString(),
+      fromScore: (j['fromScore'] as num?)?.toInt(),
+      fromTime: (j['fromTime'] as num?)?.toInt(),
+      toScore: (j['toScore'] as num?)?.toInt(),
+      toTime: (j['toTime'] as num?)?.toInt(),
+      winnerCode: (j['winnerCode'] ?? '').toString(),
+      status: (j['status'] ?? '').toString(),
+      expiresAt: (j['expiresAt'] as num?)?.toInt(),
+      roundEndsAt: (j['roundEndsAt'] as num?)?.toInt(),
+      forfeitedBy: (j['forfeitedBy'] ?? '').toString(),
+      fromAnswered: (j['fromAnswered'] as num?)?.toInt(),
+      toAnswered: (j['toAnswered'] as num?)?.toInt(),
+      subject: (j['subject'] ?? '').toString(),
+      mins: (j['mins'] as num?)?.toInt() ?? 10,
+      questionCount: (j['questionCount'] as num?)?.toInt() ?? parsedQs.length,
+      questions: parsedQs,
+    );
+  }
 }
 
 class BankQuestionModel {

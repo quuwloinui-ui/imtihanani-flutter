@@ -93,4 +93,149 @@ class QuizRepository extends BaseRepository {
       api.get('study-room/status?id=${BaseRepository.q(id)}');
   Future<Map<String, dynamic>> leaveStudyRoom(String roomId) =>
       api.post('study-room/leave', {'roomId': roomId});
+
+  Future<Map<String, dynamic>> activeRoyale() => api.get('royale/active');
+  Future<Map<String, dynamic>> royaleBankQuestions({
+    String subject = '',
+    String chapter = '',
+  }) =>
+      api.get(
+          'royale/bank-questions?subject=${BaseRepository.q(subject)}&chapter=${BaseRepository.q(chapter)}');
+  Future<Map<String, dynamic>> createRoyaleRoom(Map<String, dynamic> body) =>
+      api.post('royale/create', body);
+  Future<Map<String, dynamic>> openRoyaleRoom(String roomId) =>
+      api.post('royale/open', {'roomId': roomId});
+  Future<Map<String, dynamic>> startRoyaleNow(String roomId) =>
+      api.post('royale/start-now', {'roomId': roomId});
+  Future<Map<String, dynamic>> joinRoyale(String roomId, {String? prov}) =>
+      api.post('royale/join', {
+        'roomId': roomId,
+        if (prov != null && prov.isNotEmpty) 'prov': prov,
+      });
+  Future<Map<String, dynamic>> royaleStatus(String roomId) =>
+      api.get('royale/status?id=${BaseRepository.q(roomId)}');
+  Future<Map<String, dynamic>> answerRoyale(
+          String roomId, int roundIndex, int selectedIndex) =>
+      api.post('royale/answer', {
+        'roomId': roomId,
+        'roundIndex': roundIndex,
+        'selectedIndex': selectedIndex,
+      });
+  Future<Map<String, dynamic>> royaleLeaderboard(String roomId) =>
+      api.get('royale/leaderboard?id=${BaseRepository.q(roomId)}');
+
+  Future<Map<String, dynamic>> activeTournament({String? id}) => api.get(
+      id != null && id.isNotEmpty
+          ? 'tournament/active?id=${BaseRepository.q(id)}'
+          : 'tournament/active');
+  Future<Map<String, dynamic>> createTournament(Map<String, dynamic> body) =>
+      api.post('tournament/create', body);
+  Future<Map<String, dynamic>> registerTournament(Map<String, dynamic> body) =>
+      api.post('tournament/register', body);
+  Future<Map<String, dynamic>> govDrawTournament(String tournamentId,
+          {int durationMins = 15}) =>
+      api.post('tournament/gov-draw', {
+        'tournamentId': tournamentId,
+        'durationMins': durationMins,
+      });
+  Future<Map<String, dynamic>> scheduleTournamentStage(Map<String, dynamic> body) =>
+      api.post('tournament/schedule-stage', body);
+  Future<Map<String, dynamic>> startTournament(Map<String, dynamic> body) =>
+      api.post('tournament/start', body);
+  Future<Map<String, dynamic>> readyTournament(String tournamentId, {bool? ready}) =>
+      api.post('tournament/ready', {
+        'tournamentId': tournamentId,
+        if (ready != null) 'ready': ready,
+      });
+  Future<Map<String, dynamic>> renameTournamentTeam(
+          String tournamentId, String teamName) =>
+      api.post('tournament/rename-team', {
+        'tournamentId': tournamentId,
+        'teamName': teamName,
+      });
+  Future<Map<String, dynamic>> manageTournamentMembers(Map<String, dynamic> body) =>
+      api.post('tournament/manage-members', body);
+  Future<Map<String, dynamic>> eliminateTournamentTeam(Map<String, dynamic> body) =>
+      api.post('tournament/eliminate-team', body);
+  Future<Map<String, dynamic>> wildcardTournament(String tournamentId,
+          {String? teamId}) =>
+      api.post('tournament/wildcard', {
+        'tournamentId': tournamentId,
+        if (teamId != null && teamId.isNotEmpty) 'teamId': teamId,
+      });
+  Future<Map<String, dynamic>> substituteTournamentMember(
+          String tournamentId, String studentCode,
+          {String? replaceCode}) =>
+      api.post('tournament/substitute', {
+        'tournamentId': tournamentId,
+        'studentCode': studentCode,
+        if (replaceCode != null && replaceCode.isNotEmpty)
+          'replaceCode': replaceCode,
+      });
+  Future<Map<String, dynamic>> tournamentTrapCandidates(String tournamentId) =>
+      api.get('tournament/trap-candidates?tournamentId=${BaseRepository.q(tournamentId)}');
+  Future<Map<String, dynamic>> setTournamentTrap(
+          String tournamentId, String questionId) =>
+      api.post('tournament/set-trap', {
+        'tournamentId': tournamentId,
+        'questionId': questionId,
+      });
+  Future<Map<String, dynamic>> cheerTournamentTeam(
+          String tournamentId, String teamId, {String? matchId}) =>
+      api.post('tournament/cheer', {
+        'tournamentId': tournamentId,
+        'teamId': teamId,
+        if (matchId != null && matchId.isNotEmpty) 'matchId': matchId,
+      });
+  Future<Map<String, dynamic>> submitTournamentMatch(
+          String tournamentId, Map<String, dynamic> answers) =>
+      api.post('tournament/submit-match', {
+        'tournamentId': tournamentId,
+        'answers': answers,
+      });
+
+  Future<Map<String, dynamic>> activeRaids({String? id}) => api.get(
+      id != null && id.isNotEmpty ? 'raid/active?id=${BaseRepository.q(id)}' : 'raid/active');
+  Future<Map<String, dynamic>> createRaid(Map<String, dynamic> body) =>
+      api.post('raid/create', body);
+  Future<Map<String, dynamic>> attackRaid(
+          String raidId, String questionId, dynamic answer) =>
+      api.post('raid/attack', {
+        'raidId': raidId,
+        'questionId': questionId,
+        'answer': answer,
+      });
+
+  Future<Map<String, dynamic>> startBlitz({String subject = 'شامل وزاري'}) =>
+      api.post('blitz/start', {'subject': subject});
+  Future<Map<String, dynamic>> answerBlitz(
+          String sessionId, String questionId, dynamic answer) =>
+      api.post('blitz/answer', {
+        'sessionId': sessionId,
+        'questionId': questionId,
+        'answer': answer,
+      });
+  Future<Map<String, dynamic>> blitzLeaderboard() => api.get('blitz/leaderboard');
+
+  Future<Map<String, dynamic>> conquestMap() => api.get('conquest/map');
+  Future<Map<String, dynamic>> launchConquest(
+          String targetProv, String subject,
+          {String? attackerProv}) =>
+      api.post('conquest/launch', {
+        'targetProv': targetProv,
+        'subject': subject,
+        if (attackerProv != null && attackerProv.isNotEmpty)
+          'attackerProv': attackerProv,
+      });
+  Future<Map<String, dynamic>> fightConquest(
+          String invasionId, Map<String, dynamic> answers,
+          {String? prov}) =>
+      api.post('conquest/fight', {
+        'invasionId': invasionId,
+        'answers': answers,
+        if (prov != null && prov.isNotEmpty) 'prov': prov,
+      });
+  Future<Map<String, dynamic>> resolveConquest(String invasionId) =>
+      api.post('conquest/resolve', {'invasionId': invasionId});
+
 }

@@ -16,7 +16,12 @@ class AppConfig {
 
   static const String appVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.0.0+45',
+    defaultValue: '21.0.8+46',
+  );
+
+  static const bool isPlayBuild = bool.fromEnvironment(
+    'PLAY_BUILD',
+    defaultValue: false,
   );
 
   static const String appName = AppStrings.appName;

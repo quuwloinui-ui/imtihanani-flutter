@@ -24,21 +24,7 @@
     return J({ id });
   }
   if (p === "/api/sendimg" && req.method === "POST" && A.r === "grader") {
-    const e = String(url.searchParams.get("e") || ""), c = lc(url.searchParams.get("c")), i = parseInt(url.searchParams.get("i"), 10) || 0;
-    if (!e || !(await canGradeSubmission(env, A, e, c))) return bad("غير مسموح", 403);
-    if ((Number(req.headers.get("content-length")) || 0) > 4000000) return bad("الصورة كبيرة", 413);
-    const u = await fget(env, "usr", c);
-    if (!u || !u.tgid) return J({ ok: false });
-    if (!ipRate("si|" + A.c, 20, 60000)) return bad("طلبات كثيرة", 429);
-    const buf = await req.arrayBuffer();
-    if (buf.byteLength > 4000000) return bad("الصورة كبيرة");
-    { const h = new Uint8Array(buf.slice(0, 3)); if (buf.byteLength < 100 || h[0] !== 0xff || h[1] !== 0xd8 || h[2] !== 0xff) return bad("الصورة غير صالحة (JPEG فقط)"); }
-    const fd = new FormData();
-    fd.append("chat_id", u.tgid); fd.append("caption", "✏️ صفحة " + (i + 1) + " بعد التصحيح");
-    fd.append("photo", new Blob([buf], { type: "image/jpeg" }), "p.jpg");
-    if (!env.BOT_TOKEN) return J({ ok: false });
-    const r = await fetchWithTimeout("https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendPhoto", { method: "POST", body: fd }, 10000).catch(() => ({ ok: false }));
-    return J({ ok: r.ok });
+    return J({ ok: false, disabled: true });
   }
   if (p === "/api/upload" && req.method === "POST" && A.r === "student") {
     if (!ipRate("upl|" + A.c, 40, 60000)) return bad("طلبات رفع كثيرة، انتظر قليلاً", 429);

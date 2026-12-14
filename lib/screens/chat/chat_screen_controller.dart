@@ -17,6 +17,7 @@ class ChatScreenController extends ChangeNotifier {
     required this.chatProvider,
     required this.onError,
     required this.onScrollToBottom,
+    this.initialRoomId,
     ChatRepository? repository,
   }) : _repository = repository ?? ChatRepository.instance;
 
@@ -24,6 +25,7 @@ class ChatScreenController extends ChangeNotifier {
   final ChatProvider chatProvider;
   final void Function(String message) onError;
   final VoidCallback onScrollToBottom;
+  final String? initialRoomId;
   final ChatRepository _repository;
 
   List<ChatRoom> rooms = [];
@@ -59,7 +61,11 @@ class ChatScreenController extends ChangeNotifier {
           .map((row) => ChatRoom.fromJson(Map<String, dynamic>.from(row)))
           .toList();
       rooms = [newsRoom, ...serverRooms];
-      if (chatProvider.newsUnread > 0) {
+      if (initialRoomId != null &&
+          initialRoomId!.isNotEmpty &&
+          rooms.any((room) => room.id == initialRoomId)) {
+        roomId = initialRoomId!;
+      } else if (chatProvider.newsUnread > 0) {
         roomId = 'news';
       } else if (roomId.isEmpty ||
           !rooms.any((room) => room.id == roomId) ||

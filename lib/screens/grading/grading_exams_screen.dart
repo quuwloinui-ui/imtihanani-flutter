@@ -117,7 +117,7 @@ class _GradingExamsScreenState extends State<GradingExamsScreen> {
               trailing: examStatusTag(e.statusAt(nowMs)),
               onTap: () async {
                 await AppNav.push(context, GradingListScreen(exam: e));
-                _load();
+                if (mounted) _load();
               },
             ),
           );

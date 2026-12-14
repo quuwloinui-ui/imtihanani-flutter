@@ -97,6 +97,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
 
   // ─── وضع الدراسة الفردية (ادرس وحدك) ───
   bool _soloTab = true;
+  bool _showMethodSteps = false;
   int _selectedMethodIdx = 0;
   int _customStudyMins = 35;
   int _customBreakMins = 7;
@@ -546,12 +547,12 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
         children: [
-          // ─── التبديل بين الدراسة الفردية (ادرس وحدك) والغرف الجماعية ───
+          // ─── التبديل الهادئ بين الدراسة الفردية والأونلاين ───
           Container(
-            padding: const EdgeInsets.all(5),
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: c.surface,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(color: c.border),
             ),
             child: Row(
@@ -559,24 +560,24 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                 Expanded(
                   child: InkWell(
                     onTap: () => setState(() => _soloTab = true),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(10),
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
                         color: _soloTab ? c.primary : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            Icons.person_pin_rounded,
-                            size: 18,
+                            Icons.person_outline_rounded,
+                            size: 17,
                             color: _soloTab ? Colors.white : c.muted,
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'ادرس وحدك (فردي)',
+                            'ادرس وحدك',
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
@@ -588,28 +589,28 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Expanded(
                   child: InkWell(
                     onTap: () => setState(() => _soloTab = false),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(10),
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
                         color: !_soloTab ? c.primary : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            Icons.groups_rounded,
-                            size: 18,
+                            Icons.groups_outlined,
+                            size: 17,
                             color: !_soloTab ? Colors.white : c.muted,
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'مع الأصدقاء وأونلاين',
+                            'مع الأصدقاء',
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
@@ -629,102 +630,128 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
           if (_soloTab)
             ..._buildSoloStudyWidgets(c)
           else ...[
-          // ─── إحصائيات الطالب ومعرفه ───
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [c.primarySoft, c.surface],
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
+            // ─── بطاقة الملخص والإحصائيات ───
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: c.border),
               ),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: c.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.timer_rounded, color: c.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'غرفة الدراسة أونلاين (عداد وإحصائيات)',
-                        style: TextStyle(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'غرفة الدراسة أونلاين',
+                          style: TextStyle(
                             fontWeight: FontWeight.w800,
-                            fontSize: 15.5,
-                            color: c.text),
+                            fontSize: 15,
+                            color: c.text,
+                          ),
+                        ),
                       ),
-                    ),
-                    InkWell(
-                      onTap: () {
-                        Clipboard.setData(ClipboardData(text: myDisplayId));
-                        showAppToast(context, 'تم نسخ معرفك: $myDisplayId');
-                      },
-                      child: StatusTag('ID: $myDisplayId 📋', tone: TagTone.primary),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'ادرس مع أصدقائك (حتى 5 طلاب) أو 1v1 عشوائي — بدون دردشة، فقط عداد وإحصائيات. من يخرج أخيراً يفوز 🏆',
-                  style: TextStyle(fontSize: 12.5, color: c.muted),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _StatPill(
-                      label: 'الانتصارات',
-                      value: '${_stats['wins'] ?? 0} 🏆',
-                      colors: c,
-                    ),
-                    const SizedBox(width: 8),
-                    _StatPill(
-                      label: 'دقائق الدراسة',
-                      value: '${_stats['totalMinutes'] ?? 0} د',
-                      colors: c,
-                    ),
-                    const SizedBox(width: 8),
-                    _StatPill(
-                      label: 'الغرف المكتملة',
-                      value: '${_stats['totalRooms'] ?? 0}',
-                      colors: c,
-                    ),
-                  ],
-                ),
-              ],
+                      InkWell(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: myDisplayId));
+                          showAppToast(context, 'تم نسخ معرفك: $myDisplayId');
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: c.bg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: c.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.copy_rounded, size: 13, color: c.primary),
+                              const SizedBox(width: 5),
+                              Text(
+                                myDisplayId,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.text,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(height: 1, color: c.border),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      _StatPill(
+                        label: 'الانتصارات',
+                        value: '${_stats['wins'] ?? 0}',
+                        colors: c,
+                      ),
+                      Container(width: 1, height: 26, color: c.border),
+                      _StatPill(
+                        label: 'دقائق الدراسة',
+                        value: '${_stats['totalMinutes'] ?? 0} د',
+                        colors: c,
+                      ),
+                      Container(width: 1, height: 26, color: c.border),
+                      _StatPill(
+                        label: 'الغرف المكتملة',
+                        value: '${_stats['totalRooms'] ?? 0}',
+                        colors: c,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
 
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: SkeletonCard(lines: 4),
-            )
-          else ...[
-            // ─── الغرفة النشطة / المنتظرة / المنتهية للتو ───
-            if (_activeRoom != null) ...[
-              _buildActiveRoomCard(c, _activeRoom!, myCode),
-              const SizedBox(height: 12),
-            ],
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: SkeletonCard(lines: 4),
+              )
+            else ...[
+              if (_activeRoom != null) ...[
+                _buildActiveRoomCard(c, _activeRoom!, myCode),
+                const SizedBox(height: 12),
+              ],
 
-            // ─── دعوات الغرف (موافقة قبل الدخول) ───
-            if (roomInvites.isNotEmpty) ...[
-              Card(
-                color: c.primarySoft,
-                child: Padding(
+              // ─── دعوات الغرف الواردة ───
+              if (roomInvites.isNotEmpty) ...[
+                Container(
                   padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: c.primarySoft.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: c.primary.withValues(alpha: 0.35)),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '📩 دعوات غرف الدراسة (بانتظار موافقتك)',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            color: c.text),
+                      Row(
+                        children: [
+                          Icon(Icons.mail_outline_rounded,
+                              size: 18, color: c.primary),
+                          const SizedBox(width: 8),
+                          Text(
+                            'دعوات غرف الدراسة (${roomInvites.length})',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                              color: c.text,
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 8),
                       ...roomInvites.map((inv) => Container(
@@ -739,12 +766,10 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                               children: [
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        (inv['title'] ?? 'غرفة دراسة')
-                                            .toString(),
+                                        (inv['title'] ?? 'غرفة دراسة').toString(),
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w700),
                                       ),
@@ -774,7 +799,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 12),
                                   ),
-                                  child: const Text('موافقة ودخول'),
+                                  child: const Text('دخول'),
                                 ),
                               ],
                             ),
@@ -782,42 +807,159 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-            ],
+                const SizedBox(height: 12),
+              ],
 
-            // ─── أزرار البدء (عندما لا توجد غرفة نشطة) ───
-            if (_activeRoom == null || _activeRoom!['status'] == 'finished') ...[
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '🎲 دراسة عشوائية 1v1',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14.5,
-                            color: c.text),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'إذا لم يتوفر أصدقاء الآن، ابحث تلقائياً عن طالب آخر لدراسة 1v1 ومن يخرج أخيراً يفوز.',
-                        style: TextStyle(fontSize: 12, color: c.muted),
-                      ),
-                      const SizedBox(height: 10),
-                      ElevatedButton.icon(
-                        onPressed: _busy ? null : _startRandom1v1,
-                        icon: const Icon(Icons.bolt_rounded),
-                        label: const Text('بحث عشوائي 1v1 الآن'),
-                      ),
-                    ],
+              // ─── أزرار البدء (عندما لا توجد غرفة نشطة) ───
+              if (_activeRoom == null || _activeRoom!['status'] == 'finished') ...[
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: c.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.bolt_rounded, size: 19, color: c.primary),
+                            const SizedBox(width: 6),
+                            Text(
+                              'دراسة عشوائية 1v1',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                                color: c.text,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'ابحث عن طالب آخر الآن للدراسة معاً — من يبقى أخيراً يفوز.',
+                          style: TextStyle(fontSize: 12.5, color: c.muted),
+                        ),
+                        const SizedBox(height: 10),
+                        ElevatedButton.icon(
+                          onPressed: _busy ? null : _startRandom1v1,
+                          icon: const Icon(Icons.search_rounded, size: 18),
+                          label: const Text('بحث عشوائي 1v1'),
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
+                const SizedBox(height: 10),
+                Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(color: c.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.groups_rounded, size: 19, color: c.primary),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'غرفة مع الأصدقاء',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14.5,
+                                  color: c.text,
+                                ),
+                              ),
+                            ),
+                            StatusTag('${_selectedFriendCodes.length}/4',
+                                tone: TagTone.primary),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _roomTitleCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'عنوان الغرفة (اختياري)',
+                            isDense: true,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (_friends.isEmpty)
+                          Text(
+                            'أضف أصدقاءك بالأسفل أولاً ثم اختر حتى 4 أصدقاء.',
+                            style: TextStyle(fontSize: 12.5, color: c.muted),
+                          )
+                        else ...[
+                          Text(
+                            'اختر الأصدقاء للدعوة:',
+                            style: TextStyle(fontSize: 12, color: c.muted),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: _friends.map((f) {
+                              final code = (f['code'] ?? '').toString();
+                              final selected = _selectedFriendCodes.contains(code);
+                              return FilterChip(
+                                selected: selected,
+                                label: Text((f['name'] ?? '').toString()),
+                                onSelected: (v) {
+                                  setState(() {
+                                    if (v) {
+                                      if (_selectedFriendCodes.length >= 4) {
+                                        showAppToast(context,
+                                            'الحد الأقصى 5 طلاب بالغرفة (أنت + 4 أصدقاء)',
+                                            isError: true);
+                                      } else {
+                                        _selectedFriendCodes.add(code);
+                                      }
+                                    } else {
+                                      _selectedFriendCodes.remove(code);
+                                    }
+                                  });
+                                },
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton.icon(
+                            onPressed: _busy ? null : _createGroupRoom,
+                            icon: const Icon(Icons.send_rounded, size: 17),
+                            label: const Text('إنشاء الغرفة وإرسال الدعوات'),
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
+              // ─── إضافة صديق وطلبات الصداقة ───
               Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: c.border),
+                ),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -825,252 +967,182 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                     children: [
                       Row(
                         children: [
+                          Icon(Icons.person_add_alt_1_rounded,
+                              size: 18, color: c.primary),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              '👥 غرفة مع الأصدقاء (حتى 5 طلاب)',
+                              'إضافة صديق',
                               style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14.5,
-                                  color: c.text),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                                color: c.text,
+                              ),
                             ),
                           ),
-                          StatusTag('${_selectedFriendCodes.length}/4 أصدقاء',
-                              tone: TagTone.primary),
+                          if (_friends.isNotEmpty)
+                            Text(
+                              '${_friends.length} أصدقاء',
+                              style: TextStyle(fontSize: 12, color: c.muted),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      TextField(
-                        controller: _roomTitleCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'عنوان الغرفة (اختياري)',
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (_friends.isEmpty)
-                        Text(
-                          'أضف أصدقاءك بالأسفل أولاً ثم اختر حتى 4 أصدقاء لبدء الغرفة.',
-                          style: TextStyle(fontSize: 12.5, color: c.muted),
-                        )
-                      else ...[
-                        Text(
-                          'اختر الأصدقاء للدعوة (يتطلب موافقتهم قبل الدخول):',
-                          style: TextStyle(fontSize: 12, color: c.muted),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: _friends.map((f) {
-                            final code = (f['code'] ?? '').toString();
-                            final selected = _selectedFriendCodes.contains(code);
-                            return FilterChip(
-                              selected: selected,
-                              label: Text('${f['name']} (${code.toUpperCase()})'),
-                              onSelected: (v) {
-                                setState(() {
-                                  if (v) {
-                                    if (_selectedFriendCodes.length >= 4) {
-                                      showAppToast(context,
-                                          'الحد الأقصى 5 طلاب بالغرفة (أنت + 4 أصدقاء)',
-                                          isError: true);
-                                    } else {
-                                      _selectedFriendCodes.add(code);
-                                    }
-                                  } else {
-                                    _selectedFriendCodes.remove(code);
-                                  }
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 10),
-                        ElevatedButton.icon(
-                          onPressed: _busy ? null : _createGroupRoom,
-                          icon: const Icon(Icons.groups_rounded),
-                          label: const Text('إنشاء الغرفة وإرسال الدعوات'),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-
-            // ─── الأصدقاء وطلبات الصداقة ───
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '🤝 الأصدقاء وطلبات الصداقة',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14.5,
-                          color: c.text),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _friendIdCtrl,
-                            decoration: const InputDecoration(
-                              hintText: 'أدخل معرف الصديق (ID) لإرسال طلب…',
-                              isDense: true,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _friendIdCtrl,
+                              decoration: const InputDecoration(
+                                hintText: 'أدخل معرف الصديق (ID)…',
+                                isDense: true,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          onPressed: _busy ? null : _sendFriendRequest,
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size(0, 44),
+                          const SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: _busy ? null : _sendFriendRequest,
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text('إضافة'),
                           ),
-                          child: const Text('إضافة'),
+                        ],
+                      ),
+                      if (_incomingRequests.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          'طلبات صداقة واردة (${_incomingRequests.length})',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: c.primary),
                         ),
+                        const SizedBox(height: 6),
+                        ..._incomingRequests.map((req) {
+                          final code = (req['code'] ?? '').toString();
+                          return ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.person_add_alt_1_rounded),
+                            title: Text((req['name'] ?? '').toString()),
+                            subtitle: Text(code.toUpperCase(),
+                                style: TextStyle(fontSize: 11, color: c.muted)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'رفض',
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _respondFriend(code, false),
+                                  icon: Icon(Icons.close_rounded, color: c.no),
+                                ),
+                                IconButton(
+                                  tooltip: 'موافقة',
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _respondFriend(code, true),
+                                  icon: Icon(Icons.check_circle_rounded,
+                                      color: c.ok),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
                       ],
-                    ),
-                    if (_incomingRequests.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        'طلبات صداقة واردة (${_incomingRequests.length})',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                            color: c.primary),
-                      ),
-                      const SizedBox(height: 6),
-                      ..._incomingRequests.map((req) {
-                        final code = (req['code'] ?? '').toString();
-                        return ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.person_add_alt_1_rounded),
-                          title: Text('${req['name']} (${code.toUpperCase()})'),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'رفض',
-                                onPressed: _busy
-                                    ? null
-                                    : () => _respondFriend(code, false),
-                                icon: Icon(Icons.close_rounded, color: c.no),
-                              ),
-                              IconButton(
-                                tooltip: 'موافقة',
-                                onPressed: _busy
-                                    ? null
-                                    : () => _respondFriend(code, true),
-                                icon: Icon(Icons.check_circle_rounded,
-                                    color: c.ok),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
                     ],
-                    if (_friends.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'قائمة أصدقائك (${_friends.length})',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                            color: c.muted),
-                      ),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: _friends
-                            .map((f) => Chip(
-                                  avatar: const Icon(Icons.person_rounded,
-                                      size: 16),
-                                  label: Text(
-                                      '${f['name']} (${(f['code'] ?? '').toString().toUpperCase()})'),
-                                ))
-                            .toList(),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
-            ),
 
-            // ─── سجل الغرف السابقة ───
-            if (_rooms.any((r) =>
-                r['status'] == 'finished' &&
-                !_hiddenRoomIds.contains((r['id'] ?? '').toString()))) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '📊 سجل غرف الدراسة السابقة',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 14.5, color: c.text),
+              // ─── سجل الغرف السابقة ───
+              if (_rooms.any((r) =>
+                  r['status'] == 'finished' &&
+                  !_hiddenRoomIds.contains((r['id'] ?? '').toString()))) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'سجل الغرف السابقة',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            color: c.text),
+                      ),
                     ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _clearAllFinishedRooms,
-                    icon: Icon(Icons.delete_sweep_outlined, size: 18, color: c.muted),
-                    label: Text('مسح السجل', style: TextStyle(fontSize: 12, color: c.muted)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ..._rooms
-                  .where((r) =>
-                      r['status'] == 'finished' &&
-                      !_hiddenRoomIds.contains((r['id'] ?? '').toString()))
-                  .take(12)
-                  .map((r) {
-                final roomId = (r['id'] ?? '').toString();
-                final (winner, winnerCode) = _resolveWinner(r);
-                final wonByMe = winnerCode.isNotEmpty && winnerCode.toLowerCase() == myCode;
-                final subtitleText = winner.isNotEmpty
-                    ? (wonByMe
-                        ? '🏆 أنت الفائز في هذه الجلسة ($winner)'
-                        : '🏆 الفائز (بقي أخيراً): $winner')
-                    : 'انتهت الجلسة';
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    onTap: () => setState(() => _activeRoom = r),
-                    leading: Icon(
-                      wonByMe ? Icons.emoji_events_rounded : Icons.emoji_events_outlined,
-                      color: wonByMe ? c.gold : c.primary,
+                    TextButton.icon(
+                      onPressed: _clearAllFinishedRooms,
+                      icon: Icon(Icons.delete_sweep_outlined,
+                          size: 18, color: c.muted),
+                      label: Text('مسح السجل',
+                          style: TextStyle(fontSize: 12, color: c.muted)),
                     ),
-                    title: Text((r['title'] ?? 'غرفة دراسة').toString(),
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(subtitleText),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        StatusTag(
-                          wonByMe ? 'فزت 🏆' : (winner.isNotEmpty ? 'خسرت' : 'منتهية'),
-                          tone: wonByMe ? TagTone.green : TagTone.neutral,
-                        ),
-                        if (roomId.isNotEmpty)
-                          IconButton(
-                            tooltip: 'حذف الجلسة',
-                            icon: Icon(Icons.delete_outline_rounded, size: 20, color: c.error),
-                            onPressed: () => _hideFinishedRoom(roomId),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ..._rooms
+                    .where((r) =>
+                        r['status'] == 'finished' &&
+                        !_hiddenRoomIds.contains((r['id'] ?? '').toString()))
+                    .take(12)
+                    .map((r) {
+                  final roomId = (r['id'] ?? '').toString();
+                  final (winner, winnerCode) = _resolveWinner(r);
+                  final wonByMe =
+                      winnerCode.isNotEmpty && winnerCode.toLowerCase() == myCode;
+                  final subtitleText = winner.isNotEmpty
+                      ? (wonByMe
+                          ? 'فزت في هذه الجلسة'
+                          : 'الفائز: $winner')
+                      : 'انتهت الجلسة';
+                  return Card(
+                    elevation: 0,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: c.border),
+                    ),
+                    child: ListTile(
+                      onTap: () => setState(() => _activeRoom = r),
+                      leading: Icon(
+                        wonByMe
+                            ? Icons.emoji_events_rounded
+                            : Icons.history_rounded,
+                        color: wonByMe ? c.gold : c.primary,
+                      ),
+                      title: Text((r['title'] ?? 'غرفة دراسة').toString(),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 13.5)),
+                      subtitle: Text(subtitleText,
+                          style: TextStyle(fontSize: 12, color: c.muted)),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          StatusTag(
+                            wonByMe
+                                ? 'فزت'
+                                : (winner.isNotEmpty ? 'خسرت' : 'منتهية'),
+                            tone: wonByMe ? TagTone.green : TagTone.neutral,
                           ),
-                      ],
+                          if (roomId.isNotEmpty)
+                            IconButton(
+                              tooltip: 'حذف الجلسة',
+                              icon: Icon(Icons.delete_outline_rounded,
+                                  size: 19, color: c.muted),
+                              onPressed: () => _hideFinishedRoom(roomId),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              }),
+                  );
+                }),
+              ],
             ],
           ],
-          ], // end online tab
         ],
       ),
     );
@@ -1087,19 +1159,12 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
     final steps = (method['steps'] as List).cast<String>();
 
     return [
-      // ─── بطاقة المؤقت الرئيسية للدراسة الفردية ───
+      // ─── بطاقة المؤقت الرئيسية ───
       Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              phaseColor.withValues(alpha: 0.14),
-              c.surface,
-            ],
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-          ),
-          borderRadius: BorderRadius.circular(22),
+          color: c.surface,
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: c.border),
         ),
         child: Column(
@@ -1108,7 +1173,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
             Row(
               children: [
                 StatusTag(
-                  _soloIsBreak ? 'وقت الاستراحة ☕' : 'وقت التركيز 🔥',
+                  _soloIsBreak ? 'وقت الاستراحة' : 'وقت التركيز',
                   tone: _soloIsBreak ? TagTone.green : TagTone.primary,
                 ),
                 const SizedBox(width: 8),
@@ -1117,9 +1182,9 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                     method['title'].toString(),
                     textAlign: TextAlign.end,
                     style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                      color: c.text,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: c.muted,
                     ),
                   ),
                 ),
@@ -1128,17 +1193,17 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
             const SizedBox(height: 16),
             Center(
               child: SizedBox(
-                width: 176,
-                height: 176,
+                width: 170,
+                height: 170,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
                     SizedBox(
-                      width: 176,
-                      height: 176,
+                      width: 170,
+                      height: 170,
                       child: CircularProgressIndicator(
                         value: progress,
-                        strokeWidth: 11,
+                        strokeWidth: 10,
                         backgroundColor: c.border,
                         valueColor: AlwaysStoppedAnimation<Color>(phaseColor),
                         strokeCap: StrokeCap.round,
@@ -1150,7 +1215,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                         Text(
                           _formatMmSs(_soloRemainingSec),
                           style: TextStyle(
-                            fontSize: 36,
+                            fontSize: 34,
                             fontWeight: FontWeight.w900,
                             color: c.text,
                             letterSpacing: 1.2,
@@ -1162,7 +1227,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                               ? 'استراحة ${_currentBreakMinutes()} دقيقة'
                               : 'دراسة ${_currentStudyMinutes()} دقيقة',
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: c.muted,
                           ),
@@ -1187,6 +1252,8 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: phaseColor,
                       minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ),
@@ -1196,6 +1263,8 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   child: const Icon(Icons.refresh_rounded, size: 20),
                 ),
@@ -1205,6 +1274,8 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text(
                     _soloIsBreak ? 'للدراسة' : 'للاستراحة',
@@ -1213,15 +1284,17 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
+            Divider(height: 1, color: c.border),
+            const SizedBox(height: 10),
             Row(
               children: [
                 _StatPill(
                   label: 'جلسات منجزة',
-                  value: '$_soloCompletedSessions ✓',
+                  value: '$_soloCompletedSessions',
                   colors: c,
                 ),
-                const SizedBox(width: 8),
+                Container(width: 1, height: 26, color: c.border),
                 _StatPill(
                   label: 'دقائق فردية',
                   value: '$_soloTotalMinutes د',
@@ -1232,20 +1305,25 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
 
-      // ─── اختيار المادة وفتح ملاحظاتها أثناء الدراسة ───
+      // ─── اختيار المادة وفتح ملاحظاتها ───
       Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.border),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '📚 المادة التي تدرسها الآن',
+                'المادة الحالية',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 14,
+                  fontSize: 13.5,
                   color: c.text,
                 ),
               ),
@@ -1255,6 +1333,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       value: _soloSubject,
+                      isDense: true,
                       decoration: const InputDecoration(
                         contentPadding:
                             EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1272,7 +1351,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  ElevatedButton.icon(
+                  OutlinedButton.icon(
                     onPressed: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
@@ -1289,11 +1368,13 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                         ),
                       );
                     },
-                    icon: const Icon(Icons.sticky_note_2_rounded, size: 18),
+                    icon: const Icon(Icons.sticky_note_2_outlined, size: 18),
                     label: const Text('ملاحظاتها'),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(0, 46),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                 ],
@@ -1302,105 +1383,101 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
 
-      // ─── اختيار طريقة الدراسة (بومودورو وطرق أخرى) ───
+      // ─── اختيار طريقة الدراسة بشكل مبسط ───
       Card(
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.border),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '⏱️ اختر طريقة الدراسة المناسبة لك',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14.5,
-                  color: c.text,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'اختر بين بومودورو (25/5 أو 50/10) أو طرق الحفظ والفهم الأخرى.',
-                style: TextStyle(fontSize: 12, color: c.muted),
-              ),
-              const SizedBox(height: 10),
-              ...List.generate(_studyMethods.length, (i) {
-                final m = _studyMethods[i];
-                final active = i == _selectedMethodIdx;
-                final sMin =
-                    m['id'] == 'custom' ? _customStudyMins : m['study'];
-                final bMin =
-                    m['id'] == 'custom' ? _customBreakMins : m['break'];
-                return InkWell(
-                  onTap: () => _selectStudyMethod(i),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: active ? c.primarySoft : c.bg,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: active ? c.primary : c.border,
-                        width: active ? 1.5 : 1,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'طريقة الدراسة',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        color: c.text,
                       ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              active
-                                  ? Icons.radio_button_checked_rounded
-                                  : Icons.radio_button_off_rounded,
-                              color: active ? c.primary : c.muted,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                m['title'].toString(),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13.5,
-                                  color: c.text,
-                                ),
-                              ),
-                            ),
-                            StatusTag(
-                              '$sMinد / $bMinد',
-                              tone: active ? TagTone.primary : TagTone.neutral,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          m['desc'].toString(),
-                          style: TextStyle(fontSize: 12, color: c.muted),
-                        ),
-                      ],
+                  ),
+                  Text(
+                    '${_currentStudyMinutes()}د / ${_currentBreakMinutes()}د',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: c.primary,
                     ),
                   ),
-                );
-              }),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: List.generate(_studyMethods.length, (i) {
+                    final m = _studyMethods[i];
+                    final active = i == _selectedMethodIdx;
+                    return Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: InkWell(
+                        onTap: () => _selectStudyMethod(i),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: active ? c.primarySoft : c.bg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: active ? c.primary : c.border,
+                            ),
+                          ),
+                          child: Text(
+                            m['title'].toString(),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: active ? c.primary : c.text,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                method['desc'].toString(),
+                style: TextStyle(fontSize: 12.5, color: c.muted, height: 1.45),
+              ),
               if (isCustom) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: c.primarySoft,
-                    borderRadius: BorderRadius.circular(14),
+                    color: c.bg,
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: c.border),
                   ),
                   child: Column(
                     children: [
                       Row(
                         children: [
-                          Text('مدة الدراسة: $_customStudyMins دقيقة',
+                          Text('الدراسة: $_customStudyMins د',
                               style: TextStyle(
-                                  fontWeight: FontWeight.w700, color: c.text)),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                  color: c.text)),
                           Expanded(
                             child: Slider(
                               min: 10,
@@ -1421,9 +1498,11 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                       ),
                       Row(
                         children: [
-                          Text('مدة الاستراحة: $_customBreakMins دقيقة',
+                          Text('الاستراحة: $_customBreakMins د',
                               style: TextStyle(
-                                  fontWeight: FontWeight.w700, color: c.text)),
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                  color: c.text)),
                           Expanded(
                             child: Slider(
                               min: 3,
@@ -1446,46 +1525,57 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                   ),
                 ),
               ],
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-
-      // ─── خطوات تطبيق الطريقة المختارة ───
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '💡 كيف تطبّق ${method['title']} بنجاح؟',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                  color: c.text,
+              const SizedBox(height: 8),
+              InkWell(
+                onTap: () => setState(() => _showMethodSteps = !_showMethodSteps),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _showMethodSteps
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: c.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _showMethodSteps
+                            ? 'إخفاء خطوات التطبيق'
+                            : 'عرض خطوات التطبيق',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.primary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
-              ...steps.map((s) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.check_circle_rounded,
-                            size: 16, color: c.ok),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            s,
-                            style: TextStyle(
-                                fontSize: 12.5, height: 1.4, color: c.text),
+              if (_showMethodSteps) ...[
+                const SizedBox(height: 6),
+                ...steps.map((s) => Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.check_circle_outline_rounded,
+                              size: 15, color: c.ok),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              s,
+                              style: TextStyle(
+                                  fontSize: 12.5, height: 1.4, color: c.text),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  )),
+                        ],
+                      ),
+                    )),
+              ],
             ],
           ),
         ),
@@ -1509,6 +1599,11 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
         resolvedWinnerCode.isNotEmpty && resolvedWinnerCode.toLowerCase() == myCode;
 
     return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: c.border),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -1518,8 +1613,8 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
               children: [
                 StatusTag(
                   status == 'active'
-                      ? 'قيد الدراسة 🟢'
-                      : (status == 'waiting' ? 'بانتظار الدخول ⏳' : 'انتهت 🏁'),
+                      ? 'قيد الدراسة'
+                      : (status == 'waiting' ? 'بانتظار الدخول' : 'انتهت'),
                   tone: status == 'active'
                       ? TagTone.green
                       : (status == 'waiting' ? TagTone.orange : TagTone.primary),
@@ -1541,7 +1636,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
               padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
               decoration: BoxDecoration(
                 color: c.bg,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: c.border),
               ),
               child: Column(
@@ -1554,8 +1649,8 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                         : (status == 'finished'
                             ? (winnerName.isNotEmpty
                                 ? (wonByMe
-                                    ? '🏆 مبروك! أنت الفائز (بقيت أخيراً)'
-                                    : '🏆 الفائز: $winnerName')
+                                    ? 'مبروك، أنت الفائز!'
+                                    : 'الفائز: $winnerName')
                                 : 'انتهت جلسة الدراسة')
                             : 'عداد الدراسة المباشر'),
                     style: TextStyle(
@@ -1569,7 +1664,7 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                   Text(
                     _formatDuration(elapsedSec),
                     style: TextStyle(
-                      fontSize: 38,
+                      fontSize: 36,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 2,
                       color: c.primary,
@@ -1592,10 +1687,10 @@ class _StudyRoomScreenState extends State<StudyRoomScreen> {
                   ? ((_nowMs - joinedAt) / 1000).floor().clamp(0, 86400)
                   : ((m['durationSec'] as num?)?.toInt() ?? 0);
               final statusLabel = switch (mStatus) {
-                'active' => 'يدرس الآن 🟢',
-                'invited' => 'بانتظار الموافقة ⏳',
-                'rejected' => 'رفض الدعوة ❌',
-                'left' => 'غادر الغرفة 🚪',
+                'active' => 'يدرس الآن',
+                'invited' => 'بانتظار الموافقة',
+                'rejected' => 'رفض الدعوة',
+                'left' => 'غادر الغرفة',
                 _ => mStatus,
               };
               return Container(
@@ -1664,31 +1759,23 @@ class _StatPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: colors.border),
-        ),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                  color: colors.primary),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(fontSize: 10.5, color: colors.muted),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                color: colors.primary),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11, color: colors.muted),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ),
     );
   }

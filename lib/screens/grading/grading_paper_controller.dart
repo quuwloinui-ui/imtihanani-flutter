@@ -9,7 +9,6 @@ import '../../models/exam_model.dart';
 import '../../models/submission_model.dart';
 import '../../repositories/grading_repository.dart';
 import '../../widgets/drawing_canvas.dart';
-import '../../widgets/status_tag.dart';
 
 class GradingPaperController extends ChangeNotifier {
   GradingPaperController({
@@ -178,6 +177,7 @@ class GradingPaperController extends ChangeNotifier {
   Future<void> toggleVoiceDictation() async {
     if (listening) {
       await _speech.stop();
+      if (_disposed) return;
       listening = false;
       _notify();
       return;
@@ -187,6 +187,7 @@ class GradingPaperController extends ChangeNotifier {
     await _speech.listen(
       listenOptions: SpeechListenOptions(localeId: 'ar-IQ'),
       onResult: (result) {
+        if (_disposed) return;
         if (result.finalResult && result.recognizedWords.trim().isNotEmpty) {
           appendToComment(result.recognizedWords.trim());
         }
@@ -216,32 +217,14 @@ class GradingPaperController extends ChangeNotifier {
     _notify();
     onFeedback('جارٍ الحفظ والإرسال…');
     try {
-      final response = await _repository.grade({
+      await _repository.grade({
         'exam': exam.id,
         'code': code,
         'scores': scores,
         'comment': commentController.text,
         'ann': annotations,
       });
-      var sentImages = 0;
-      if (response['tg'] == true) {
-        for (var index = 0; index < submission.pages.length; index++) {
-          if (strokesPerPage[index].isEmpty) continue;
-          final pageIndex = submission.pages[index].i;
-          final baseBytes = await AuthImageCache.load(
-            'img?e=${exam.id}&c=$code&i=$pageIndex',
-          );
-          final composite =
-              await renderAnnotatedPageJpeg(baseBytes, strokesPerPage[index]);
-          await _repository.sendAnnotatedPage(
-              exam.id, code, pageIndex, composite);
-          sentImages++;
-        }
-      }
-      final telegram = response['tg'] == true;
-      onFeedback(
-        'تم الحفظ${telegram ? " وأُرسلت الدرجة${sentImages > 0 ? " و$sentImages صفحة" : ""} للطالب" : " (الطالب غير مربوط بتليكرام)"}',
-      );
+      onFeedback('تم حفظ الدرجة وإرسال إشعار للطالب');
       _gradedCodes.add(code);
       if (next) {
         final nextRow = allRows.firstWhere(
@@ -278,7 +261,7 @@ class GradingPaperController extends ChangeNotifier {
       });
       onFeedback(response['sent'] == true
           ? 'تم إرسال الرد للطالب'
-          : 'تم حفظ الرد (الطالب غير مربوط بتليكرام)');
+          : 'تم حفظ الرد وإشعار الطالب');
       await loadPaper();
     } catch (error) {
       onFeedback(error.toString(), isError: true);

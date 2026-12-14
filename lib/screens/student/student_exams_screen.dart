@@ -1,4 +1,3 @@
-import '../../core/utils/telegram_launcher.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/navigation/app_nav.dart';
 import '../../providers/student_exams_provider.dart';
@@ -70,7 +69,6 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
     final c = context.watch<ThemeProvider>().colors(context);
     final auth = context.watch<AuthProvider>();
     final user = auth.user!;
-    final bot = auth.botUsername;
     final nowMs = auth.nowMs();
 
     if (_loading) {
@@ -203,49 +201,6 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
                     child: const Text('شاهد ورقتك مصحّحة ←'),
                   ),
                 ],
-              ),
-            ),
-
-          // ربط تليكرام الاختياري
-          if (!user.tg)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('اربط حسابك بتليكرام (اختياري)',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700, color: c.text)),
-                    const SizedBox(height: 4),
-                    Text(
-                      'لتصلك التذكيرات والدرجة. اضغط الزر ثم Start في البوت وسيرتبط حسابك تلقائياً:',
-                      style: TextStyle(color: c.muted, fontSize: 13),
-                    ),
-                    const SizedBox(height: 10),
-                    if (bot.isNotEmpty) ...[
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          ElevatedButton(
-                            onPressed: () => openTelegramDirect(
-                              context,
-                              username: bot,
-                              startParam: user.code,
-                            ),
-                            child: const Text('فتح في تطبيق تليكرام'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                    Text(
-                      'أو أرسل له كودك يدوياً: ${user.code.toUpperCase()}',
-                      style: TextStyle(color: c.muted, fontSize: 13),
-                    ),
-                  ],
-                ),
               ),
             ),
 

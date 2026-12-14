@@ -31,6 +31,7 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
   ];
 
   bool _aiMode = true;
+  bool _chartByDay = true;
   bool _generating = false;
   double _dailyHours = 6;
   String _selectedDay = 'السبت';
@@ -279,12 +280,8 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [c.primarySoft, c.surface],
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-            ),
-            borderRadius: BorderRadius.circular(18),
+            color: c.surface,
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(color: c.border),
           ),
           child: Column(
@@ -292,33 +289,29 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.calendar_month_rounded, color: c.primary),
-                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'نظّم جدولي (يومي وأسبوعي)',
+                      'نظّم جدولي',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                        fontSize: 15.5,
                         color: c.text,
                       ),
                     ),
                   ),
-                  StatusTag('${totalHours.toStringAsFixed(1)} س/أسبوع',
-                      tone: TagTone.primary),
+                  StatusTag(
+                    '${totalHours.toStringAsFixed(1)} س · المنجز $doneCount/${_blocks.length}',
+                    tone: TagTone.primary,
+                  ),
                 ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'نظّم وقتك يدوياً أو اشرح وضعك للذكاء الاصطناعي ليصنع لك جدولاً متوازناً مع رسوم بيانية بالعواميد. المنجز: $doneCount/${_blocks.length}',
-                style: TextStyle(fontSize: 12.5, color: c.muted),
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
                     child: _ModePill(
-                      label: 'تنظيم تلقائي ذكي 🤖',
+                      label: 'تنظيم تلقائي',
+                      icon: Icons.auto_awesome_rounded,
                       active: _aiMode,
                       colors: c,
                       onTap: () => setState(() => _aiMode = true),
@@ -327,7 +320,8 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: _ModePill(
-                      label: 'تنظيم يدوي ✍️',
+                      label: 'تنظيم يدوي',
+                      icon: Icons.edit_calendar_rounded,
                       active: !_aiMode,
                       colors: c,
                       onTap: () => setState(() => _aiMode = false),
@@ -531,21 +525,16 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
           ),
         const SizedBox(height: 12),
 
-        // ─── الرسوم البيانية بالعواميد ───
+        // ─── رسم بياني موحد وهادئ لتوزيع الساعات ───
         _BarChartCard(
-          title: '📊 توزيع ساعات الدراسة حسب المواد (عواميد)',
-          data: _hoursBySubject,
+          title: 'توزيع ساعات الدراسة',
+          data: _chartByDay ? _hoursByDay : _hoursBySubject,
           colors: c,
-          shortLabel: (k) => k
-              .replaceAll('اللغة ', '')
-              .replaceAll('التربية ', ''),
-        ),
-        const SizedBox(height: 10),
-        _BarChartCard(
-          title: '📅 توزيع الساعات خلال الأسبوع (عواميد)',
-          data: _hoursByDay,
-          colors: c,
-          barColor: c.gold,
+          byDay: _chartByDay,
+          onToggleMode: (byDay) => setState(() => _chartByDay = byDay),
+          shortLabel: _chartByDay
+              ? null
+              : (k) => k.replaceAll('اللغة ', '').replaceAll('التربية ', ''),
         ),
         const SizedBox(height: 14),
 
@@ -564,10 +553,28 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
               final count = _blocks.where((b) => b.day == d).length;
               return Padding(
                 padding: const EdgeInsets.only(left: 6),
-                child: ChoiceChip(
-                  selected: active,
-                  label: Text('$d ($count)'),
-                  onSelected: (_) => setState(() => _selectedDay = d),
+                child: InkWell(
+                  onTap: () => setState(() => _selectedDay = d),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: active ? c.primarySoft : c.surface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: active ? c.primary : c.border,
+                      ),
+                    ),
+                    child: Text(
+                      '$d ($count)',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: active ? c.primary : c.text,
+                      ),
+                    ),
+                  ),
                 ),
               );
             }).toList(),
@@ -576,6 +583,11 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
         const SizedBox(height: 10),
         if (dayBlocks.isEmpty)
           Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: c.border),
+            ),
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Center(
@@ -588,7 +600,12 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
           )
         else
           ...dayBlocks.map((b) => Card(
+                elevation: 0,
                 margin: const EdgeInsets.only(bottom: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: c.border),
+                ),
                 child: ListTile(
                   leading: Checkbox(
                     value: b.done,
@@ -601,12 +618,15 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
                     '${b.subject} — ${b.topic}',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
                       decoration: b.done ? TextDecoration.lineThrough : null,
                     ),
                   ),
-                  subtitle: Text('${b.time} · ${b.hours} ساعة'),
+                  subtitle: Text('${b.time} · ${b.hours} ساعة',
+                      style: TextStyle(fontSize: 12, color: c.muted)),
                   trailing: IconButton(
-                    icon: Icon(Icons.delete_outline_rounded, color: c.no),
+                    icon: Icon(Icons.delete_outline_rounded,
+                        size: 20, color: c.muted),
                     onPressed: () {
                       setState(() => _blocks.removeWhere((x) => x.id == b.id));
                       _saveLocal();
@@ -622,11 +642,13 @@ class _StudyScheduleScreenState extends State<StudyScheduleScreen> {
 class _ModePill extends StatelessWidget {
   const _ModePill({
     required this.label,
+    required this.icon,
     required this.active,
     required this.colors,
     required this.onTap,
   });
   final String label;
+  final IconData icon;
   final bool active;
   final AppThemeColors colors;
   final VoidCallback onTap;
@@ -635,22 +657,28 @@ class _ModePill extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
         decoration: BoxDecoration(
           color: active ? colors.primary : colors.bg,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: active ? colors.primary : colors.border),
         ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w800,
-            color: active ? Colors.white : colors.text,
-          ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: active ? Colors.white : colors.muted),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: active ? Colors.white : colors.text,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -662,14 +690,16 @@ class _BarChartCard extends StatelessWidget {
     required this.title,
     required this.data,
     required this.colors,
-    this.barColor,
+    required this.byDay,
+    required this.onToggleMode,
     this.shortLabel,
   });
 
   final String title;
   final Map<String, double> data;
   final AppThemeColors colors;
-  final Color? barColor;
+  final bool byDay;
+  final void Function(bool byDay) onToggleMode;
   final String Function(String)? shortLabel;
 
   @override
@@ -679,20 +709,84 @@ class _BarChartCard extends StatelessWidget {
       1.0,
       entries.fold<double>(0, (m, e) => e.value > m ? e.value : m),
     );
-    final fill = barColor ?? colors.primary;
+    final fill = colors.primary;
 
     return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colors.border),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              title,
-              style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                  color: colors.text),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: colors.text),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: colors.bg,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      InkWell(
+                        onTap: () => onToggleMode(true),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: byDay ? colors.primarySoft : Colors.transparent,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'الأيام',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: byDay ? colors.primary : colors.muted,
+                            ),
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => onToggleMode(false),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: !byDay ? colors.primarySoft : Colors.transparent,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'المواد',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: !byDay ? colors.primary : colors.muted,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             SizedBox(

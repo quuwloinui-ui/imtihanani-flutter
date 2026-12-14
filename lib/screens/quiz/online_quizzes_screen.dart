@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'dart:async';
 import '../../core/constants/app_constants.dart';
+import '../../core/data/local_bank_exporter.dart';
+import '../../core/theme/app_theme.dart';
 import '../../repositories/quiz_repository.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/navigation/app_nav.dart';
@@ -12,6 +14,7 @@ import '../../widgets/status_tag.dart';
 import 'online_quizzes_controller.dart';
 import 'quiz_play_screen.dart';
 import 'self_test_screen.dart';
+import 'widgets/challenge_setup_sheet.dart';
 import 'widgets/create_quiz_dialog.dart';
 import 'widgets/matchmaking_radar_dialog.dart';
 import 'widgets/online_quizzes_view.dart';
@@ -47,122 +50,48 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
     if (mounted) showAppToast(context, error.toString(), isError: true);
   }
 
-  String _cleanTopicLabel(OnlineQuizModel q, String subj) {
-    var t = q.title.trim();
-    t = t.replaceFirst(RegExp('^تحدي\\s+${RegExp.escape(subj)}\\s*[—\\-:]?\\s*'), '');
-    return t.isNotEmpty ? t : q.title;
-  }
-
-  Future<String?> _pickQuizId() async {
-    final quizzes = controller.quizzes;
-    if (quizzes.isEmpty) {
-      showAppToast(context, 'لا توجد مسابقات متاحة حالياً', isError: true);
-      return null;
-    }
-    if (quizzes.length == 1) return quizzes.first.id;
-
-    // Organize quizzes cleanly by Subject -> Chapter/Topic
-    final subjects = <String>[];
-    for (final q in quizzes) {
-      final s = q.subject.trim().isNotEmpty ? q.subject.trim() : 'عام';
-      if (!subjects.contains(s)) subjects.add(s);
-    }
-
-    var selectedSubject = subjects.first;
-    List<OnlineQuizModel> forSubject(String s) => quizzes
-        .where((q) => (q.subject.trim().isNotEmpty ? q.subject.trim() : 'عام') == s)
+  Future<OnlineQuizModel?> _pickChallengeQuiz({
+    String? opponentName,
+    bool isRandom = false,
+  }) {
+    final nowMs = context.read<AuthProvider>().nowMs();
+    final serverQuizzes = controller.quizzes
+        .where((q) =>
+            !LocalBankExporter.isLocalQuizId(q.id) &&
+            q.statusAt(nowMs) == 'open')
         .toList();
-
-    var topicList = forSubject(selectedSubject);
-    var selectedQuizId = topicList.first.id;
-
-    return showDialog<String>(
+    final colors = context.read<ThemeProvider>().colors(context);
+    return showChallengeSetupSheet(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          topicList = forSubject(selectedSubject);
-          if (!topicList.any((q) => q.id == selectedQuizId)) {
-            selectedQuizId = topicList.first.id;
-          }
-          return AlertDialog(
-            title: const Text('اختر المادة والموضوع للتحدي'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DropdownButtonFormField<String>(
-                  value: selectedSubject,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: '1. اختر المادة',
-                    prefixIcon: Icon(Icons.menu_book_rounded),
-                  ),
-                  items: subjects
-                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
-                    setDialogState(() {
-                      selectedSubject = v;
-                      final nextList = forSubject(v);
-                      selectedQuizId = nextList.first.id;
-                    });
-                  },
-                ),
-                const SizedBox(height: 14),
-                DropdownButtonFormField<String>(
-                  value: selectedQuizId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: '2. اختر الفصل والموضوع',
-                    prefixIcon: Icon(Icons.topic_rounded),
-                  ),
-                  items: topicList
-                      .map((q) => DropdownMenuItem(
-                            value: q.id,
-                            child: Text(
-                              _cleanTopicLabel(q, selectedSubject),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v == null) return;
-                    setDialogState(() => selectedQuizId = v);
-                  },
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text(AppStrings.cancel),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(dialogContext, selectedQuizId),
-                child: const Text('متابعة'),
-              ),
-            ],
-          );
-        },
-      ),
+      colors: colors,
+      serverQuizzes: serverQuizzes,
+      opponentName: opponentName,
+      isRandom: isRandom,
     );
   }
 
   Future<void> _startRandom() async {
-    final quizId = await _pickQuizId();
-    if (quizId == null || !mounted) return;
+    final picked = await _pickChallengeQuiz(isRandom: true);
+    if (picked == null || !mounted) return;
     final userProv = context.read<AuthProvider>().user?.prov ?? '';
     final prov =
         userProv.isNotEmpty ? userProv : AppConstants.iraqiGovernorates.first;
+    final isCustom = LocalBankExporter.isLocalQuizId(picked.id);
     try {
-      final response = await controller.randomChallenge(quizId, prov);
+      final response = await controller.randomChallenge(
+        picked.id,
+        prov,
+        customQuiz: isCustom ? picked : null,
+      );
       if (!mounted) return;
       final challenge = ChallengeModel.fromJson(
           Map<String, dynamic>.from(response['challenge']));
-      final quiz = controller.quizzes.firstWhere(
-          (q) => q.id == challenge.quizId,
-          orElse: () => controller.quizzes.first);
+      final quiz = challenge.questions.isNotEmpty
+          ? challenge.toOnlineQuizModel()
+          : controller.quizzes.firstWhere(
+              (q) => q.id == challenge.quizId,
+              orElse: () => picked,
+            );
       if (response['matched'] == true) {
         showAppToast(
             context, 'تم العثور على متسابق: ${challenge.fromName}! انطلقا ⚔️');
@@ -176,9 +105,12 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
                 MatchmakingRadarDialog(challenge: challenge, myProv: prov));
         if (!mounted) return;
         if (matched != null) {
+          final matchedQuiz = matched.questions.isNotEmpty
+              ? matched.toOnlineQuizModel()
+              : quiz;
           showAppToast(context, 'تم العثور على منافس! ابدأ التحدي الآن 🔥');
-          await AppNav.push(
-              context, QuizPlayScreen(quiz: quiz, challengeId: matched.id));
+          await AppNav.push(context,
+              QuizPlayScreen(quiz: matchedQuiz, challengeId: matched.id));
         }
       }
       await controller.load();
@@ -194,27 +126,49 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       return;
     }
     try {
-      await controller.sendFriendRequest(code);
+      final res = await controller.sendFriendRequest(code);
       if (!mounted) return;
       _friendCodeController.clear();
-      showAppToast(context, 'تم إرسال طلب الصداقة! بانتظار موافقة صديقك 🤝');
+      if (res['alreadyFriends'] == true) {
+        showAppToast(context, 'هذا الصديق مضاف لديك مسبقاً');
+      } else if (res['autoAccepted'] == true) {
+        showAppToast(context, 'كان لديك طلب صداقة منه — تم قبول الصداقة فوراً! 🤝');
+      } else if (res['already'] == true) {
+        showAppToast(context, 'تم إرسال طلب الصداقة مسبقاً، بانتظار موافقته');
+      } else {
+        showAppToast(context, 'تم إرسال طلب الصداقة! بانتظار موافقة صديقك 🤝');
+      }
     } catch (error) {
       _error(error);
     }
   }
 
   Future<void> _challengeFriend(String code, String name) async {
-    final quizId = await _pickQuizId();
-    if (quizId == null || !mounted) return;
+    final picked = await _pickChallengeQuiz(opponentName: name, isRandom: false);
+    if (picked == null || !mounted) return;
+    final isCustom = LocalBankExporter.isLocalQuizId(picked.id);
     try {
-      final response = await controller.createChallenge(code, quizId);
+      final response = await controller.createChallenge(
+        code,
+        picked.id,
+        customQuiz: isCustom ? picked : null,
+      );
       if (!mounted) return;
       final challenge = ChallengeModel.fromJson(
           Map<String, dynamic>.from(response['challenge']));
-      final quiz = controller.quizzes.firstWhere(
-          (q) => q.id == challenge.quizId,
-          orElse: () => controller.quizzes.first);
-      final accepted = await _waitForFriendAcceptance(challenge.id, name);
+      final quiz = challenge.questions.isNotEmpty
+          ? challenge.toOnlineQuizModel()
+          : controller.quizzes.firstWhere(
+              (q) => q.id == challenge.quizId,
+              orElse: () => picked,
+            );
+      final accepted = await _waitForFriendAcceptance(
+        challenge.id,
+        name,
+        quiz.title,
+        quiz.questions.length,
+        quiz.mins,
+      );
       if (!mounted) return;
       if (accepted == true) {
         showAppToast(context, 'وافق $name على التحدي! دخلتما الجولة معاً ⚔️');
@@ -229,49 +183,27 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
     }
   }
 
-
-  Future<bool?> _waitForFriendAcceptance(String challengeId, String name) async {
+  Future<bool?> _waitForFriendAcceptance(
+    String challengeId,
+    String name,
+    String quizTitle,
+    int qCount,
+    int mins,
+  ) {
+    final colors = context.read<ThemeProvider>().colors(context);
+    final myName = context.read<AuthProvider>().user?.name ?? 'أنت';
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) {
-        Timer? timer;
-        bool closed = false;
-        timer = Timer.periodic(const Duration(seconds: 2), (_) async {
-          try {
-            final res = await QuizRepository.instance.challengeStatus(challengeId);
-            final ch = res['challenge'];
-            if (ch is Map) {
-              final st = (ch['status'] ?? '').toString();
-              if (st == 'accepted' && !closed && dialogContext.mounted) {
-                closed = true;
-                timer?.cancel();
-                Navigator.pop(dialogContext, true);
-              } else if (st == 'declined' && !closed && dialogContext.mounted) {
-                closed = true;
-                timer?.cancel();
-                Navigator.pop(dialogContext, false);
-              }
-            }
-          } catch (e) {
-            debugPrint('challenge_poll: $e');
-          }
-        });
-        return AlertDialog(
-          title: const Text('بانتظار قبول طلب اللعب ⚔️'),
-          content: Text('تم إرسال طلب الجولة إلى $name.\nستدخلان المسابقة في نفس الوقت فور موافقته.'),
-          actions: [
-            TextButton(
-              onPressed: () {
-                closed = true;
-                timer?.cancel();
-                Navigator.pop(dialogContext, null);
-              },
-              child: const Text('إلغاء الانتظار'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _DuelWaitingDialog(
+        challengeId: challengeId,
+        opponentName: name,
+        myName: myName,
+        quizTitle: quizTitle,
+        qCount: qCount,
+        mins: mins,
+        colors: colors,
+      ),
     );
   }
 
@@ -280,9 +212,12 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       await controller.respondChallenge(challenge.id, accept);
       if (!mounted) return;
       if (accept) {
-        final quiz = controller.quizzes.firstWhere(
-            (q) => q.id == challenge.quizId,
-            orElse: () => controller.quizzes.first);
+        final quiz = challenge.questions.isNotEmpty
+            ? challenge.toOnlineQuizModel()
+            : controller.quizzes.firstWhere(
+                (q) => q.id == challenge.quizId,
+                orElse: () => controller.quizzes.first,
+              );
         await AppNav.push(
             context, QuizPlayScreen(quiz: quiz, challengeId: challenge.id));
       } else {
@@ -298,40 +233,184 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
     try {
       final rows = await controller.leaderboard(quiz.id);
       if (!mounted) return;
-      showDialog(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-                title: Text('🏆 المتصدرون — ${quiz.title}'),
-                content: SizedBox(
-                    width: 380,
-                    child: rows.isEmpty
-                        ? const Text('لا توجد مشاركات بعد')
-                        : ListView.builder(
-                            shrinkWrap: true,
-                            itemCount: rows.length,
-                            itemBuilder: (_, i) {
-                              final row = rows[i];
-                              return ListTile(
-                                  dense: true,
-                                  leading: CircleAvatar(
-                                      radius: 14,
-                                      child: Text('${row.rank}',
-                                          style:
-                                              const TextStyle(fontSize: 12))),
-                                  title: Text(row.name,
-                                      style: TextStyle(
-                                          fontWeight: row.me
-                                              ? FontWeight.w800
-                                              : FontWeight.w500)),
-                                  trailing: Text(
-                                      '${row.score} نقطة · ${row.timeSec}ث'));
-                            })),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: const Text('إغلاق'))
-                ],
-              ));
+      final colors = context.read<ThemeProvider>().colors(context);
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetCtx) => Container(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetCtx).size.height * 0.75,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4.5,
+                    decoration: BoxDecoration(
+                      color: colors.border,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: colors.primarySoft,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(Icons.emoji_events_rounded,
+                          color: colors.primary, size: 22),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'لوحة المتصدرين',
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: colors.text),
+                          ),
+                          Text(
+                            quiz.title,
+                            style: TextStyle(fontSize: 12, color: colors.muted),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(sheetCtx),
+                      icon: Icon(Icons.close_rounded, color: colors.muted),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Divider(height: 1, color: colors.border),
+                const SizedBox(height: 12),
+                if (rows.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 68,
+                          height: 68,
+                          decoration: BoxDecoration(
+                            color: colors.primarySoft,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.leaderboard_rounded,
+                              size: 34, color: colors.primary),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'لا توجد مشاركات بعد',
+                          style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: colors.text),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'كن أول من يدخل البطولة ويسجل اسمه في الصدارة!',
+                          style: TextStyle(fontSize: 12.5, color: colors.muted),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: rows.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                      itemBuilder: (_, i) {
+                        final row = rows[i];
+                        final medal = switch (row.rank) {
+                          1 => '🥇',
+                          2 => '🥈',
+                          3 => '🥉',
+                          _ => '${row.rank}',
+                        };
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: row.me ? colors.primarySoft : colors.bg,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                                color: row.me ? colors.primary : colors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 16,
+                                backgroundColor: row.rank <= 3
+                                    ? colors.warnBg
+                                    : colors.surface,
+                                child: Text(medal,
+                                    style: TextStyle(
+                                        fontSize: row.rank <= 3 ? 16 : 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: colors.text)),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  row.name,
+                                  style: TextStyle(
+                                    fontWeight: row.me
+                                        ? FontWeight.w900
+                                        : FontWeight.w700,
+                                    color: colors.text,
+                                  ),
+                                ),
+                              ),
+                              StatusTag(
+                                '${row.score} ن · ${row.timeSec}ث',
+                                tone: row.me ? TagTone.primary : TagTone.orange,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(sheetCtx),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 46),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: const Text('إغلاق'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
     } catch (error) {
       _error(error);
     }
@@ -392,6 +471,249 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       onShowLeaderboard: _leaderboard,
       onSelfTest: () => AppNav.push(context, const SelfTestScreen()),
       onRetryMonthly: controller.loadMonthlyLeaderboard,
+    );
+  }
+}
+
+
+class _DuelWaitingDialog extends StatefulWidget {
+  const _DuelWaitingDialog({
+    required this.challengeId,
+    required this.opponentName,
+    required this.myName,
+    required this.quizTitle,
+    required this.qCount,
+    required this.mins,
+    required this.colors,
+  });
+
+  final String challengeId;
+  final String opponentName;
+  final String myName;
+  final String quizTitle;
+  final int qCount;
+  final int mins;
+  final AppThemeColors colors;
+
+  @override
+  State<_DuelWaitingDialog> createState() => _DuelWaitingDialogState();
+}
+
+class _DuelWaitingDialogState extends State<_DuelWaitingDialog> {
+  Timer? _pollTimer;
+  Timer? _secTimer;
+  int _remainingSec = 300;
+  bool _closed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _secTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _closed) return;
+      if (_remainingSec <= 1) {
+        _close(null);
+      } else {
+        setState(() => _remainingSec--);
+      }
+    });
+    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      try {
+        final res =
+            await QuizRepository.instance.challengeStatus(widget.challengeId);
+        final ch = res['challenge'];
+        if (ch is Map && mounted && !_closed) {
+          final st = (ch['status'] ?? '').toString();
+          if (st == 'accepted') {
+            _close(true);
+          } else if (st == 'declined' || st == 'expired' || st == 'cancelled') {
+            _close(false);
+          }
+        }
+      } catch (e) {
+        debugPrint('challenge_poll: $e');
+      }
+    });
+  }
+
+  void _close(bool? result) {
+    if (_closed) return;
+    _closed = true;
+    _pollTimer?.cancel();
+    _secTimer?.cancel();
+    if (mounted) Navigator.pop(context, result);
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    _secTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.colors;
+    final minsStr = (_remainingSec ~/ 60).toString().padLeft(2, '0');
+    final secsStr = (_remainingSec % 60).toString().padLeft(2, '0');
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await QuizRepository.instance
+            .cancelChallenge(widget.challengeId)
+            .catchError((_) => <String, dynamic>{});
+        _close(null);
+      },
+      child: Dialog(
+      backgroundColor: c.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _DuelAvatar(name: widget.myName, colors: c, isMe: true),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: c.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: c.primary.withValues(alpha: 0.4)),
+                    ),
+                    child: Text('VS',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 15,
+                            color: c.primary)),
+                  ),
+                ),
+                _DuelAvatar(name: widget.opponentName, colors: c, isMe: false),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'بانتظار قبول ${widget.opponentName}',
+              style: TextStyle(
+                  fontWeight: FontWeight.w900, fontSize: 16, color: c.text),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              widget.quizTitle,
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: c.primary),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              alignment: WrapAlignment.center,
+              children: [
+                if (widget.qCount > 0)
+                  StatusTag('${widget.qCount} سؤال', tone: TagTone.primary),
+                StatusTag('${widget.mins} دقائق', tone: TagTone.orange),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2.2, color: c.primary),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  '$minsStr:$secsStr',
+                  style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      color: c.primary),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'ستدخلان الجولة معاً فور موافقة صديقك.',
+              style: TextStyle(fontSize: 12, color: c.muted),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: () async {
+                await QuizRepository.instance
+                    .cancelChallenge(widget.challengeId)
+                    .catchError((_) => <String, dynamic>{});
+                _close(null);
+              },
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 44),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+              child: const Text('إلغاء الانتظار'),
+            ),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+}
+
+class _DuelAvatar extends StatelessWidget {
+  const _DuelAvatar({
+    required this.name,
+    required this.colors,
+    required this.isMe,
+  });
+  final String name;
+  final AppThemeColors colors;
+  final bool isMe;
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = name.trim().isNotEmpty ? name.trim()[0] : '؟';
+    return Column(
+      children: [
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: isMe ? colors.primary : colors.primarySoft,
+          child: Text(
+            initial,
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 18,
+              color: isMe ? colors.onPrimary : colors.primary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        SizedBox(
+          width: 76,
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 11.5, fontWeight: FontWeight.w700, color: colors.text),
+          ),
+        ),
+      ],
     );
   }
 }
