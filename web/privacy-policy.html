@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سياسة الخصوصية — تطبيق امتحاناني | Imtihanani Privacy Policy</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Arabic", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+      padding: 24px 16px;
+    }
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 24px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.65rem;
+      color: var(--accent);
+    }
+    h2 {
+      margin-top: 26px;
+      font-size: 1.2rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 18px;
+    }
+    ul { padding-inline-start: 22px; }
+    li { margin-bottom: 8px; }
+    code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.9em;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .divider {
+      margin: 36px 0;
+      border: 0;
+      border-top: 2px dashed var(--border);
+    }
+    .en-section {
+      direction: ltr;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section>
+      <h1>سياسة الخصوصية — تطبيق امتحاناني (Imtihanani)</h1>
+      <div class="meta">آخر تحديث: ديسمبر 2026</div>
+      <p>يحترم تطبيق <strong>امتحاناني</strong> خصوصية المستخدمين ويلتزم بحماية بياناتهم وفق معايير Google Play.</p>
+
+      <h2>1. البيانات التي نجمعها</h2>
+      <ul>
+        <li><strong>الاسم الكامل وعنوان البريد الإلكتروني (Google Sign-In):</strong> يُستخدم لإنشاء حساب الطالب، التحقق من الهوية، وإدارة فترة التجربة المجانية والاشتراك.</li>
+        <li><strong>صور أوراق الإجابات والأسئلة:</strong> يرفعها الطالب طوعاً لتسليم الامتحانات أو لاستخدام المساعد الذكي في تصحيح الأسئلة.</li>
+        <li><strong>معرّف الإشعارات (Firebase Cloud Messaging / FCM Push Token):</strong> يُستخدم حصراً لإرسال تنبيهات الامتحانات، النتائج، الدردشة، وتحديات المسابقات.</li>
+        <li><strong>المحافظة ونتائج المسابقات:</strong> لتحديد الترتيب في لوحة المتصدرين والمطابقة في التحديات.</li>
+        <li><strong>الصلاحيات الصوتية (الميكروفون):</strong> يُستخدم الميكروفون محلياً على جهاز الطالب فقط لتسجيل صوته أثناء المراجعة الذاتية أو لإدخال الأسئلة صوتياً عبر خدمة النظام؛ ولا يتم رفع الملفات الصوتية أو تخزينها على خوادمنا.</li>
+        <li><strong>تقارير الأعطال والتشخيص غير الشخصية (<code>client-error</code> وSentry):</strong> تُرسل عند حدوث عطل تقني في وضع الإصدار لتحسين استقرار التطبيق وتشخيص الأخطاء دون تضمين بيانات شخصية حساسة.</li>
+      </ul>
+
+      <h2>2. استخدام البيانات ومشاركتها</h2>
+      <ul>
+        <li>لا نبيع أو نؤجر بيانات المستخدمين لأي جهة خارجية، ولا نعرض إعلانات مخصصة.</li>
+        <li>تُرسل الصور أو النصوص المقدَّمة إلى المساعد الذكي إلى واجهة <strong>Gemini API</strong> للمعالجة التعليمية فقط.</li>
+        <li>تُحفظ البيانات في خوادم مؤمنة (Cloudflare Workers وGoogle Cloud Firestore وCloudflare R2) مع تشفير النقل عبر HTTPS.</li>
+      </ul>
+
+      <h2>3. الاحتفاظ بالبيانات وحذف الحساب</h2>
+      <ul>
+        <li>يُحتفظ ببيانات الحساب طوال فترة استخدام الطالب للتطبيق، وبحد أقصى مقترح 60 يوماً لصور التسليمات بعد انتهاء الامتحان، ويُحذف رمز الإشعارات (FCM Token) فوراً عند تسجيل الخروج أو حذف الحساب أو عند انتهاء صلاحيته.</li>
+        <li><strong>الحذف الفوري من داخل التطبيق:</strong> يمكن للطالب حذف حسابه وبياناته (التسليمات وصورها، الرسائل، الاعتراضات، نتائج المسابقات، وطلبات الاشتراك والصداقة) نهائياً من داخل التطبيق عبر: <strong>حسابي ← حذف الحساب</strong> (<code>POST /api/account/delete</code>)، مع إخفاء اسمه في تحديات المسابقات وغرف الدراسة.</li>
+        <li><strong>طلب حذف الحساب من خارج التطبيق:</strong> في حال عدم القدرة على الدخول إلى التطبيق، يمكن إرسال طلب حذف الحساب والبيانات المرتبطة به عبر البريد الإلكتروني <a href="mailto:zelam865r@gmail.com">zelam865r@gmail.com</a> مع ذكر البريد الإلكتروني المسجّل في Google، وسيتم تنفيذ الحذف خلال مدة أقصاها 7 أيام عمل.</li>
+        <li><strong>ما يُحتفظ به بعد الحذف:</strong> يُحتفظ فقط بتجزئة تشفيرية غير قابلة للعكس (<code>SHA-256</code>) لمعرّف Google (<code>trial_guard</code>) مع حالة التجربة والاشتراك لمنع تكرار التجربة المجانية أو استغلال الحذف.</li>
+      </ul>
+
+      <h2>4. جهة التواصل</h2>
+      <ul>
+        <li>البريد الإلكتروني: <a href="mailto:zelam865r@gmail.com">zelam865r@gmail.com</a></li>
+        <li>تليكرام الإدارة: <code>@Mostfai0</code></li>
+      </ul>
+    </section>
+
+    <hr class="divider" />
+
+    <section class="en-section">
+      <h1>Privacy Policy — Imtihanani App</h1>
+      <div class="meta">Last Updated: December 2026</div>
+      <p><strong>Imtihanani</strong> respects user privacy and protects personal data in compliance with Google Play policies.</p>
+
+      <h2>1. Data We Collect</h2>
+      <ul>
+        <li><strong>Full Name &amp; Google Email Address (via Google Sign-In):</strong> Used for account creation, authentication, and managing the 3-hour free trial and monthly subscription.</li>
+        <li><strong>Answer Sheet &amp; Question Images:</strong> Uploaded voluntarily by the student for exam submissions or AI study assistance.</li>
+        <li><strong>Notification Identifier (Firebase Cloud Messaging / FCM Push Token):</strong> Used strictly to deliver exam reminders, grading results, chat alerts, and quiz challenge notifications.</li>
+        <li><strong>Governorate &amp; Quiz Scores:</strong> Used for the monthly leaderboard and challenge matchmaking.</li>
+        <li><strong>Microphone Access (Audio):</strong> Used locally on the student's device only for self-practice voice playback and on-device speech-to-text input. Audio recordings are <strong>not</strong> uploaded to or stored on our servers.</li>
+        <li><strong>Non-Personal Crash &amp; Diagnostics Reports (<code>client-error</code> &amp; Sentry):</strong> Sent in release mode on technical errors to monitor stability and diagnose crashes without personal identifiers.</li>
+      </ul>
+
+      <h2>2. How We Use &amp; Share Data</h2>
+      <ul>
+        <li>We do <strong>not</strong> sell or rent user data to third parties, and we do not show personalized ads.</li>
+        <li>Content submitted to the AI assistant is processed via <strong>Gemini API</strong> solely for educational assistance.</li>
+        <li>All data is transmitted over HTTPS and stored securely in Cloudflare Workers, Google Cloud Firestore, and Cloudflare R2.</li>
+      </ul>
+
+      <h2>3. Data Retention &amp; Account Deletion</h2>
+      <ul>
+        <li>Account data is retained while the account is active (with a recommended 60-day retention policy for exam page images). The FCM push token is deleted immediately upon logout, account deletion, or token expiration.</li>
+        <li><strong>In-App Account Deletion:</strong> Users can permanently delete their account and records (exam submissions and images, messages, objections, quiz scores, and subscription/friend requests) at any time from inside the app via <strong>Account (حسابي) → Delete Account (حذف الحساب)</strong> (<code>POST /api/account/delete</code>), with names anonymized in challenge and study-room histories.</li>
+        <li><strong>Web / External Deletion Request:</strong> If you no longer have access to the app, you may request permanent deletion of your account and associated data by emailing <a href="mailto:zelam865r@gmail.com">zelam865r@gmail.com</a> from or referencing your registered Google email address; requests are processed within 7 business days.</li>
+        <li><strong>Retained After Deletion:</strong> Only a one-way cryptographic <code>SHA-256</code> hash of the Google account identifier (<code>trial_guard</code>) with trial/subscription status is retained to prevent free-trial abuse.</li>
+      </ul>
+
+      <h2>4. Contact</h2>
+      <ul>
+        <li>Email: <a href="mailto:zelam865r@gmail.com">zelam865r@gmail.com</a></li>
+        <li>Telegram: <code>@Mostfai0</code></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
