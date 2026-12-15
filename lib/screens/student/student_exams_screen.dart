@@ -68,7 +68,6 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);
     final auth = context.watch<AuthProvider>();
-    final user = auth.user!;
     final nowMs = auth.nowMs();
 
     if (_loading) {
