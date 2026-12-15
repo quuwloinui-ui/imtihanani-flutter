@@ -955,7 +955,7 @@ if (p === "/api/friends/add" && req.method === "POST") {
   const fid = String(body.code || "").trim().toLowerCase();
   if (!fid || sameCode(fid, meLow)) return bad("أدخل معرف صديق صالحاً");
   const u = await fget(env, "usr", fid, ["name", "role", "locked", "prov"]).catch(() => null);
-  if (!u || u.locked || u.role !== "student") return bad("لم يُعثر على طالب بهذا المعرف", 404);
+  if (!u || u.locked || u.role !== "student") return ipRate("miss|" + A.c, 20, 86400000) ? bad("لم يُعثر على طالب بهذا المعرف", 404) : bad("تجاوزت حد المحاولات الخاطئة اليوم", 429);
   const _getFrnd = async (c) => {
     const low = String(c || "").toLowerCase();
     const d = await fget(env, "frnd", low).catch(() => null);
@@ -993,7 +993,7 @@ if (p === "/api/friends/request" && req.method === "POST") {
     fget(env, "usr", fid, ["name", "role", "locked", "prov"]).catch(() => null),
     _getFrnd(A.c),
   ]);
-  if (!target || target.locked || target.role !== "student") return bad("لم يُعثر على طالب بهذا المعرف", 404);
+  if (!target || target.locked || target.role !== "student") return ipRate("miss|" + A.c, 20, 86400000) ? bad("لم يُعثر على طالب بهذا المعرف", 404) : bad("تجاوزت حد المحاولات الخاطئة اليوم", 429);
   if (Array.isArray(myDoc.list) && myDoc.list.some((x) => sameCode(x.code, fid))) {
     return J({ ok: true, alreadyFriends: true, friends: myDoc.list });
   }
@@ -1405,7 +1405,7 @@ if (p === "/api/study-room/create" && req.method === "POST") {
 
   for (const fc of uniqueCodes) {
     const u = await fget(env, "usr", fc).catch(() => null);
-    if (!u || u.role !== "student" || u.locked) return bad("الصديق غير موجود أو غير متاح: " + fc.toUpperCase(), 404);
+    if (!u || u.role !== "student" || u.locked) return ipRate("miss|" + A.c, 20, 86400000) ? bad("الصديق غير موجود أو غير متاح: " + fc.toUpperCase(), 404) : bad("تجاوزت حد المحاولات الخاطئة اليوم", 429);
     members.push({
       code: u.code || fc,
       name: u.name || fc.toUpperCase(),
@@ -2038,7 +2038,7 @@ if (p === "/api/tournament/active" && req.method === "GET") {
 }
 
 if (p === "/api/tournament/create" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("غير مصرح بإنشاء البطولات", 403);
+  if (!ADM.includes(A.r)) return bad("غير مصرح بإنشاء البطولات", 403);
   if (!ipRate("trc|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   const now = Date.now();
   const modeInfo = normalizeTournamentMode(body.mode);
@@ -2363,7 +2363,7 @@ if (p === "/api/tournament/start" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/gov-draw" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("إجراء قرعة نهائيات العراق من صلاحيات المدير فقط", 403);
+  if (!ADM.includes(A.r)) return bad("إجراء قرعة نهائيات العراق من صلاحيات المدير فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   if (!tournamentId) return bad("معرف البطولة مطلوب");
   const trn = await fget(env, "trn", tournamentId).catch(() => null);
@@ -2387,7 +2387,7 @@ if (p === "/api/tournament/gov-draw" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/schedule-stage" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("تحديد توقيت الأدوار من صلاحيات المدير فقط", 403);
+  if (!ADM.includes(A.r)) return bad("تحديد توقيت الأدوار من صلاحيات المدير فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   const stage = String(body.stage || "").trim();
   if (!tournamentId) return bad("معرف البطولة مطلوب");
@@ -2409,7 +2409,7 @@ if (p === "/api/tournament/schedule-stage" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/manage-members" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("إدارة الأعضاء من صلاحيات المدير والمالك فقط", 403);
+  if (!ADM.includes(A.r)) return bad("إدارة الأعضاء من صلاحيات المدير والمالك فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   const action = String(body.action || "").trim().toLowerCase();
   const studentCode = String(body.studentCode || "").trim();
@@ -2515,7 +2515,7 @@ if (p === "/api/tournament/manage-members" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/eliminate-team" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("الإقصاء الإداري من صلاحيات المدير والمالك فقط", 403);
+  if (!ADM.includes(A.r)) return bad("الإقصاء الإداري من صلاحيات المدير والمالك فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   const teamId = String(body.teamId || "").trim();
   const isRandom = Boolean(body.random);
@@ -2593,7 +2593,7 @@ if (p === "/api/tournament/cheer" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/wildcard" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("بطاقة الإنقاذ من صلاحيات المدير والمالك فقط", 403);
+  if (!ADM.includes(A.r)) return bad("بطاقة الإنقاذ من صلاحيات المدير والمالك فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   const teamId = String(body.teamId || "").trim();
   if (!tournamentId) return bad("معرف البطولة مطلوب");
@@ -2655,8 +2655,8 @@ if (p === "/api/tournament/substitute" && req.method === "POST") {
   if (alreadyInAny) return bad("هذا الطالب مسجل بالفعل في البطولة", 409);
 
   const normStudentCode = studentCode.toLowerCase();
-  const stu = await fget(env, "usr", normStudentCode, ["name", "prov", "dream"]).catch(() => null);
-  if (!stu && !body.studentName) return bad("لم يتم العثور على الطالب بهذا الكود", 404);
+  const stu = await fget(env, "usr", normStudentCode, ["name", "prov", "dream", "role"]).catch(() => null);
+  if (!stu || stu.role !== "student") return bad("لم يتم العثور على الطالب بهذا الكود", 404);
 
   const subMember = {
     code: normStudentCode,
@@ -3032,7 +3032,10 @@ if (p === "/api/raid/attack" && req.method === "POST") {
 
     const grade = gradeTournamentQuestion(q, answer);
     let damage = 0;
-    if (grade.correct || grade.half) {
+    me.seen = me.seen || {};
+    const repeat = !!me.seen[q.id]; // كل سؤال يُحتسب مرة واحدة لكل طالب
+    if (repeat) { damage = 0; } else if (grade.correct || grade.half) {
+      me.seen[q.id] = Date.now(); // تُسجَّل الإجابة الصحيحة فقط، فتبقى إعادة المحاولة بعد الخطأ متاحة
       me.combo = Number(me.combo || 0) + 1;
       const mult = Math.min(4, 1 + Math.floor((me.combo - 1) / 2));
       damage = grade.pts * mult;
@@ -3119,6 +3122,10 @@ if (p === "/api/blitz/answer" && req.method === "POST") {
   const answer = body.answer;
   if (!sessionId || !questionId) return bad("معرف الجلسة والسؤال مطلوبان");
 
+  const lk = "bla:" + sessionId;
+  if (QLOCK.has(lk)) return bad("حاول مرة أخرى بعد لحظة", 429);
+  QLOCK.add(lk);
+  try {
   const session = await fget(env, "blitz", sessionId).catch(() => null);
   if (!session) return bad("الجلسة غير موجودة", 404);
   if (!sameCode(session.code, A.c)) return bad("غير مصرح", 403);
@@ -3140,7 +3147,8 @@ if (p === "/api/blitz/answer" && req.method === "POST") {
   }
 
   const qs = Array.isArray(session.qs) ? session.qs : [];
-  const q = qs.find((x) => x.id === questionId);
+  const cur = qs[Number(session.idx || 0)];
+    const q = cur && cur.id === questionId ? cur : null; // السؤال الحالي فقط: يمنع تكرار سؤال لرفع النقاط
   if (!q) return bad("السؤال غير موجود", 404);
 
   const grade = gradeTournamentQuestion(q, answer);
@@ -3203,6 +3211,7 @@ if (p === "/api/blitz/answer" && req.method === "POST") {
     exp: q.exp || "",
     nextQuestion: nq,
   });
+  } finally { QLOCK.delete(lk); }
 }
 
 if (p === "/api/blitz/leaderboard" && req.method === "GET") {
@@ -3321,7 +3330,7 @@ if (p === "/api/conquest/fight" && req.method === "POST") {
   QLOCK.add(lockKey);
   try {
     const me = await fget(env, "usr", A.c, ["name", "prov"]).catch(() => null);
-    const myProv = String(body.prov || me?.prov || "").trim();
+    const myProv = String(me?.prov || body.prov || "").trim();
     const state = await _loadConquestMap(env);
     const inv = state.activeInvasions.find((i) => i.id === invasionId);
     if (!inv || inv.status !== "active") {
@@ -3366,7 +3375,7 @@ if (p === "/api/conquest/fight" && req.method === "POST") {
 }
 
 if (p === "/api/conquest/resolve" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("حسم المعركة إدارياً للمدير والمالك فقط", 403);
+  if (!ADM.includes(A.r)) return bad("حسم المعركة إدارياً للمدير والمالك فقط", 403);
   const invasionId = String(body.invasionId || "").trim();
   const state = await _loadConquestMap(env);
   const inv = state.activeInvasions.find((i) => i.id === invasionId);

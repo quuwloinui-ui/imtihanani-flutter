@@ -58,6 +58,14 @@ class OnlineQuizzesTabs extends StatelessWidget {
 
   Widget _random(BuildContext context) =>
       ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            onPressed: () => controller.selectTab(3),
+            icon: const Icon(Icons.leaderboard_outlined),
+            label: const Text('أفضل 50'),
+          ),
+        ),
         Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
@@ -921,6 +929,12 @@ class OnlineQuizzesTabs extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 12),
+      OutlinedButton.icon(
+        onPressed: () => controller.selectTab(3),
+        icon: const Icon(Icons.leaderboard_outlined),
+        label: const Text('أفضل 50'),
+      ),
+      const SizedBox(height: 12),
       if (isManager) ...[
         ElevatedButton.icon(
             onPressed: onCreateQuiz,
@@ -1039,7 +1053,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
             const SizedBox(height: 12),
             ElevatedButton(
                 onPressed: onRetryMonthly,
-                child: const Text('إعادة المحاولة')),
+                child: const Text('تحميل الترتيب الشهري')),
           ],
         ),
       );

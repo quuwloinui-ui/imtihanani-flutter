@@ -69,10 +69,12 @@ class AuthProvider extends ChangeNotifier {
         NotificationService.instance.bindUser(_user!.code, role: _user!.role, gids: _user!.gids);
       } else {
         _user = null;
+        await NotificationService.instance.unbindUser();
       }
     } on ApiException catch (e) {
       if (e.statusCode == 401 || e.statusCode == 403) {
         _user = null;
+        await NotificationService.instance.unbindUser();
       } else {
         _user = null;
         _bootError = e.message;

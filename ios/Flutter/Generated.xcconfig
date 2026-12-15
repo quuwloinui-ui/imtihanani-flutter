@@ -1,11 +1,12 @@
 // This is a generated file; do not edit or check into version control.
 FLUTTER_ROOT=/home/ubuntu/flutter
-FLUTTER_APPLICATION_PATH=/home/ubuntu/work2/imtihanani
+FLUTTER_APPLICATION_PATH=/home/ubuntu/imtihanani-final-v2
+FLUTTER_FRAMEWORK_SWIFT_PACKAGE_PATH=/home/ubuntu/imtihanani-final-v2/ios/Flutter/ephemeral/Packages/.packages/FlutterFramework
 COCOAPODS_PARALLEL_CODE_SIGN=true
 FLUTTER_TARGET=lib/main.dart
 FLUTTER_BUILD_DIR=build
-FLUTTER_BUILD_NAME=1.0.0
-FLUTTER_BUILD_NUMBER=45
+FLUTTER_BUILD_NAME=21.0.8
+FLUTTER_BUILD_NUMBER=46
 EXCLUDED_ARCHS[sdk=iphonesimulator*]=i386
 EXCLUDED_ARCHS[sdk=iphoneos*]=armv7
 DART_OBFUSCATION=false

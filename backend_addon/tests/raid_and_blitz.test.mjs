@@ -162,3 +162,25 @@ test("Iraq Territory Conquest: إعلان غزو علمي + قتال المها�
   assert.equal(resRes.json.conquest.dominanceLeaderboard[0].prov, "كركوك");
   assert.equal(resRes.json.conquest.dominanceLeaderboard[0].controlled, 2);
 });
+
+test("الغارة: السؤال نفسه لا يضرب الزعيم مرتين لنفس الطالب", async () => {
+  const worker = await loadWorker();
+  const { env, db } = makeApp();
+  seedStudent(db, "r9", "طالب", "كركوك");
+  const c = await call(worker, env, "owner", "POST", "/api/raid/create", { subject: "ف", chapter: "ب", bossMaxHp: 1000, notify: false, qs: [{ id: "a", type: "mcq", t: "س", opts: ["أ", "ب"], ans: 0 }, { id: "b", type: "mcq", t: "س2", opts: ["أ", "ب"], ans: 0 }] });
+  const hit = () => call(worker, env, "student", "POST", "/api/raid/attack", { raidId: c.json.raid.id, questionId: "a", answer: 0 }, { code: "r9" });
+  assert.ok((await hit()).json.damage > 0);
+  const again = await hit();
+  assert.equal(again.status, 200);
+  assert.equal(again.json.damage, 0);
+});
+
+test("الأصدقاء: تخمين أكواد الطلاب محدود بالمحاولات الخاطئة يومياً", async () => {
+  const worker = await loadWorker();
+  const { env, db } = makeApp();
+  seedStudent(db, "e1", "طالب", "كركوك");
+  const go = (path, body) => call(worker, env, "student", "POST", path, body, { code: "e1" });
+  for (let i = 0; i < 12; i++) assert.equal((await go("/api/friends/add", { code: "none" + i })).status, 404);
+  for (let i = 0; i < 8; i++) assert.equal((await go("/api/study-room/create", { friendCodes: ["zz" + i] })).status, 404);
+  assert.equal((await go("/api/friends/add", { code: "none99" })).status, 429);
+});

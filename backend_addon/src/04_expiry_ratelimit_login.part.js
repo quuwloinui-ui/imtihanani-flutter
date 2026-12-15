@@ -83,7 +83,7 @@ async function login(env, req, b) {
       if (u.role === "assistant") match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : !!(env.ASSIST_PASS && teq(pw, env.ASSIST_PASS));
       else if (u.role === "deputy" || u.role === "teacher" || u.role === "group_admin") match = hp && teq(await pwHash(pw, u.pws), u.pwh);
       else if (u.role === "grader") {
-        match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : teq(pw, String(u.name || ""));
+        match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : (env.LEGACY_GRADER_NAME_LOGIN === "1" && teq(pw, String(u.name || "")));
       }
       else {
         return bad("تم إيقاف دخول الطلاب بالكود. يرجى التسجيل والدخول عبر حساب Google.", 403);
@@ -100,6 +100,7 @@ async function login(env, req, b) {
   if (user.role === "student" && Number(user.exp) > 0) sessEnd = Math.min(sessEnd, Number(user.exp));
   const tp = { c: user.code, r: user.role, n: user.name, e: sessEnd };
   if (user.role === "owner" || user.role === "admin") tp.pv = await passVer(env, user.role);
+  else if (user.role !== "student") tp.pv = user.pws || ""; // تغيير كلمة المرور يُنهي جلسات الكادر القديمة
   const token = await mkToken(env, tp);
   return sessionResponse({ user: pub(user), now: Date.now(), bot: await botName(env) }, token);
 }

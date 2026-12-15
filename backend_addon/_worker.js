@@ -506,7 +506,7 @@ async function login(env, req, b) {
       if (u.role === "assistant") match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : !!(env.ASSIST_PASS && teq(pw, env.ASSIST_PASS));
       else if (u.role === "deputy" || u.role === "teacher" || u.role === "group_admin") match = hp && teq(await pwHash(pw, u.pws), u.pwh);
       else if (u.role === "grader") {
-        match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : teq(pw, String(u.name || ""));
+        match = hp ? teq(await pwHash(pw, u.pws), u.pwh) : (env.LEGACY_GRADER_NAME_LOGIN === "1" && teq(pw, String(u.name || "")));
       }
       else {
         return bad("تم إيقاف دخول الطلاب بالكود. يرجى التسجيل والدخول عبر حساب Google.", 403);
@@ -523,6 +523,7 @@ async function login(env, req, b) {
   if (user.role === "student" && Number(user.exp) > 0) sessEnd = Math.min(sessEnd, Number(user.exp));
   const tp = { c: user.code, r: user.role, n: user.name, e: sessEnd };
   if (user.role === "owner" || user.role === "admin") tp.pv = await passVer(env, user.role);
+  else if (user.role !== "student") tp.pv = user.pws || ""; // تغيير كلمة المرور يُنهي جلسات الكادر القديمة
   const token = await mkToken(env, tp);
   return sessionResponse({ user: pub(user), now: Date.now(), bot: await botName(env) }, token);
 }
@@ -988,8 +989,8 @@ async function api(env, req, url) {
   } else if (A.r === "owner" || A.r === "admin") { if (A.pv !== (await passVer(env, A.r))) return bad("انتهت الجلسة", 401); } // تغيير كلمة المرور يُنهي الجلسات القديمة
   else {
     if (!ipRate("u|" + A.c, A.r === "student" ? 300 : 600, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
-    let acc; try { acc = await memo("acc:" + A.c, A.r === "student" ? 5000 : 60000, () => fget(env, "usr", A.c, ["role", "locked", "exp", "trialEnd", "subEnd"])); } catch (x) { acc = undefined; } // عند عطل قاعدة البيانات لا نمنع أحداً أثناء الامتحان
-    if (acc === null || (acc && (isLocked(acc) || acc.role !== A.r))) return bad("الحساب غير متاح", 401);
+    let acc; try { acc = await memo("acc:" + A.c, A.r === "student" ? 5000 : 60000, () => fget(env, "usr", A.c, ["role", "locked", "exp", "trialEnd", "subEnd", "pws"])); } catch (x) { acc = undefined; } // عند عطل قاعدة البيانات لا نمنع أحداً أثناء الامتحان
+    if (acc === null || (acc && (isLocked(acc) || acc.role !== A.r || (A.r !== "student" && (A.pv || "") !== (acc.pws || ""))))) return bad("الحساب غير متاح", 401);
     const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/profile/update", "/api/account/delete", "/api/push/register", "/api/push/unregister"]);
     if (A.r === "student" && acc && !hasActiveAccess(acc) && !subAllowed.has(p)) {
       const subMsg = req.headers.get("x-play-build") === "1" ? "انتهت فترة التجربة المجانية. يرجى مراجعة الإدارة للاستمرار." : "انتهت فترة التجربة (3 ساعات). يرجى تفعيل الاشتراك الشهري للاستمرار.";
@@ -1446,6 +1447,7 @@ async function api(env, req, url) {
     const acc = await roomAcc(env, A, room);
     if (!acc) return bad("غير مسموح", 403);
     if (!acc.w) return bad("هذه المجموعة للقراءة فقط", 403);
+    if (!ipRate("msg|" + A.c, A.r === "student" ? 60 : 120, 60000)) return bad("رسائل كثيرة، انتظر قليلاً", 429);
     let img = "";
     if (d) {
       if (d.length < 100 || d.length > 900000 || !d.startsWith("/9j/") || !/^[A-Za-z0-9+/=]+$/.test(d)) return bad("الصورة غير صالحة أو كبيرة");
@@ -1652,6 +1654,7 @@ async function api(env, req, url) {
     }
     const code = lc(body.code) || genCode(8);
     if (["owner", "admin"].includes(code)) return bad("كود محجوز");
+    if (/^(g|gx|guest)_/.test(code)) return bad("بادئة الكود محجوزة");
     if (code.includes("__")) return bad("كود غير صالح");
     if (body.code && (code.length < 8 || !/^[a-z0-9_-]{8,40}$/.test(code))) return bad("الكود المخصص 8 أحرف على الأقل");
     const own = (A.r === "teacher" || A.r === "group_admin") && role !== "student" ? A.c : "";
@@ -3123,7 +3126,7 @@ if (p === "/api/friends/add" && req.method === "POST") {
   const fid = String(body.code || "").trim().toLowerCase();
   if (!fid || sameCode(fid, meLow)) return bad("أدخل معرف صديق صالحاً");
   const u = await fget(env, "usr", fid, ["name", "role", "locked", "prov"]).catch(() => null);
-  if (!u || u.locked || u.role !== "student") return bad("لم يُعثر على طالب بهذا المعرف", 404);
+  if (!u || u.locked || u.role !== "student") return ipRate("miss|" + A.c, 20, 86400000) ? bad("لم يُعثر على طالب بهذا المعرف", 404) : bad("تجاوزت حد المحاولات الخاطئة اليوم", 429);
   const _getFrnd = async (c) => {
     const low = String(c || "").toLowerCase();
     const d = await fget(env, "frnd", low).catch(() => null);
@@ -3161,7 +3164,7 @@ if (p === "/api/friends/request" && req.method === "POST") {
     fget(env, "usr", fid, ["name", "role", "locked", "prov"]).catch(() => null),
     _getFrnd(A.c),
   ]);
-  if (!target || target.locked || target.role !== "student") return bad("لم يُعثر على طالب بهذا المعرف", 404);
+  if (!target || target.locked || target.role !== "student") return ipRate("miss|" + A.c, 20, 86400000) ? bad("لم يُعثر على طالب بهذا المعرف", 404) : bad("تجاوزت حد المحاولات الخاطئة اليوم", 429);
   if (Array.isArray(myDoc.list) && myDoc.list.some((x) => sameCode(x.code, fid))) {
     return J({ ok: true, alreadyFriends: true, friends: myDoc.list });
   }
@@ -3573,7 +3576,7 @@ if (p === "/api/study-room/create" && req.method === "POST") {
 
   for (const fc of uniqueCodes) {
     const u = await fget(env, "usr", fc).catch(() => null);
-    if (!u || u.role !== "student" || u.locked) return bad("الصديق غير موجود أو غير متاح: " + fc.toUpperCase(), 404);
+    if (!u || u.role !== "student" || u.locked) return ipRate("miss|" + A.c, 20, 86400000) ? bad("الصديق غير موجود أو غير متاح: " + fc.toUpperCase(), 404) : bad("تجاوزت حد المحاولات الخاطئة اليوم", 429);
     members.push({
       code: u.code || fc,
       name: u.name || fc.toUpperCase(),
@@ -4206,7 +4209,7 @@ if (p === "/api/tournament/active" && req.method === "GET") {
 }
 
 if (p === "/api/tournament/create" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("غير مصرح بإنشاء البطولات", 403);
+  if (!ADM.includes(A.r)) return bad("غير مصرح بإنشاء البطولات", 403);
   if (!ipRate("trc|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   const now = Date.now();
   const modeInfo = normalizeTournamentMode(body.mode);
@@ -4531,7 +4534,7 @@ if (p === "/api/tournament/start" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/gov-draw" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("إجراء قرعة نهائيات العراق من صلاحيات المدير فقط", 403);
+  if (!ADM.includes(A.r)) return bad("إجراء قرعة نهائيات العراق من صلاحيات المدير فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   if (!tournamentId) return bad("معرف البطولة مطلوب");
   const trn = await fget(env, "trn", tournamentId).catch(() => null);
@@ -4555,7 +4558,7 @@ if (p === "/api/tournament/gov-draw" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/schedule-stage" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("تحديد توقيت الأدوار من صلاحيات المدير فقط", 403);
+  if (!ADM.includes(A.r)) return bad("تحديد توقيت الأدوار من صلاحيات المدير فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   const stage = String(body.stage || "").trim();
   if (!tournamentId) return bad("معرف البطولة مطلوب");
@@ -4577,7 +4580,7 @@ if (p === "/api/tournament/schedule-stage" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/manage-members" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("إدارة الأعضاء من صلاحيات المدير والمالك فقط", 403);
+  if (!ADM.includes(A.r)) return bad("إدارة الأعضاء من صلاحيات المدير والمالك فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   const action = String(body.action || "").trim().toLowerCase();
   const studentCode = String(body.studentCode || "").trim();
@@ -4683,7 +4686,7 @@ if (p === "/api/tournament/manage-members" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/eliminate-team" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("الإقصاء الإداري من صلاحيات المدير والمالك فقط", 403);
+  if (!ADM.includes(A.r)) return bad("الإقصاء الإداري من صلاحيات المدير والمالك فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   const teamId = String(body.teamId || "").trim();
   const isRandom = Boolean(body.random);
@@ -4761,7 +4764,7 @@ if (p === "/api/tournament/cheer" && req.method === "POST") {
 }
 
 if (p === "/api/tournament/wildcard" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("بطاقة الإنقاذ من صلاحيات المدير والمالك فقط", 403);
+  if (!ADM.includes(A.r)) return bad("بطاقة الإنقاذ من صلاحيات المدير والمالك فقط", 403);
   const tournamentId = String(body.tournamentId || "").trim();
   const teamId = String(body.teamId || "").trim();
   if (!tournamentId) return bad("معرف البطولة مطلوب");
@@ -4823,8 +4826,8 @@ if (p === "/api/tournament/substitute" && req.method === "POST") {
   if (alreadyInAny) return bad("هذا الطالب مسجل بالفعل في البطولة", 409);
 
   const normStudentCode = studentCode.toLowerCase();
-  const stu = await fget(env, "usr", normStudentCode, ["name", "prov", "dream"]).catch(() => null);
-  if (!stu && !body.studentName) return bad("لم يتم العثور على الطالب بهذا الكود", 404);
+  const stu = await fget(env, "usr", normStudentCode, ["name", "prov", "dream", "role"]).catch(() => null);
+  if (!stu || stu.role !== "student") return bad("لم يتم العثور على الطالب بهذا الكود", 404);
 
   const subMember = {
     code: normStudentCode,
@@ -5200,7 +5203,10 @@ if (p === "/api/raid/attack" && req.method === "POST") {
 
     const grade = gradeTournamentQuestion(q, answer);
     let damage = 0;
-    if (grade.correct || grade.half) {
+    me.seen = me.seen || {};
+    const repeat = !!me.seen[q.id]; // كل سؤال يُحتسب مرة واحدة لكل طالب
+    if (repeat) { damage = 0; } else if (grade.correct || grade.half) {
+      me.seen[q.id] = Date.now(); // تُسجَّل الإجابة الصحيحة فقط، فتبقى إعادة المحاولة بعد الخطأ متاحة
       me.combo = Number(me.combo || 0) + 1;
       const mult = Math.min(4, 1 + Math.floor((me.combo - 1) / 2));
       damage = grade.pts * mult;
@@ -5287,6 +5293,10 @@ if (p === "/api/blitz/answer" && req.method === "POST") {
   const answer = body.answer;
   if (!sessionId || !questionId) return bad("معرف الجلسة والسؤال مطلوبان");
 
+  const lk = "bla:" + sessionId;
+  if (QLOCK.has(lk)) return bad("حاول مرة أخرى بعد لحظة", 429);
+  QLOCK.add(lk);
+  try {
   const session = await fget(env, "blitz", sessionId).catch(() => null);
   if (!session) return bad("الجلسة غير موجودة", 404);
   if (!sameCode(session.code, A.c)) return bad("غير مصرح", 403);
@@ -5308,7 +5318,8 @@ if (p === "/api/blitz/answer" && req.method === "POST") {
   }
 
   const qs = Array.isArray(session.qs) ? session.qs : [];
-  const q = qs.find((x) => x.id === questionId);
+  const cur = qs[Number(session.idx || 0)];
+    const q = cur && cur.id === questionId ? cur : null; // السؤال الحالي فقط: يمنع تكرار سؤال لرفع النقاط
   if (!q) return bad("السؤال غير موجود", 404);
 
   const grade = gradeTournamentQuestion(q, answer);
@@ -5371,6 +5382,7 @@ if (p === "/api/blitz/answer" && req.method === "POST") {
     exp: q.exp || "",
     nextQuestion: nq,
   });
+  } finally { QLOCK.delete(lk); }
 }
 
 if (p === "/api/blitz/leaderboard" && req.method === "GET") {
@@ -5489,7 +5501,7 @@ if (p === "/api/conquest/fight" && req.method === "POST") {
   QLOCK.add(lockKey);
   try {
     const me = await fget(env, "usr", A.c, ["name", "prov"]).catch(() => null);
-    const myProv = String(body.prov || me?.prov || "").trim();
+    const myProv = String(me?.prov || body.prov || "").trim();
     const state = await _loadConquestMap(env);
     const inv = state.activeInvasions.find((i) => i.id === invasionId);
     if (!inv || inv.status !== "active") {
@@ -5534,7 +5546,7 @@ if (p === "/api/conquest/fight" && req.method === "POST") {
 }
 
 if (p === "/api/conquest/resolve" && req.method === "POST") {
-  if (!MGR.includes(A.r)) return bad("حسم المعركة إدارياً للمدير والمالك فقط", 403);
+  if (!ADM.includes(A.r)) return bad("حسم المعركة إدارياً للمدير والمالك فقط", 403);
   const invasionId = String(body.invasionId || "").trim();
   const state = await _loadConquestMap(env);
   const inv = state.activeInvasions.find((i) => i.id === invasionId);
@@ -5545,6 +5557,106 @@ if (p === "/api/conquest/resolve" && req.method === "POST") {
   return J({ resolved: true, conquest: publicConquestView(adv.state, A.c, "") });
 }
 
+// @ts-check
+  // ---------- طريق المليون ----------
+  if (p.startsWith("/api/millionaire/")) {
+    const PRIZES = [100, 200, 300, 500, 1000, 2000, 4000, 8000, 16000, 32000, 64000, 125000, 250000, 500000, 1000000];
+    const pool = async () => memo("mil_pool", 600000, async () => {
+      let mini = [];
+      try { const r = await env.ASSETS.fetch(new Request(new URL("/assets/assets/data/ministerial_questions_2027.json", url.origin))); if (r.ok) mini = await r.json(); } catch (e) { /* البنك وحده */ }
+      const bank = await fq(env, "qbk", [], 50000);
+      return [
+        ...bank.filter((q) => q.type === "mcq" && Array.isArray(q.opts) && q.opts.length >= 4).map((q) => ({ subject: q.subject, chapter: q.chapter || "عام", topic: "", gids: q.gids, q: q.t, a: q.opts[q.ans], wrong: q.opts.filter((_, i) => i !== Number(q.ans)) })),
+        ...mini.map((q) => ({ subject: q.subject, chapter: q.chapter, topic: q.topic, q: q.question, a: String(q.answer || "").trim() })).filter((q) => q.a && q.a.length <= 90),
+      ];
+    });
+    const gs = A.r === "student" ? await stuG(env, A) : null;
+    const mine = async () => (await pool()).filter((q) => !gs || !q.gids || !q.gids.length || q.gids.some((g) => gs.includes(g)));
+    const pick = (o) => (q) => (!o.subject || q.subject === o.subject) && (!o.chapter || q.chapter === o.chapter) && (!o.topic || q.topic === o.topic);
+    const mix = (a) => { const x = a.slice(); for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
+
+    if (p === "/api/millionaire/meta") {
+      const f = { subject: url.searchParams.get("subject") || "", chapter: url.searchParams.get("chapter") || "" };
+      const key = !f.subject ? "subject" : !f.chapter ? "chapter" : "topic";
+      const count = {};
+      for (const q of (await mine()).filter(pick(f))) if (q[key]) count[q[key]] = (count[q[key]] || 0) + 1;
+      return J({ items: Object.entries(count).map(([name, n]) => ({ name, n })) });
+    }
+    if (p === "/api/millionaire/leaderboard") {
+      const rows = await fq(env, "mil_win", null, 500);
+      rows.sort((a, b) => b.wins - a.wins || a.secs - b.secs);
+      return J({ rows: rows.slice(0, 100).map((r) => ({ name: r.name, subject: r.subject, wins: r.wins, secs: r.secs })) });
+    }
+    if (req.method !== "POST") return bad("طريقة الطلب غير مسموحة", 405);
+    if (!ipRate("mil|" + A.c, 60, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
+    const view = (s) => ({ id: s.id, level: s.level, prizes: PRIZES, used: s.used, done: s.done, won: s.won, question: s.done ? null : { t: s.qs[s.level].t, opts: s.qs[s.level].opts, hidden: s.hidden } });
+
+    if (p === "/api/millionaire/start") {
+      const all = await mine(), list = mix(all.filter(pick(body))), n = body.options === 5 ? 5 : 4;
+      const qs = [], seen = new Set();
+      const latin = (t) => /^[\x00-\x7F]+$/.test(t);
+      for (const q of list) {
+        if (qs.length === 15) break;
+        if (seen.has(q.q)) continue;
+        seen.add(q.q);
+        let wrong = q.wrong;
+        if (!wrong) { // مشتتات من إجابات أسئلة قريبة: نفس الموضوع ثم الفصل، بلغة وطول متقاربين
+          const near = all.filter((x) => x.subject === q.subject && latin(x.a) === latin(q.a) && norm(x.a) !== norm(q.a))
+            .map((x) => ({ a: x.a, s: (x.topic === q.topic ? 3 : 0) + (x.chapter === q.chapter ? 2 : 0) + 2 * Math.min(x.a.length, q.a.length) / Math.max(x.a.length, q.a.length) }))
+            .sort((x, y) => y.s - x.s).slice(0, 14);
+          const inline = (q.q.match(/\(([^()]*\/[^()]*)\)/) || ["", ""])[1].split("/");
+          wrong = [...inline, ...mix(near).map((x) => x.a)].map((x) => x.trim()).filter((x) => x && norm(x) !== norm(q.a));
+        }
+        wrong = [...new Map(wrong.map((x) => [norm(x), x])).values()].slice(0, n - 1);
+        if (wrong.length < 3) continue;
+        const opts = mix([q.a, ...wrong]);
+        qs.push({ t: q.q, opts, ans: opts.indexOf(q.a) });
+      }
+      if (qs.length < 15) return bad("الأسئلة المتاحة هنا " + qs.length + " فقط، واللعبة تحتاج 15. اختر الفصل كاملاً أو المادة.");
+      const s = { id: genCode(20), code: A.c, subject: String(body.subject || "منوّع"), qs, level: 0, used: [], hidden: [], done: false, won: 0, at: Date.now() };
+      await fset(env, "mil", s.id, s);
+      return J(view(s));
+    }
+
+    const id = String(body.id || "");
+    if (!/^[a-z0-9]{20}$/.test(id)) return bad("جلسة غير صالحة");
+    if (QLOCK.has("mil:" + id)) return bad("انتظر لحظة", 429);
+    QLOCK.add("mil:" + id);
+    try {
+      const s = await fget(env, "mil", id);
+      if (!s || s.code !== A.c) return bad("الجلسة غير موجودة", 404);
+      if (s.done) return bad("انتهت هذه اللعبة", 409);
+      const q = s.qs[s.level];
+      if (p === "/api/millionaire/lifeline") {
+        const type = String(body.type);
+        if (!["fifty", "audience", "friend"].includes(type) || s.used.includes(type)) return bad("المساعدة غير متاحة", 409);
+        const live = q.opts.map((_, i) => i).filter((i) => !s.hidden.includes(i));
+        const extra = {};
+        if (type === "fifty") s.hidden = mix(live.filter((i) => i !== q.ans)).slice(0, 2);
+        if (type === "friend") extra.friend = "أنا متأكد، الإجابة هي: " + q.opts[q.ans];
+        if (type === "audience") { // الصحيحة دائماً هي الأعلى
+          const others = live.filter((i) => i !== q.ans), top = 55 + Math.floor(Math.random() * 25);
+          extra.votes = q.opts.map(() => 0); extra.votes[q.ans] = top;
+          let rest = 100 - top;
+          others.forEach((i, k) => { const v = k === others.length - 1 ? rest : Math.floor(rest / (others.length - k)); extra.votes[i] = v; rest -= v; });
+        }
+        s.used.push(type);
+        await fset(env, "mil", id, s);
+        return J({ ...view(s), ...extra });
+      }
+      if (p === "/api/millionaire/quit") { s.done = true; s.won = s.level ? PRIZES[s.level - 1] : 0; await fset(env, "mil", id, s); return J(view(s)); }
+      if (p !== "/api/millionaire/answer") return bad("غير موجود", 404);
+      const correct = Number(body.choice) === q.ans;
+      if (correct) { s.level++; s.hidden = []; if (s.level === 15) { s.done = true; s.won = PRIZES[14]; } }
+      else { s.done = true; s.won = s.level >= 10 ? PRIZES[9] : s.level >= 5 ? PRIZES[4] : 0; }
+      await fset(env, "mil", id, s);
+      if (s.level === 15) {
+        const old = await fget(env, "mil_win", A.c), secs = Math.round((Date.now() - s.at) / 1000);
+        await fset(env, "mil_win", A.c, { name: A.n, subject: s.subject, wins: Number(old?.wins || 0) + 1, secs: old ? Math.min(old.secs, secs) : secs });
+      }
+      return J({ ...view(s), correct, answer: q.ans });
+    } finally { QLOCK.delete("mil:" + id); }
+  }
 // @ts-check
 
   return bad("غير موجود", 404);
@@ -5792,7 +5904,7 @@ export default {
     secRes.headers.set("x-content-type-options", "nosniff");
     secRes.headers.set("x-frame-options", "DENY");
     secRes.headers.set("referrer-policy", "strict-origin-when-cross-origin");
-    secRes.headers.set("content-security-policy", "default-src 'self' https:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-ancestors 'none'");
+    secRes.headers.set("content-security-policy", "default-src 'self' https:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-ancestors 'none'");
     return secRes;
   },
 };

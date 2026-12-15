@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: '3.29.3'
+  FLUTTER_VERSION: '3.50.3'
 
 jobs:
   build:
@@ -43,6 +43,7 @@ jobs:
         env:
           BASE_URL: ${{ secrets.BASE_URL }}
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           if [ -z "$BASE_URL" ]; then
             BASE_URL="https://chem-exam.pages.dev"
@@ -50,6 +51,7 @@ jobs:
           flutter build ios --release --no-codesign \
             --dart-define=BASE_URL="$BASE_URL" \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
+            --dart-define=SENTRY_DSN="$SENTRY_DSN" \
             \
             --dart-define=APP_VERSION="${{ github.ref_name }}"
           mkdir -p build/ipa/Payload

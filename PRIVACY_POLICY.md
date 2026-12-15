@@ -8,7 +8,8 @@
 - **صور أوراق الإجابات والأسئلة:** يرفعها الطالب طوعاً لتسليم الامتحانات أو لاستخدام المساعد الذكي في تصحيح الأسئلة.
 - **معرّف الإشعارات (Firebase Cloud Messaging / FCM Push Token):** يُستخدم حصراً لإرسال تنبيهات الامتحانات، النتائج، الدردشة، وتحديات المسابقات.
 - **المحافظة ونتائج المسابقات:** لتحديد الترتيب في لوحة المتصدرين والمطابقة في التحديات.
-- **تقارير الأعطال غير الشخصية (`client-error`):** تُرسل عند حدوث عطل تقني في وضع الإصدار دون بيانات شخصية للمساعدة في استقرار التطبيق.
+- **الصلاحيات الصوتية (الميكروفون):** يُستخدم الميكروفون محلياً على جهاز الطالب فقط لتسجيل صوته أثناء المراجعة الذاتية أو لإدخال الأسئلة صوتياً عبر خدمة النظام؛ ولا يتم رفع الملفات الصوتية أو تخزينها على خوادمنا.
+- **تقارير الأعطال والتشخيص غير الشخصية (`client-error` وSentry):** تُرسل عند حدوث عطل تقني في وضع الإصدار لتحسين استقرار التطبيق وتشخيص الأخطاء دون تضمين بيانات شخصية حساسة.
 
 ## 2. استخدام البيانات ومشاركتها
 - لا نبيع أو نؤجر بيانات المستخدمين لأي جهة خارجية، ولا نعرض إعلانات مخصصة.
@@ -17,11 +18,13 @@
 
 ## 3. الاحتفاظ بالبيانات وحذف الحساب
 - يُحتفظ ببيانات الحساب طوال فترة استخدام الطالب للتطبيق، وبحد أقصى مقترح 60 يوماً لصور التسليمات بعد انتهاء الامتحان، ويُحذف رمز الإشعارات (FCM Token) فوراً عند تسجيل الخروج أو حذف الحساب أو عند انتهاء صلاحيته.
-- **حق الحذف الفوري:** يمكن للطالب حذف حسابه وبياناته (التسليمات وصورها، الرسائل، الاعتراضات، نتائج المسابقات، وطلبات الاشتراك والصداقة) نهائياً من داخل التطبيق عبر: **حسابي ← حذف الحساب** (`POST /api/account/delete`)، مع إخفاء اسمه في تحديات المسابقات وغرف الدراسة.
+- **الحذف الفوري من داخل التطبيق:** يمكن للطالب حذف حسابه وبياناته (التسليمات وصورها، الرسائل، الاعتراضات، نتائج المسابقات، وطلبات الاشتراك والصداقة) نهائياً من داخل التطبيق عبر: **حسابي ← حذف الحساب** (`POST /api/account/delete`)، مع إخفاء اسمه في تحديات المسابقات وغرف الدراسة.
+- **طلب حذف الحساب من خارج التطبيق:** في حال عدم القدرة على الدخول إلى التطبيق، يمكن إرسال طلب حذف الحساب والبيانات المرتبطة به عبر البريد الإلكتروني `zelam865r@gmail.com` مع ذكر البريد الإلكتروني المسجّل في Google، وسيتم تنفيذ الحذف خلال مدة أقصاها 7 أيام عمل.
 - **ما يُحتفظ به بعد الحذف:** يُحتفظ فقط بتجزئة تشفيرية غير قابلة للعكس (`SHA-256`) لمعرّف Google (`trial_guard`) مع حالة التجربة والاشتراك لمنع تكرار التجربة المجانية أو استغلال الحذف.
 
 ## 4. جهة التواصل
 للاستفسارات أو طلبات الخصوصية وحذف البيانات:
+- البريد الإلكتروني: `zelam865r@gmail.com`
 - تليكرام الإدارة: `@Mostfai0`
 
 ---
@@ -36,7 +39,8 @@ Last Updated: December 2026
 - **Answer Sheet & Question Images:** Uploaded voluntarily by the student for exam submissions or AI study assistance.
 - **Notification Identifier (Firebase Cloud Messaging / FCM Push Token):** Used strictly to deliver exam reminders, grading results, chat alerts, and quiz challenge notifications.
 - **Governorate & Quiz Scores:** Used for the monthly leaderboard and challenge matchmaking.
-- **Non-Personal Crash Reports (`client-error`):** Sent in release mode on technical errors without personal identifiers to improve app stability.
+- **Microphone Access (Audio):** Used locally on the student's device only for self-practice voice playback and on-device speech-to-text input. Audio recordings are **not** uploaded to or stored on our servers.
+- **Non-Personal Crash & Diagnostics Reports (`client-error` & Sentry):** Sent in release mode on technical errors to monitor stability and diagnose crashes without personal identifiers.
 
 ## 2. How We Use & Share Data
 - We do **not** sell or rent user data to third parties, and we do not show personalized ads.
@@ -46,7 +50,10 @@ Last Updated: December 2026
 ## 3. Data Retention & Account Deletion
 - Account data is retained while the account is active (with a recommended 60-day retention policy for exam page images). The FCM push token is deleted immediately upon logout, account deletion, or token expiration.
 - **In-App Account Deletion:** Users can permanently delete their account and records (exam submissions and images, messages, objections, quiz scores, and subscription/friend requests) at any time from inside the app via **Account (حسابي) → Delete Account (حذف الحساب)** (`POST /api/account/delete`), with names anonymized in challenge and study-room histories.
+- **Web / External Deletion Request:** If you no longer have access to the app, you may request permanent deletion of your account and associated data by emailing `zelam865r@gmail.com` from or referencing your registered Google email address; requests are processed within 7 business days.
 - **Retained After Deletion:** Only a one-way cryptographic `SHA-256` hash of the Google account identifier (`trial_guard`) with trial/subscription status is retained to prevent free-trial abuse.
 
 ## 4. Contact
-For privacy inquiries or data deletion requests, contact the administrator on Telegram: `@Mostfai0`.
+For privacy inquiries or data deletion requests:
+- Email: `zelam865r@gmail.com`
+- Telegram: `@Mostfai0`

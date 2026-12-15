@@ -18,6 +18,7 @@ import 'widgets/challenge_setup_sheet.dart';
 import 'widgets/create_quiz_dialog.dart';
 import 'widgets/matchmaking_radar_dialog.dart';
 import 'widgets/online_quizzes_view.dart';
+import 'millionaire_screen.dart';
 
 class OnlineQuizzesScreen extends StatelessWidget {
   const OnlineQuizzesScreen({super.key});
@@ -421,7 +422,18 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
     final controller = context.watch<OnlineQuizzesController>();
     final auth = context.watch<AuthProvider>();
     final colors = context.watch<ThemeProvider>().colors(context);
-    return OnlineQuizzesView(
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MillionScreen())),
+            icon: const Icon(Icons.emoji_events),
+            label: const Text('طريق المليون'),
+          ),
+        ),
+        Expanded(child: OnlineQuizzesView(
       controller: controller,
       colors: colors,
       isManager: AppConstants.isManager(auth.user?.role ?? 'student'),
@@ -471,6 +483,8 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       onShowLeaderboard: _leaderboard,
       onSelfTest: () => AppNav.push(context, const SelfTestScreen()),
       onRetryMonthly: controller.loadMonthlyLeaderboard,
+    )),
+      ]),
     );
   }
 }

@@ -45,6 +45,7 @@
     }
     const code = lc(body.code) || genCode(8);
     if (["owner", "admin"].includes(code)) return bad("كود محجوز");
+    if (/^(g|gx|guest)_/.test(code)) return bad("بادئة الكود محجوزة");
     if (code.includes("__")) return bad("كود غير صالح");
     if (body.code && (code.length < 8 || !/^[a-z0-9_-]{8,40}$/.test(code))) return bad("الكود المخصص 8 أحرف على الأقل");
     const own = (A.r === "teacher" || A.r === "group_admin") && role !== "student" ? A.c : "";

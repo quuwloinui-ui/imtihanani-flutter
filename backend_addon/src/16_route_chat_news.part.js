@@ -43,6 +43,7 @@
     const acc = await roomAcc(env, A, room);
     if (!acc) return bad("غير مسموح", 403);
     if (!acc.w) return bad("هذه المجموعة للقراءة فقط", 403);
+    if (!ipRate("msg|" + A.c, A.r === "student" ? 60 : 120, 60000)) return bad("رسائل كثيرة، انتظر قليلاً", 429);
     let img = "";
     if (d) {
       if (d.length < 100 || d.length > 900000 || !d.startsWith("/9j/") || !/^[A-Za-z0-9+/=]+$/.test(d)) return bad("الصورة غير صالحة أو كبيرة");

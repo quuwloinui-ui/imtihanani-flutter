@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -204,7 +205,7 @@ class AppTheme {
         elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           side: BorderSide(color: c.border),
         ),
       ),
@@ -226,6 +227,8 @@ class AppTheme {
           borderSide: BorderSide(color: c.primary, width: 1.8),
         ),
         hintStyle: TextStyle(color: c.muted.withValues(alpha: 0.8)),
+        prefixIconColor: c.muted,
+        suffixIconColor: c.muted,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -255,6 +258,81 @@ class AppTheme {
           ),
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: c.primary,
+          foregroundColor: c.onPrimary,
+          minimumSize: const Size(0, 46),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          textStyle: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: c.primary,
+          minimumSize: const Size(0, 44),
+          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+      ),
+      appBarTheme: AppBarTheme(
+        centerTitle: true,
+        backgroundColor: c.bg,
+        foregroundColor: c.text,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        titleTextStyle: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w800, color: c.text),
+      ),
+      listTileTheme: ListTileThemeData(
+        contentPadding: const EdgeInsets.symmetric(horizontal: AppGap.m),
+        iconColor: c.primary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
+      ),
+      expansionTileTheme: const ExpansionTileThemeData(
+        shape: Border(),
+        collapsedShape: Border(),
+        tilePadding: EdgeInsets.symmetric(horizontal: AppGap.m),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: c.surface,
+        side: BorderSide(color: c.border),
+        shape: const StadiumBorder(),
+        labelStyle: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          selectedBackgroundColor: c.primarySoft,
+          selectedForegroundColor: c.primary,
+          side: BorderSide(color: c.line),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.dialog)),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: c.surface,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet))),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
+      ),
+      dividerTheme: DividerThemeData(color: c.line, thickness: 1, space: 1),
     );
   }
+}
+
+/// مقاييس موحدة للزوايا والمسافات؛ استعملها في الشاشات الجديدة بدل الأرقام المتفرقة.
+class AppRadius {
+  static const card = 16.0, control = 14.0, dialog = 20.0, sheet = 24.0;
+}
+
+class AppGap {
+  static const xs = 4.0, s = 8.0, m = 14.0, l = 20.0;
 }

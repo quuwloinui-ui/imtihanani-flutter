@@ -206,6 +206,12 @@ class QuizRepository extends BaseRepository {
         'answer': answer,
       });
 
+  Future<dynamic> millionMeta([String? subject, String? chapter]) async => (await api.get(
+      'millionaire/meta?subject=${BaseRepository.q(subject ?? '')}&chapter=${BaseRepository.q(chapter ?? '')}'))['items'];
+  Future<Map<String, dynamic>> million(String action, Map<String, dynamic> body) =>
+      api.post('millionaire/$action', body);
+  Future<dynamic> millionLeaders() async => (await api.get('millionaire/leaderboard'))['rows'];
+
   Future<Map<String, dynamic>> startBlitz({String subject = 'شامل وزاري'}) =>
       api.post('blitz/start', {'subject': subject});
   Future<Map<String, dynamic>> answerBlitz(

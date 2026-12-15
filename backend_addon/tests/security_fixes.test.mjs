@@ -50,6 +50,8 @@ test("المالك لا يُقفل بمحاولات خاطئة من عناوين
 test("المصحح بلا كلمة مرور يدخل بالوضع الاعتيادي بالاسم", async () => {
   const { db, env } = makeApp(); const w = await loadWorker();
   db.seed("usr", "gr_legacy", { name: "علي حسن", role: "grader", locked: false, gids: [] });
+  assert.equal((await post(w, env, "/api/login", { c: "gr_legacy", n: "علي حسن" }, "4.4.4.6")).status, 401); // الدخول بالاسم معطّل افتراضياً
+  env.LEGACY_GRADER_NAME_LOGIN = "1";
   const ok = await post(w, env, "/api/login", { c: "gr_legacy", n: "علي حسن" }, "4.4.4.4");
   assert.equal(ok.status, 200);
   const badRes = await post(w, env, "/api/login", { c: "gr_legacy", n: "اسم خطأ" }, "4.4.4.5");
@@ -85,6 +87,7 @@ test("GET /api/bank/qa لا يسرب الإجابات للطلاب حتى بدو
 test("المصحح لا يستطيع مسح غرفة الدردشة عبر /api/chat/clear", async () => {
   const { db, env } = makeApp(); const w = await loadWorker();
   db.seed("usr", "gr_chat_1", { name: "مصحح دردشة", role: "grader", locked: false, gids: ["g1"] });
+  env.LEGACY_GRADER_NAME_LOGIN = "1";
   const lr = await post(w, env, "/api/login", { c: "gr_chat_1", n: "مصحح دردشة" }, "6.6.6.2");
   assert.equal(lr.status, 200);
   const cookie = (lr.headers.get("set-cookie") || "").split(";")[0];

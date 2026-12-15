@@ -9,8 +9,8 @@
   } else if (A.r === "owner" || A.r === "admin") { if (A.pv !== (await passVer(env, A.r))) return bad("انتهت الجلسة", 401); } // تغيير كلمة المرور يُنهي الجلسات القديمة
   else {
     if (!ipRate("u|" + A.c, A.r === "student" ? 300 : 600, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
-    let acc; try { acc = await memo("acc:" + A.c, A.r === "student" ? 5000 : 60000, () => fget(env, "usr", A.c, ["role", "locked", "exp", "trialEnd", "subEnd"])); } catch (x) { acc = undefined; } // عند عطل قاعدة البيانات لا نمنع أحداً أثناء الامتحان
-    if (acc === null || (acc && (isLocked(acc) || acc.role !== A.r))) return bad("الحساب غير متاح", 401);
+    let acc; try { acc = await memo("acc:" + A.c, A.r === "student" ? 5000 : 60000, () => fget(env, "usr", A.c, ["role", "locked", "exp", "trialEnd", "subEnd", "pws"])); } catch (x) { acc = undefined; } // عند عطل قاعدة البيانات لا نمنع أحداً أثناء الامتحان
+    if (acc === null || (acc && (isLocked(acc) || acc.role !== A.r || (A.r !== "student" && (A.pv || "") !== (acc.pws || ""))))) return bad("الحساب غير متاح", 401);
     const subAllowed = new Set(["/api/boot", "/api/logout", "/api/prefs", "/api/subscription/status", "/api/subscription/request", "/api/subscription/redeem", "/api/profile/prov", "/api/profile/update", "/api/account/delete", "/api/push/register", "/api/push/unregister"]);
     if (A.r === "student" && acc && !hasActiveAccess(acc) && !subAllowed.has(p)) {
       const subMsg = req.headers.get("x-play-build") === "1" ? "انتهت فترة التجربة المجانية. يرجى مراجعة الإدارة للاستمرار." : "انتهت فترة التجربة (3 ساعات). يرجى تفعيل الاشتراك الشهري للاستمرار.";
