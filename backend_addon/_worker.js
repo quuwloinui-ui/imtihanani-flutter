@@ -5911,7 +5911,7 @@ export default {
     secRes.headers.set("x-content-type-options", "nosniff");
     secRes.headers.set("x-frame-options", "DENY");
     secRes.headers.set("referrer-policy", "strict-origin-when-cross-origin");
-    secRes.headers.set("content-security-policy", "default-src 'self' https:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-ancestors 'none'");
+    secRes.headers.set("content-security-policy", "default-src 'self' https:; script-src 'self' https://www.gstatic.com https://accounts.google.com/gsi/client 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src https://accounts.google.com; frame-ancestors 'none'");
     return secRes;
   },
 };
