@@ -2009,7 +2009,13 @@ async function api(env, req, url) {
     writes.push(wDel("ai_prof", A.c));
 
     if (env.R2 && r2Keys.length) {
-      await Promise.all(r2Keys.map((k) => env.R2.delete(k)));
+      if (r2Keys.length === 1) {
+        await env.R2.delete(r2Keys[0]);
+      } else {
+        for (let i = 0; i < r2Keys.length; i += 1000) {
+          await env.R2.delete(r2Keys.slice(i, i + 1000));
+        }
+      }
     }
     for (let i = 0; i < writes.length; i += 400) {
       await fcommit(env, writes.slice(i, i + 400));
@@ -5835,7 +5841,8 @@ async function handle(_env, _update) {
 // ---------- health / setup ----------
 async function health(env) {
   const r = { time: new Date().toISOString(), secrets: {} };
-  for (const k of ["BOT_TOKEN", "WEBHOOK_SECRET", "FIREBASE_KEY", "SESSION_SECRET", "OWNER_PASS", "ADMIN_PASS", "ASSIST_PASS"]) r.secrets[k] = !!env[k];
+  for (const k of ["BOT_TOKEN", "WEBHOOK_SECRET", "FIREBASE_KEY", "SESSION_SECRET", "OWNER_PASS", "ADMIN_PASS", "ASSIST_PASS", "GEMINI_API_KEY"]) r.secrets[k] = !!env[k];
+  r.secrets.GOOGLE_AUTH = !!(env.GOOGLE_SERVER_CLIENT_ID || env.GOOGLE_CLIENT_IDS);
   r.storage = env.R2 ? "r2" : "firestore (للتجارب فقط — اربط R2 للاستخدام الفعلي)";
   const tFs = Date.now();
   try { await fset(env, "_test", "ping", { t: new Date().toISOString() }); r.firestore = "ok"; } catch (e) { r.firestore = "error: " + String(e.message).slice(0, 120); }

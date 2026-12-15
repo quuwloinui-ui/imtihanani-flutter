@@ -3,5 +3,9 @@ compatibility_date = "2025-04-11"
 compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "."
 
-# Add R2 bindings here only after the bucket is created and its name is confirmed.
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "school-photos-bucket"
+preview_bucket_name = "school-photos-bucket"
+
 # Secrets are configured with `wrangler pages secret put` and are never committed.

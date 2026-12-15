@@ -400,7 +400,13 @@
     writes.push(wDel("ai_prof", A.c));
 
     if (env.R2 && r2Keys.length) {
-      await Promise.all(r2Keys.map((k) => env.R2.delete(k)));
+      if (r2Keys.length === 1) {
+        await env.R2.delete(r2Keys[0]);
+      } else {
+        for (let i = 0; i < r2Keys.length; i += 1000) {
+          await env.R2.delete(r2Keys.slice(i, i + 1000));
+        }
+      }
     }
     for (let i = 0; i < writes.length; i += 400) {
       await fcommit(env, writes.slice(i, i + 400));
