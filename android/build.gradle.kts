@@ -20,6 +20,15 @@ subprojects {
 }
 
 subprojects {
+    if (project.name != "app") {
+        afterEvaluate {
+            plugins.withId("com.android.library") {
+                extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+                    compileSdk = 36
+                }
+            }
+        }
+    }
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions {
             languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_0)
