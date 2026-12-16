@@ -59,6 +59,13 @@ function makeEnv() {
     MEM: new Map(),
     SH: (k) => "https://cache/" + k,
     caches: { default: { delete: async () => true } },
+    enc: (v) => v,
+    toDoc: (x) => x,
+    F: async (_e, _m, _p, b) => {
+      const q = b.structuredQuery, fl = q.where.compositeFilter.filters.map((x) => x.fieldFilter);
+      const out = [...db.entries()].filter(([k, v]) => k.startsWith(q.from[0].collectionId + "/") && fl.every((x) => (x.op === "LESS_THAN" ? v[x.field.fieldPath] < x.value : v[x.field.fieldPath] >= x.value)));
+      return { ok: true, json: async () => out.map(([, v]) => ({ document: structuredClone(v) })) };
+    },
     fq: async (_e, c, where = []) =>
       [...db.entries()].filter(([k]) => k.startsWith(c + "/"))
         .map(([, v]) => structuredClone(v))
@@ -71,7 +78,7 @@ function makeEnv() {
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
-    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,sanitizeChallengeQuestions,publicChallenge,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
+    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,F,toDoc,enc,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,sanitizeChallengeQuestions,publicChallenge,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });

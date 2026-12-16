@@ -3283,8 +3283,15 @@ if (p === "/api/quiz/monthly-leaderboard") {
   const defMonth = nowDt.getUTCFullYear() + "-" + String(nowDt.getUTCMonth() + 1).padStart(2, "0");
   const month = String(url.searchParams.get("month") || defMonth).trim();
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return bad("صيغة الشهر غير صالحة");
-  const data = await memo("qzm_lb:" + month, 30000, async () => {
-    const [subs, stus] = await Promise.all([fq(env, "qzs", []), fq(env, "usr", [["role", "student"]], 20000, false, ["code", "name", "prov"])]);
+  const data = await memo("qzm_lb:" + month, 300000, async () => {
+    const [y, m] = month.split("-").map(Number);
+    const at = (op, v) => ({ fieldFilter: { field: { fieldPath: "at" }, op, value: enc(v) } });
+    const monthSubs = async () => {
+      const r = await F(env, "POST", ":runQuery", { structuredQuery: { from: [{ collectionId: "qzs" }], where: { compositeFilter: { op: "AND", filters: [at("GREATER_THAN_OR_EQUAL", Date.UTC(y, m - 1, 1) - 3 * 3600000), at("LESS_THAN", Date.UTC(y, m, 1) - 3 * 3600000)] } }, limit: 20000 } });
+      if (!r.ok) throw new Error("db query qzs " + r.status);
+      return (await r.json()).filter((x) => x.document).map((x) => toDoc(x.document));
+    };
+    const [subs, stus] = await Promise.all([monthSubs(), fq(env, "usr", [["role", "student"]], 20000, false, ["code", "name", "prov"])]);
     const provMap = new Map(stus.map((u) => [String(u.code || u.id).toLowerCase(), { name: u.name, prov: u.prov || "" }]));
     const agg = new Map();
     for (const s of subs) {
