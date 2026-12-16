@@ -24,9 +24,12 @@
       return J({ items: Object.entries(count).map(([name, n]) => ({ name, n })) });
     }
     if (p === "/api/millionaire/leaderboard") {
-      const rows = await fq(env, "mil_win", null, 500);
-      rows.sort((a, b) => b.wins - a.wins || a.secs - b.secs);
-      return J({ rows: rows.slice(0, 100).map((r) => ({ name: r.name, subject: r.subject, wins: r.wins, secs: r.secs })) });
+      const top = await memo("mil_lb", 120000, async () => {
+        const rows = await fq(env, "mil_win", null, 500);
+        rows.sort((a, b) => b.wins - a.wins || a.secs - b.secs);
+        return rows.slice(0, 100).map((r) => ({ name: r.name, subject: r.subject, wins: r.wins, secs: r.secs }));
+      }, true);
+      return J({ rows: top });
     }
     if (req.method !== "POST") return bad("طريقة الطلب غير مسموحة", 405);
     if (!ipRate("mil|" + A.c, 60, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
@@ -94,6 +97,7 @@
       if (s.level === 15) {
         const old = await fget(env, "mil_win", A.c), secs = Math.round((Date.now() - s.at) / 1000);
         await fset(env, "mil_win", A.c, { name: A.n, subject: s.subject, wins: Number(old?.wins || 0) + 1, secs: old ? Math.min(old.secs, secs) : secs });
+        bust("mil_lb");
       }
       return J({ ...view(s), correct, answer: q.ans });
     } finally { QLOCK.delete("mil:" + id); }

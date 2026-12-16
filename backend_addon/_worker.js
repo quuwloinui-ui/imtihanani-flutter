@@ -2434,7 +2434,7 @@ if (p === "/api/quiz/submit" && req.method === "POST") {
 // 5) لوحة الفائزين والمتصدرين (كاش مشترك 20 ثانية لسرعة فائقة واستهلاك قراءة واحدة فقط)
 if (p === "/api/quiz/leaderboard") {
   const id = String(url.searchParams.get("id") || "");
-  const sorted = await memo("qzb:" + id, 20000, async () => {
+  const sorted = await memo("qzb:" + id, 60000, async () => {
     const all = await fq(env, "qzs", [["quiz", id]]);
     all.sort((a, b) => (b.score - a.score) || (a.timeSec - b.timeSec));
     return all.slice(0, 100);
@@ -3291,21 +3291,33 @@ if (p === "/api/quiz/monthly-leaderboard") {
       if (!r.ok) throw new Error("db query qzs " + r.status);
       return (await r.json()).filter((x) => x.document).map((x) => toDoc(x.document));
     };
-    const [subs, stus] = await Promise.all([monthSubs(), fq(env, "usr", [["role", "student"]], 20000, false, ["code", "name", "prov"])]);
-    const provMap = new Map(stus.map((u) => [String(u.code || u.id).toLowerCase(), { name: u.name, prov: u.prov || "" }]));
+    const subs = await monthSubs();
     const agg = new Map();
     for (const s of subs) {
       const dt = new Date(Number(s.at || 0) + 3 * 3600000);
       const ym = dt.getUTCFullYear() + "-" + String(dt.getUTCMonth() + 1).padStart(2, "0");
       if (ym !== month) continue;
       const k = String(s.code || "").toLowerCase();
-      const prev = agg.get(k) || { code: k, name: s.name || provMap.get(k)?.name || k, prov: provMap.get(k)?.prov || "", score: 0, timeSec: 0, count: 0 };
+      const prev = agg.get(k) || { code: k, name: s.name || k, prov: "", score: 0, timeSec: 0, count: 0 };
       prev.score += Number(s.score || 0);
       prev.timeSec += Number(s.timeSec || 0);
       prev.count += 1;
       agg.set(k, prev);
     }
-    return [...agg.values()].sort((a, b) => (b.score - a.score) || (a.timeSec - b.timeSec));
+    const ranked = [...agg.values()].sort((a, b) => (b.score - a.score) || (a.timeSec - b.timeSec));
+    const topCodes = ranked.slice(0, 50).map((r) => r.code).filter(Boolean);
+    if (topCodes.length) {
+      const stus = await fbatchGet(env, "usr", topCodes, ["code", "name", "prov"]).catch(() => []);
+      const provMap = new Map(stus.map((u) => [String(u.code || u.id).toLowerCase(), { name: u.name, prov: u.prov || "" }]));
+      for (const r of ranked.slice(0, 50)) {
+        const info = provMap.get(r.code);
+        if (info) {
+          if (!r.name || r.name === r.code) r.name = info.name || r.name;
+          r.prov = info.prov || "";
+        }
+      }
+    }
+    return ranked;
   }, true);
 
   const myIdx = data.findIndex((r) => sameCode(r.code, A.c));
@@ -5369,6 +5381,7 @@ if (p === "/api/blitz/answer" && req.method === "POST") {
       maxStreak: session.maxStreak,
       updatedAt: now,
     });
+    bust("blitz_lb");
   }
 
   const nq = !session.finished && qs[session.idx] ? {
@@ -5399,16 +5412,17 @@ if (p === "/api/blitz/answer" && req.method === "POST") {
 }
 
 if (p === "/api/blitz/leaderboard" && req.method === "GET") {
-  const rows = await fq(env, "blitz_lb", []).catch(() => []);
-  rows.sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
-  return J({
-    leaderboard: rows.slice(0, 20).map((r) => ({
+  const leaderboard = await memo("blitz_lb", 60000, async () => {
+    const rows = await fq(env, "blitz_lb", []).catch(() => []);
+    rows.sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+    return rows.slice(0, 20).map((r) => ({
       name: r.name,
       prov: r.prov || "العراق",
       score: Number(r.score || 0),
       maxStreak: Number(r.maxStreak || 0),
-    })),
-  });
+    }));
+  }, true);
+  return J({ leaderboard });
 }
 
 // ============================================================================
@@ -5596,9 +5610,12 @@ if (p === "/api/conquest/resolve" && req.method === "POST") {
       return J({ items: Object.entries(count).map(([name, n]) => ({ name, n })) });
     }
     if (p === "/api/millionaire/leaderboard") {
-      const rows = await fq(env, "mil_win", null, 500);
-      rows.sort((a, b) => b.wins - a.wins || a.secs - b.secs);
-      return J({ rows: rows.slice(0, 100).map((r) => ({ name: r.name, subject: r.subject, wins: r.wins, secs: r.secs })) });
+      const top = await memo("mil_lb", 120000, async () => {
+        const rows = await fq(env, "mil_win", null, 500);
+        rows.sort((a, b) => b.wins - a.wins || a.secs - b.secs);
+        return rows.slice(0, 100).map((r) => ({ name: r.name, subject: r.subject, wins: r.wins, secs: r.secs }));
+      }, true);
+      return J({ rows: top });
     }
     if (req.method !== "POST") return bad("طريقة الطلب غير مسموحة", 405);
     if (!ipRate("mil|" + A.c, 60, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
@@ -5666,6 +5683,7 @@ if (p === "/api/conquest/resolve" && req.method === "POST") {
       if (s.level === 15) {
         const old = await fget(env, "mil_win", A.c), secs = Math.round((Date.now() - s.at) / 1000);
         await fset(env, "mil_win", A.c, { name: A.n, subject: s.subject, wins: Number(old?.wins || 0) + 1, secs: old ? Math.min(old.secs, secs) : secs });
+        bust("mil_lb");
       }
       return J({ ...view(s), correct, answer: q.ans });
     } finally { QLOCK.delete("mil:" + id); }

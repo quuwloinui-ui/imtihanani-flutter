@@ -38,6 +38,7 @@ function makeEnv() {
     J: (o, s = 200) => ({ status: s, body: o }),
     bad: (m, s = 400) => ({ status: s, error: m }),
     fget: async (_e, c, i) => (db.has(key(c, i)) ? structuredClone(db.get(key(c, i))) : null),
+    fbatchGet: async (_e, c, ids) => [...new Set((ids || []).filter(Boolean))].map((i) => (db.has(key(c, i)) ? { id: i, ...structuredClone(db.get(key(c, i))) } : null)).filter(Boolean),
     fset: async (_e, c, i, o) => { db.set(key(c, i), structuredClone(o)); },
     fupd: async (_e, c, i, o) => { db.set(key(c, i), { ...(db.get(key(c, i)) || {}), ...structuredClone(o) }); },
     fcommit: async (_e, writes) => {
@@ -78,7 +79,7 @@ function makeEnv() {
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
-    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,F,toDoc,enc,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,sanitizeChallengeQuestions,publicChallenge,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
+    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fbatchGet,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,F,toDoc,enc,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,sanitizeChallengeQuestions,publicChallenge,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });
