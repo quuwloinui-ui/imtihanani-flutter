@@ -1,0 +1,26 @@
+name: k6 Load Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      google_id_token:
+        description: 'Google ID Token (اختياري)'
+        required: false
+        default: ''
+
+jobs:
+  run-k6:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 load test
+        uses: grafana/run-k6-action@v1
+        with:
+          filename: k6/load_test.js
+        env:
+          GOOGLE_ID_TOKEN: ${{ github.event.inputs.google_id_token }}
