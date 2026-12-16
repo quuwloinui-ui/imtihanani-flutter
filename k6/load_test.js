@@ -5,37 +5,37 @@ const BASE_URL = 'https://chem-exam.pages.dev';
 
 export const options = {
   stages: [
-    { duration: '15s', target: 10 },
-    { duration: '30s', target: 20 },
+    { duration: '10s', target: 50 },
+    { duration: '20s', target: 200 },
+    { duration: '30s', target: 500 },
+    { duration: '30s', target: 500 },
     { duration: '15s', target: 0 },
   ],
   thresholds: {
-    http_req_duration: ['p(95)<2000'],
+    http_req_duration: ['p(95)<3000'],
+    http_req_failed: ['rate<0.05'],
   },
 };
 
 export function setup() {
-  if (!__ENV.GOOGLE_ID_TOKEN && !__ENV.GOOGLE_ACCESS_TOKEN) {
-    return { sessionCookie: '' };
+  const raw = (__ENV.SESSION_COOKIE || __ENV.GOOGLE_ID_TOKEN || '').trim();
+  if (!raw) return { sessionCookie: '' };
+
+  // إذا كان التوكن كوكي جلسة مباشر (__Host-session يتكون من جزأين مفصولين بنقطة)
+  if (raw.split('.').length === 2) {
+    return { sessionCookie: raw.replace(/^__Host-session=/, '') };
   }
 
-  const payload = JSON.stringify({
-    accessToken: __ENV.GOOGLE_ACCESS_TOKEN || '',
-    idToken: __ENV.GOOGLE_ID_TOKEN || '',
-  });
-
+  // إذا كان Google ID Token (3 أجزاء)
+  const payload = JSON.stringify({ idToken: raw });
   const res = http.post(`${BASE_URL}/api/login/google`, payload, {
     headers: { 'Content-Type': 'application/json' },
   });
-
-  check(res, {
-    'Google login status is 200': (r) => r.status === 200,
-  });
+  check(res, { 'Google login 200': (r) => r.status === 200 });
 
   const sessionCookie = res.cookies['__Host-session']
     ? res.cookies['__Host-session'][0].value
     : '';
-
   return { sessionCookie };
 }
 
