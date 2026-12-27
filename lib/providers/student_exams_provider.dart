@@ -1,4 +1,7 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart';
+
 import '../models/exam_model.dart';
 import '../models/submission_model.dart';
 import '../repositories/exam_repository.dart';
@@ -10,7 +13,7 @@ import 'auth_provider.dart';
 class StudentExamsProvider extends ChangeNotifier {
   final ExamRepository _repo;
   StudentExamsProvider({ExamRepository? repo})
-      : _repo = repo ?? ExamRepository.instance;
+    : _repo = repo ?? ExamRepository.instance;
 
   bool _loading = true;
   String? _error;
@@ -40,13 +43,33 @@ class StudentExamsProvider extends ChangeNotifier {
     return out;
   }
 
+  String? _owner;
+  int _revision = 0;
+  void bindAccount(String? code) {
+    if (_owner == code) return;
+    _owner = code;
+    _revision++;
+    _loading = true;
+    _exams = const [];
+    _mine = const {};
+    _error = null;
+    _notify();
+  }
+
   Future<void> load(AuthProvider auth) async {
+    bindAccount(auth.user?.code);
+    final revision = ++_revision;
     _loading = true;
     _error = null;
     _notify();
     try {
-      final results =
-          await Future.wait([_repo.examsRaw(), _repo.mySubmissionsRaw()]);
+      final results = await Future.wait([
+        _repo.examsRaw(),
+        _repo.mySubmissionsRaw(),
+      ]);
+      if (_disposed || revision != _revision || auth.user?.code != _owner) {
+        return;
+      }
       final eRes = results[0];
       final mRes = results[1];
       if (eRes['now'] is num) {
@@ -63,20 +86,25 @@ class StudentExamsProvider extends ChangeNotifier {
           .toList();
 
       final mineMap = <String, SubmissionModel>{
-        for (final s in subsList) s.exam: s
+        for (final s in subsList) s.exam: s,
       };
       final nowMs = auth.nowMs();
       final sorted = sortForStudent(examsList, nowMs);
 
-      NotificationService.instance.syncExamNotifications(
-        exams: sorted,
-        submissions: mineMap,
-        nowMs: nowMs,
+      unawaited(
+        NotificationService.instance.syncExamNotifications(
+          exams: sorted,
+          submissions: mineMap,
+          nowMs: nowMs,
+        ),
       );
       _exams = sorted;
       _mine = mineMap;
       _loading = false;
     } catch (e) {
+      if (_disposed || revision != _revision || auth.user?.code != _owner) {
+        return;
+      }
       _error = e.toString();
       _loading = false;
     }

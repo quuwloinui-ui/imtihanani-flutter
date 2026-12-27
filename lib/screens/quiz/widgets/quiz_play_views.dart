@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/data/local_bank_exporter.dart';
@@ -432,7 +432,7 @@ class QuizResultView extends StatelessWidget {
                     onPressed: () {
                       final myId = myCode.toUpperCase();
                       Share.share(
-                        '🏆 حققت ${controller.finalScore} / ${controller.quiz.maxPoints} نقطة في «${controller.quiz.title}» على منصة امتحاناني!\nتحداني الآن باستخدام الايدي الخاص بي: $myId',
+                        '🏆 حققت ${controller.finalScore} / ${controller.quiz.maxPoints} نقطة في «${controller.quiz.title}» على منصة امتحاناتي!\nتحداني الآن باستخدام الايدي الخاص بي: $myId',
                       );
                     },
                     icon: const Icon(Icons.share_rounded, size: 18),

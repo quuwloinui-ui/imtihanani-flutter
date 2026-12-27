@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
@@ -13,10 +14,10 @@ class StudyPdfService {
     required String subtitle,
     required List<({String badge, String heading, String body})> items,
   }) async {
-    final fontRegular = await PdfGoogleFonts.iBMPlexSansArabicRegular();
-    final fontBold = await PdfGoogleFonts.iBMPlexSansArabicBold();
+    final fontRegular = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-400.ttf'));
+    final fontBold = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-700.ttf'));
 
-    final pdf = pw.Document(title: title, author: 'منصة امتحاناني');
+    final pdf = pw.Document(title: title, author: 'منصة امتحاناتي');
     final primary = PdfColor.fromHex('#1e3a8a');
     final textCol = PdfColor.fromHex('#1b2236');
     final mutedCol = PdfColor.fromHex('#66708a');
@@ -100,7 +101,7 @@ class StudyPdfService {
       name: 'ملاحظات_$subject.pdf',
       onLayout: (_) => _buildItemsPdf(
         title: 'ملاحظات وقواعد $subject (السادس الإعدادي)',
-        subtitle: 'منصة امتحاناني · مستخرجة حرفياً من الملازم (${items.length} ملاحظة)',
+        subtitle: 'منصة امتحاناتي · مستخرجة حرفياً من الملازم (${items.length} ملاحظة)',
         items: items,
       ),
     );
@@ -121,7 +122,7 @@ class StudyPdfService {
       name: 'دفتر_أخطائي_$subjectLabel.pdf',
       onLayout: (_) => _buildItemsPdf(
         title: 'دفتر الأخطاء للمراجعة — $subjectLabel',
-        subtitle: 'منصة امتحاناني · عدد الأخطاء: ${items.length}',
+        subtitle: 'منصة امتحاناتي · عدد الأخطاء: ${items.length}',
         items: items,
       ),
     );

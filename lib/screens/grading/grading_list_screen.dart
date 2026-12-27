@@ -3,7 +3,7 @@ import '../../core/navigation/app_nav.dart';
 import '../../repositories/exam_repository.dart';
 import '../../repositories/grading_repository.dart';
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
@@ -279,7 +279,7 @@ class _GradingListScreenState extends State<GradingListScreen> {
                                       studentName: r.name,
                                       allRows: _rows,
                                     ));
-                                _load();
+                                unawaited(_load());
                               },
                               title: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,

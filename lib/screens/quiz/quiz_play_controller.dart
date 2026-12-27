@@ -52,11 +52,13 @@ class QuizPlayController extends ChangeNotifier {
 
   void init() {
     answers = List<dynamic>.filled(quiz.questions.length, null);
-    remainingSec = challengeId != null ? (quiz.mins > 0 ? quiz.mins : 10) * 60 : quiz.mins * 60;
+    remainingSec = challengeId != null
+        ? (quiz.mins > 0 ? quiz.mins : 10) * 60
+        : (quiz.mins > 0 ? quiz.mins : 1) * 60;
     if (challengeId == null) {
       final nowMs = authProvider.nowMs();
-      final windowSec =
-          ((quiz.start + quiz.mins * 60000 - nowMs) / 1000).floor();
+      final windowSec = ((quiz.start + quiz.mins * 60000 - nowMs) / 1000)
+          .floor();
       if (windowSec < remainingSec) {
         remainingSec = windowSec < 1 ? 1 : windowSec;
       }
@@ -67,17 +69,28 @@ class QuizPlayController extends ChangeNotifier {
       finalScore = quiz.myScore ?? 0;
       loadLeaderboard();
     } else if (quiz.questions.isNotEmpty) {
+      LocalBankExporter.remember(
+        authProvider.user?.code ?? '',
+        quiz.questions.first.text,
+      );
       _startTimer();
     }
   }
 
+  int? _deadline;
   void _startTimer() {
+    if (_disposed || finished) return;
+    _deadline ??= authProvider.nowMs() + remainingSec * 1000;
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_disposed || finished) return;
-      elapsedSec++;
-      if (remainingSec > 1) {
-        remainingSec--;
+      final left = ((_deadline! - authProvider.nowMs()) / 1000).ceil().clamp(
+        0,
+        remainingSec,
+      );
+      elapsedSec += remainingSec - left;
+      if (left > 0) {
+        remainingSec = left;
         _notify();
       } else {
         remainingSec = 0;
@@ -99,9 +112,8 @@ class QuizPlayController extends ChangeNotifier {
     _notify();
   }
 
-  int get answeredCount => answers
-      .where((a) => a != null && a.toString().trim().isNotEmpty)
-      .length;
+  int get answeredCount =>
+      answers.where((a) => a != null && a.toString().trim().isNotEmpty).length;
 
   void prevQuestion() {
     if (qIndex > 0) {
@@ -113,6 +125,10 @@ class QuizPlayController extends ChangeNotifier {
   void nextQuestion() {
     if (qIndex < quiz.questions.length - 1) {
       qIndex++;
+      LocalBankExporter.remember(
+        authProvider.user?.code ?? '',
+        quiz.questions[qIndex].text,
+      );
       _notify();
     }
   }
@@ -125,8 +141,9 @@ class QuizPlayController extends ChangeNotifier {
       if (_disposed) return;
       final rows = ((res['rows'] as List?) ?? [])
           .whereType<Map>()
-          .map((e) =>
-              QuizLeaderboardEntry.fromJson(Map<String, dynamic>.from(e)))
+          .map(
+            (e) => QuizLeaderboardEntry.fromJson(Map<String, dynamic>.from(e)),
+          )
           .toList();
       leaderboard = rows;
       loadingBoard = false;
@@ -143,7 +160,7 @@ class QuizPlayController extends ChangeNotifier {
   }
 
   Future<void> submitQuiz() async {
-    if (submitting || finished) return;
+    if (_disposed || submitting || finished) return;
     _timer?.cancel();
     submitting = true;
     _notify();
@@ -158,7 +175,8 @@ class QuizPlayController extends ChangeNotifier {
         if (_disposed) return;
         final ch = res['challenge'] is Map
             ? ChallengeModel.fromJson(
-                Map<String, dynamic>.from(res['challenge']))
+                Map<String, dynamic>.from(res['challenge']),
+              )
             : null;
         final myCode = authProvider.user?.code ?? '';
         finalScore = (res['score'] as num?)?.toInt() ?? 0;
@@ -228,10 +246,10 @@ class QuizPlayController extends ChangeNotifier {
             final statusRes = await _repository.challengeStatus(challengeId!);
             if (!_disposed && statusRes['challenge'] is Map) {
               final ch = ChallengeModel.fromJson(
-                  Map<String, dynamic>.from(statusRes['challenge']));
+                Map<String, dynamic>.from(statusRes['challenge']),
+              );
               final myCode = authProvider.user?.code ?? '';
-              final isFrom =
-                  ch.fromCode.toLowerCase() == myCode.toLowerCase();
+              final isFrom = ch.fromCode.toLowerCase() == myCode.toLowerCase();
               final serverScore = isFrom ? ch.fromScore : ch.toScore;
               if (serverScore != null ||
                   ch.winnerCode.isNotEmpty ||
@@ -247,8 +265,11 @@ class QuizPlayController extends ChangeNotifier {
                 return;
               }
             }
-          } catch (_) {}
+          } catch (error, stack) {
+            AppLog.error('quiz_play_controller', error, stack);
+          }
         }
+        if (_disposed) return;
         if (remainingSec > 0) _startTimer();
         submitting = false;
         _notify();
@@ -258,7 +279,7 @@ class QuizPlayController extends ChangeNotifier {
   }
 
   Future<void> forfeitAndExit() async {
-    if (finished || challengeId == null) return;
+    if (_disposed || submitting || finished || challengeId == null) return;
     _timer?.cancel();
     submitting = true;
     _notify();
@@ -267,7 +288,8 @@ class QuizPlayController extends ChangeNotifier {
       if (_disposed) return;
       if (res['challenge'] is Map) {
         challengeResult = ChallengeModel.fromJson(
-            Map<String, dynamic>.from(res['challenge']));
+          Map<String, dynamic>.from(res['challenge']),
+        );
       }
       finished = true;
       submitting = false;
@@ -295,7 +317,8 @@ class QuizPlayController extends ChangeNotifier {
       final res = await _repository.challengeStatus(challengeId!);
       if (_disposed || res['challenge'] is! Map) return;
       final ch = ChallengeModel.fromJson(
-          Map<String, dynamic>.from(res['challenge']));
+        Map<String, dynamic>.from(res['challenge']),
+      );
       challengeResult = ch;
       final myCode = authProvider.user?.code ?? '';
       if (ch.winnerCode.isNotEmpty ||
@@ -306,7 +329,9 @@ class QuizPlayController extends ChangeNotifier {
         }
       }
       _notify();
-    } catch (_) {}
+    } catch (error, stack) {
+      AppLog.error('quiz_play_controller', error, stack);
+    }
   }
 
   @override

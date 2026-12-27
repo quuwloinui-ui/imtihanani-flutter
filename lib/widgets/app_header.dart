@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../core/navigation/app_nav.dart';
 import '../core/theme/theme_provider.dart';
 import '../providers/auth_provider.dart';
@@ -12,11 +13,7 @@ class AppHeader extends StatelessWidget {
   final String title;
   final VoidCallback onOpenChat;
 
-  const AppHeader({
-    super.key,
-    required this.title,
-    required this.onOpenChat,
-  });
+  const AppHeader({super.key, required this.title, required this.onOpenChat});
 
   @override
   Widget build(BuildContext context) {
@@ -32,162 +29,188 @@ class AppHeader extends StatelessWidget {
       radar = null;
     }
     final rawName = user?.name ?? '';
-    final name = (user != null &&
+    final name =
+        (user != null &&
             user.role == 'student' &&
             radar != null &&
             rawName.isNotEmpty)
         ? radar.formatDisplayName(rawName)
         : rawName;
-    final sub =
-        [title, if ((user?.gname ?? '').isNotEmpty) user!.gname].join(' · ');
+    final home = title == 'الرئيسية' && user?.role == 'student';
+    final now = DateTime.now();
+    const week = [
+      'الاثنين',
+      'الثلاثاء',
+      'الأربعاء',
+      'الخميس',
+      'الجمعة',
+      'السبت',
+      'الأحد',
+    ];
+    const months = [
+      'كانون الثاني',
+      'شباط',
+      'آذار',
+      'نيسان',
+      'أيار',
+      'حزيران',
+      'تموز',
+      'آب',
+      'أيلول',
+      'تشرين الأول',
+      'تشرين الثاني',
+      'كانون الأول',
+    ];
+    final date =
+        '${week[now.weekday - 1]}، ${now.day} ${months[now.month - 1]}';
+    final sub = [
+      name.isEmpty ? 'أهلاً بك' : name,
+      if ((user?.gname ?? '').isNotEmpty) user!.gname,
+    ].join(' · ');
 
+    // Give student identity its own width, independent of the action buttons.
+    final separateIdentity = !home && user?.role == 'student';
+    final compact = separateIdentity && MediaQuery.sizeOf(context).width < 380;
+    final identity = Row(
+      children: [
+        Flexible(
+          child: Text(
+            home ? date : sub,
+            style: TextStyle(
+              fontSize: 12.5,
+              height: separateIdentity ? 1.9 : null,
+              fontWeight: FontWeight.w600,
+              color: c.muted,
+            ),
+            maxLines: separateIdentity ? (compact ? 2 : null) : 1,
+            softWrap: true,
+            overflow: separateIdentity && !compact
+                ? TextOverflow.clip
+                : TextOverflow.ellipsis,
+          ),
+        ),
+        if (user != null && user.role == 'student') ...[
+          const SizedBox(width: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(99),
+            onTap: () => AppNav.push(
+              context,
+              const SubscriptionLockScreen(embedded: false),
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: user.isSubscriptionActive ? c.goldSoft : c.noBg,
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: Text(
+                user.subStatus == 'trial'
+                    ? 'تجربة 3 ساعات'
+                    : (user.isSubscriptionActive ? 'مشترك' : 'مقفول · تفعيل'),
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: user.isSubscriptionActive ? c.text : c.no,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    final toolbar = Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!separateIdentity) identity,
+              Text(
+                home ? 'مرحباً، ${rawName.trim().split(' ').first}' : title,
+                style: TextStyle(
+                  fontSize: title.length > 14 ? 19 : 27,
+                  fontWeight: FontWeight.w900,
+                  color: c.text,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        _HeaderIconBtn(
+          icon: themeProv.isDark(context)
+              ? Icons.wb_sunny_outlined
+              : Icons.nightlight_round,
+          tooltip: 'تبديل الوضع',
+          onTap: () => themeProv.toggleDarkLight(context),
+        ),
+        const SizedBox(width: 8),
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            _HeaderIconBtn(
+              icon: Icons.notifications_none_rounded,
+              tooltip: 'الدردشة والتبليغات',
+              onTap: onOpenChat,
+            ),
+            if (newsUnread > 0)
+              Positioned(
+                top: -5,
+                left: -5,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  constraints: const BoxConstraints(
+                    minWidth: 18,
+                    minHeight: 18,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.error,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    newsUnread > 9 ? '9+' : newsUnread.toString(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(width: 8),
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: user != null
+              ? () => ProfileSetupSheet.show(context, mandatory: false)
+              : null,
+          child: UserAvatarBadge(
+            name: name,
+            avatar: user?.avatar ?? '',
+            size: 44,
+            radius: 23,
+          ),
+        ),
+      ],
+    );
     return Container(
       padding: EdgeInsets.fromLTRB(
         16,
-        MediaQuery.of(context).padding.top + 10,
+        MediaQuery.of(context).padding.top + 18,
         16,
         12,
       ),
-      decoration: BoxDecoration(
-        color: c.surface.withValues(alpha: 0.94),
-        border: Border(
-          bottom: BorderSide(color: c.border.withValues(alpha: 0.35)),
-        ),
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: user != null
-                ? () => ProfileSetupSheet.show(context, mandatory: false)
-                : null,
-            child: UserAvatarBadge(
-              name: name,
-              avatar: user?.avatar ?? '',
-              size: 46,
-              radius: 15,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name.isEmpty ? 'أهلاً بك' : name,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: c.text,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        sub,
-                        style: TextStyle(fontSize: 12, color: c.muted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (user != null && user.role == 'student') ...[
-                      const SizedBox(width: 8),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(99),
-                        onTap: () => AppNav.push(
-                          context,
-                          const SubscriptionLockScreen(embedded: false),
-                        ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: user.isSubscriptionActive
-                                ? c.goldSoft
-                                : c.noBg,
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                              color: (user.isSubscriptionActive
-                                      ? c.gold
-                                      : c.no)
-                                  .withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Text(
-                            user.subStatus == 'trial'
-                                ? 'تجربة 3 ساعات'
-                                : (user.isSubscriptionActive
-                                    ? 'مشترك ✦'
-                                    : 'مقفول · تفعيل'),
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: user.isSubscriptionActive ? c.gold : c.no,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-          _HeaderIconBtn(
-            icon: themeProv.isDark(context)
-                ? Icons.wb_sunny_outlined
-                : Icons.nightlight_round,
-            tooltip: 'تبديل الوضع',
-            onTap: () => themeProv.toggleDarkLight(context),
-          ),
-          const SizedBox(width: 8),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              _HeaderIconBtn(
-                icon: Icons.notifications_none_rounded,
-                tooltip: 'الدردشة والتبليغات',
-                onTap: onOpenChat,
-              ),
-              if (newsUnread > 0)
-                Positioned(
-                  top: -5,
-                  left: -5,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    constraints:
-                        const BoxConstraints(minWidth: 18, minHeight: 18),
-                    decoration: BoxDecoration(
-                      color: c.error,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      newsUnread > 9 ? '9+' : newsUnread.toString(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+      color: c.bg,
+      child: separateIdentity
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [identity, const SizedBox(height: 5), toolbar],
+            )
+          : toolbar,
     );
   }
 }
@@ -211,16 +234,22 @@ class _HeaderIconBtn extends StatelessWidget {
       label: tooltip,
       child: Tooltip(
         message: tooltip,
-        child: Material(
-          color: c.primarySoft.withValues(alpha: 0.42),
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Icon(icon, size: 19, color: c.text.withValues(alpha: 0.88)),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: c.shadows,
+          ),
+          child: Material(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(99),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(99),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(icon, size: 21, color: c.text),
+              ),
             ),
           ),
         ),
@@ -244,15 +273,11 @@ class SubPageHeader extends StatelessWidget implements PreferredSizeWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(
         16,
-        MediaQuery.of(context).padding.top + 10,
+        MediaQuery.of(context).padding.top + 18,
         16,
         12,
       ),
-      decoration: BoxDecoration(
-        color: c.surface,
-        border: Border(bottom: BorderSide(color: c.border)),
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
-      ),
+      color: c.bg,
       child: Row(
         children: [
           _HeaderIconBtn(
@@ -265,7 +290,7 @@ class SubPageHeader extends StatelessWidget implements PreferredSizeWidget {
             child: Text(
               title,
               style: TextStyle(
-                fontSize: 17,
+                fontSize: 22,
                 fontWeight: FontWeight.w700,
                 color: c.text,
               ),

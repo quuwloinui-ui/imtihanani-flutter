@@ -14,7 +14,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 async function examStats(env, A, e) {
   const ex = await examGet(env, A, e);
   if (!ex) return null;
-  const [stu0, subs, gl] = await Promise.all([usersOf(env, A, "student"), fq(env, "sub", [["exam", e]], 20000, false, ["code", "pages", "done", "doneAt", "graded", "scores", "total"]), groups(env)]);
+  const [stu0, subs, gl] = await Promise.all([studentsForExam(env, A, ex), fq(env, "sub", [["exam", e]], 20000, false, ["code", "pages", "done", "doneAt", "graded", "scores", "total"]), groups(env)]);
   const stu = stu0.filter((u) => exFor(ex, sg(u))); // فقط الطلاب المشمولون بالامتحان
   const m = new Map(subs.map((x) => [x.code, x])), max = ex.qs.reduce((a, q) => a + q.max, 0);
   const gn = new Map(gl.map((g) => [g.id, g.name]));

@@ -1,10 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/storage/study_streak_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
-import '../../providers/auth_provider.dart';
 
 class StudentHomeHub extends StatelessWidget {
   const StudentHomeHub({super.key, required this.onOpenTab});
@@ -14,231 +13,410 @@ class StudentHomeHub extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);
-    final user = context.watch<AuthProvider>().user;
-    final firstName = (user?.name ?? 'بطل السادس').split(' ').first;
+    final days = StudyStreakService.last7Days();
+    final maxAct = days.fold<int>(
+      1,
+      (mx, d) => (d.minutes + d.questions * 2) > mx
+          ? (d.minutes + d.questions * 2)
+          : mx,
+    );
 
+    final minutes = days.last.minutes;
+
+    final active = days.where((d) => d.minutes > 0 || d.questions > 0).length;
+    final ai = _HubItem(
+      keyName: 'ai',
+      title: 'المساعد الذكي',
+      subtitle: 'اسأل مدرّسك الصوتي',
+      icon: Icons.auto_awesome_outlined,
+      accent: c.accent,
+    );
+    final local = _HubItem(
+      keyName: 'local',
+      title: 'المساعد المحلي',
+      subtitle: 'ابحث عن الأسئلة التي في منهجك',
+      icon: Icons.manage_search,
+      accent: c.files,
+    );
     final cards = [
       _HubItem(
         keyName: 'min',
         title: 'الوزاريات',
         subtitle: '2015–2026 + مولد الأوراق',
-        icon: Icons.verified_rounded,
-        accent: const Color(0xFF2563EB),
+        icon: Icons.verified_outlined,
+        accent: c.primary,
       ),
       _HubItem(
         keyName: 'sr',
         title: 'غرفة الدراسة',
         subtitle: 'بومودورو فردي · 1v1 · أصدقاء',
-        icon: Icons.timer_rounded,
-        accent: const Color(0xFF0D9488),
+        icon: Icons.timer_outlined,
+        accent: c.ok,
       ),
       _HubItem(
         keyName: 'sch',
         title: 'نظّم جدولي',
         subtitle: 'جدول ذكي + عواميد',
-        icon: Icons.calendar_month_rounded,
-        accent: const Color(0xFFF59E0B),
+        icon: Icons.calendar_month_outlined,
+        accent: c.warn,
       ),
       _HubItem(
         keyName: 'notes',
         title: 'دليل المواد',
         subtitle: 'تعاريف · تعاليل · ملاحظات · مسائل',
-        icon: Icons.sticky_note_2_rounded,
-        accent: const Color(0xFF059669),
+        icon: Icons.sticky_note_2_outlined,
+        accent: c.files,
       ),
       _HubItem(
         keyName: 'qa',
         title: 'بنك الأسئلة',
         subtitle: 'سؤال وجواب وتحدي',
-        icon: Icons.menu_book_rounded,
-        accent: const Color(0xFF7C3AED),
+        icon: Icons.menu_book_outlined,
+        accent: c.accent,
       ),
       _HubItem(
         keyName: 'qz',
         title: 'المسابقات',
-        subtitle: 'نقاط وتحدي أونلاين 🏆',
-        icon: Icons.emoji_events_rounded,
-        accent: const Color(0xFFE11D48),
+        subtitle: 'نقاط وتحدي أونلاين',
+        icon: Icons.emoji_events_outlined,
+        accent: c.warn,
       ),
       _HubItem(
         keyName: 'mistakes',
         title: 'دفتر الأخطاء',
         subtitle: 'راجع أخطاءك وتدرّب عليها',
         icon: Icons.auto_fix_high_rounded,
-        accent: const Color(0xFFDC2626),
+        accent: c.danger,
       ),
       _HubItem(
         keyName: 'min_sim',
         title: 'محاكي الوزاري',
         subtitle: 'نظام الترك · درجة من 100',
-        icon: Icons.assignment_turned_in_rounded,
-        accent: const Color(0xFF0284C7),
+        icon: Icons.assignment_turned_in_outlined,
+        accent: c.primary,
       ),
       _HubItem(
         keyName: 'sr_notes',
         title: 'التكرار المتباعد',
         subtitle: 'خطة إنقاذ الملاحظات',
-        icon: Icons.psychology_rounded,
-        accent: const Color(0xFF9333EA),
-      ),
-      _HubItem(
-        keyName: 'dream',
-        title: 'رادار المعدّل',
-        subtitle: 'كم بقى لك على كليتك؟',
-        icon: Icons.radar_rounded,
-        accent: const Color(0xFF16A34A),
-      ),
-      _HubItem(
-        keyName: 'badges',
-        title: 'شارات الإنجازات',
-        subtitle: 'أوسمتك واحتفال بتقدّمك 🏆',
-        icon: Icons.workspace_premium_rounded,
-        accent: const Color(0xFFF59E0B),
+        icon: Icons.psychology_outlined,
+        accent: c.accent,
       ),
       _HubItem(
         keyName: 'night_rev',
         title: 'مراجعة ليلة الامتحان',
-        subtitle: 'بطاقات سريعة 15 / 30 د 🌙',
-        icon: Icons.nights_stay_rounded,
-        accent: const Color(0xFF0F766E),
+        subtitle: 'بطاقات سريعة 15 / 30 د',
+        icon: Icons.nights_stay_outlined,
+        accent: c.files,
       ),
       _HubItem(
         keyName: 'ex',
         title: 'الامتحانات',
         subtitle: 'امتحاناتك ودرجاتك',
-        icon: Icons.fact_check_rounded,
-        accent: const Color(0xFF4F46E5),
+        icon: Icons.fact_check_outlined,
+        accent: c.primary,
       ),
     ];
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-      children: [
-        // ─── بطاقة الترحيب السريعة ───
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: c.heroGradient,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: c.primary.withValues(alpha: 0.22),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
+    Widget group(List<Widget> entries) => Container(
+      decoration: c.panel(),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          children: [
+            for (final (i, entry) in entries.indexed) ...[
+              if (i != 0) const Divider(indent: 68, endIndent: 16),
+              entry,
             ],
-          ),
+          ],
+        ),
+      ),
+    );
+    Widget link(
+      String key,
+      String title,
+      String subtitle,
+      IconData icon,
+      Color tint,
+    ) => ListTile(
+      leading: c.tileIcon(icon, tint),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: c.faint),
+      onTap: () => onOpenTab(key),
+    );
+    Widget section(String text) => Padding(
+      padding: const EdgeInsets.only(top: 22, bottom: 10),
+      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+    );
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 108),
+      children: [
+        Container(
+          decoration: c
+              .panel(featured: true)
+              .copyWith(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: c.oled
+                      ? const [
+                          Color(0xff103655),
+                          Color(0xff171e2e),
+                          Color(0xff27274b),
+                        ]
+                      : const [
+                          Color(0xffd2eaff),
+                          Color(0xfff6faff),
+                          Color(0xffdfe2ff),
+                        ],
+                ),
+              ),
+          padding: const EdgeInsets.all(22),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'أهلاً يا $firstName 👋',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                          ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'كل أدوات تفوّقك في السادس الإعدادي بلمسة واحدة.',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.9),
-                            fontSize: 12.5,
-                          ),
+                        decoration: BoxDecoration(
+                          color: c.surface.withValues(alpha: .82),
+                          borderRadius: BorderRadius.circular(99),
                         ),
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.circle, color: c.primary, size: 7),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'الخطوة التالية اليوم',
+                                style: TextStyle(
+                                  color: c.primary,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Icon(
-                      Icons.school_rounded,
-                      color: Colors.white,
-                      size: 30,
+                  const SizedBox(width: 10),
+                  Icon(Icons.schedule_rounded, color: c.muted, size: 16),
+                  const SizedBox(width: 5),
+                  Text(
+                    '$minutes دقيقة',
+                    style: TextStyle(
+                      color: c.muted,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              InkWell(
-                onTap: () => onOpenTab('ai'),
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.mic_rounded, color: c.primary, size: 22),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'اسأل مدرّسك الصوتي الذكي الآن…',
-                          style: const TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                          ),
-                        ),
-                      ),
-                      Icon(Icons.arrow_forward_ios_rounded,
-                          size: 15, color: c.primary),
-                    ],
-                  ),
+              const SizedBox(height: 18),
+              Text(
+                'تدرّب على أسئلة الوزاري',
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w900,
+                  color: c.text,
                 ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'اختر المادة والفصل وراجع أسئلة السنوات السابقة',
+                style: TextStyle(
+                  color: c.muted,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  height: 1.6,
+                ),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'نشاط الأسبوع',
+                                style: TextStyle(
+                                  color: c.muted,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '$active / 7',
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(
+                                color: c.text,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 9),
+                        LinearProgressIndicator(
+                          value: active / 7,
+                          backgroundColor: c.primarySoft,
+                          minHeight: 7,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  FilledButton.icon(
+                    onPressed: () => onOpenTab('min'),
+                    iconAlignment: IconAlignment.end,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 19),
+                      minimumSize: const Size(0, 51),
+                    ),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 20),
+                    label: const Text(
+                      'ابدأ الآن',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-
-        // ─── بطاقة سلسلة الالتزام والأداء الأسبوعي ───
-        _StudyStreakCard(colors: c),
-        const SizedBox(height: 14),
-
-        Text(
-          'اختر وجهتك بلمسة واحدة',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: c.text,
-          ),
+        const SizedBox(height: 16),
+        _StudyStreakCard(colors: c, days: days),
+        const SizedBox(height: 22),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'الوصول السريع',
+                style: TextStyle(
+                  color: c.text,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 19,
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => onOpenTab('coach'),
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+              label: const Text('العقل الذكي'),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
-
-        // ─── شبكة البطاقات البسيطة ───
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: cards.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 1.24,
+        for (final pair in [
+          [ai, cards[2]],
+          [cards[3], local],
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, item) in pair.indexed) ...[
+                    if (i != 0) const SizedBox(width: 12),
+                    Expanded(
+                      child: _HubTile(
+                        item: item,
+                        colors: c,
+                        onTap: () => onOpenTab(item.keyName),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
-          itemBuilder: (context, i) {
-            final item = cards[i];
-            return _HubTile(
-              item: item,
-              colors: c,
-              onTap: () => onOpenTab(item.keyName),
-            );
-          },
+        section('المواد والتدريب'),
+        group([
+          for (final item in [cards[10], cards[0], cards[1]])
+            link(
+              item.keyName,
+              item.title,
+              item.subtitle,
+              item.icon,
+              item.accent,
+            ),
+        ]),
+        const SizedBox(height: 14),
+        group([
+          for (final item in cards.sublist(4, 6))
+            link(
+              item.keyName,
+              item.title,
+              item.subtitle,
+              item.icon,
+              item.accent,
+            ),
+        ]),
+        section('المراجعة'),
+        group([
+          for (final item in cards.sublist(6, 10))
+            link(
+              item.keyName,
+              item.title,
+              item.subtitle,
+              item.icon,
+              item.accent,
+            ),
+        ]),
+        section('نشاط آخر سبعة أيام'),
+        Container(
+          decoration: c.panel(),
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: days.map((d) {
+              final score = d.minutes + d.questions * 2;
+              final h = score == 0 ? 6.0 : (10.0 + (score / maxAct) * 28.0);
+              return Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      height: h,
+                      width: 14,
+                      decoration: BoxDecoration(
+                        color: score > 0
+                            ? c.primary
+                            : c.border.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      d.label,
+                      style: TextStyle(fontSize: 10.5, color: c.muted),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
         ),
       ],
     );
@@ -278,31 +456,14 @@ class _HubTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(22),
       child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: colors.border),
-          boxShadow: [
-            BoxShadow(
-              color: item.accent.withValues(alpha: 0.06),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        padding: const EdgeInsets.all(18),
+        decoration: colors.panel(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: item.accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(item.icon, color: item.accent, size: 24),
-            ),
+            colors.tileIcon(item.icon, item.accent),
+            const SizedBox(height: 18),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -310,17 +471,17 @@ class _HubTile extends StatelessWidget {
                   item.title,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
-                    fontSize: 15,
+                    fontSize: 16,
                     color: colors.text,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   item.subtitle,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     color: colors.muted,
                     fontWeight: FontWeight.w600,
                   ),
@@ -334,84 +495,109 @@ class _HubTile extends StatelessWidget {
   }
 }
 
-
 class _StudyStreakCard extends StatelessWidget {
-  const _StudyStreakCard({required this.colors});
+  const _StudyStreakCard({required this.colors, required this.days});
+  final List<DailyStudyStat> days;
   final AppThemeColors colors;
 
   @override
   Widget build(BuildContext context) {
     final streak = StudyStreakService.currentStreakDays();
-    final todayMins = StudyStreakService.todayMinutes();
-    final todayQs = StudyStreakService.todayQuestions();
-    final days = StudyStreakService.last7Days();
-    final maxAct = days.fold<int>(
-      1,
-      (mx, d) => (d.minutes + d.questions * 2) > mx
-          ? (d.minutes + d.questions * 2)
-          : mx,
-    );
-
+    final todayMins = days.last.minutes;
+    final todayQs = days.last.questions;
+    const dailyGoalMinutes = 180;
+    final questions = days.fold<int>(0, (n, d) => n + d.questions);
+    final progress = [
+      (todayMins / dailyGoalMinutes).clamp(0.0, 1.0),
+      questions == 0 ? 0.0 : todayQs / questions,
+      (streak / 7).clamp(0.0, 1.0),
+    ];
+    final tones = [colors.primary, colors.ok, colors.warn];
+    final names = ['دقائق اليوم', 'أسئلة اليوم', 'أيام الالتزام'];
+    final values = [
+      '\u2066$todayMins / $dailyGoalMinutes\u2069 د',
+      '$todayQs',
+      '$streak يوم',
+    ];
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      decoration: colors.panel(),
+      padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Text(
-                '🔥 سلسلة الالتزام: $streak يوم',
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 14,
-                  color: colors.text,
+          Flexible(
+            flex: 4,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 132),
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: Semantics(
+                  label: 'دقائق اليوم من هدف 180 دقيقة، وحصة اليوم من أسئلة آخر سبعة أيام، وسلسلة الالتزام من سبعة أيام',
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      for (int i = 0; i < 3; i++)
+                        FractionallySizedBox(
+                          widthFactor: 1 - i * .245,
+                          heightFactor: 1 - i * .245,
+                          child: SizedBox.expand(
+                            child: CircularProgressIndicator(
+                              value: progress[i],
+                              strokeCap: StrokeCap.round,
+                              strokeWidth: 9,
+                              padding: const EdgeInsets.all(5),
+                              color: tones[i],
+                              backgroundColor: tones[i].withValues(
+                                alpha: colors.oled ? .18 : .12,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-              const Spacer(),
-              Text(
-                'اليوم: $todayMins د · $todayQs س',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: colors.primary,
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: days.map((d) {
-              final score = d.minutes + d.questions * 2;
-              final h = score == 0 ? 6.0 : (10.0 + (score / maxAct) * 28.0);
-              return Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      height: h,
-                      width: 14,
-                      decoration: BoxDecoration(
-                        color: score > 0
-                            ? colors.primary
-                            : colors.border.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+          const SizedBox(width: 20),
+          Expanded(
+            flex: 7,
+            child: Column(
+              children: [
+                for (int i = 0; i < 3; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: [
+                        Icon(Icons.circle, color: tones[i], size: 10),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            names[i],
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: colors.muted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              values[i],
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                color: colors.text,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      d.label,
-                      style: TextStyle(fontSize: 10.5, color: colors.muted),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

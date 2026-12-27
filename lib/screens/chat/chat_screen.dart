@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -113,7 +113,7 @@ class _ChatScreenState extends State<ChatScreen> {
       onHistory: () async {
         final history = await _controller.editHistory(message.id);
         if (mounted && history != null) {
-          showChatHistory(context: context, history: history);
+          unawaited(showChatHistory(context: context, history: history));
         }
       },
       onDelete: () async {

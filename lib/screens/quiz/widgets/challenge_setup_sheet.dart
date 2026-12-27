@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../core/data/local_bank_exporter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/quiz_model.dart';
@@ -87,7 +87,8 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
     final filteredTopics = _topicQuery.trim().isEmpty
         ? allTopics
         : allTopics
-            .where((t) => t.toLowerCase().contains(_topicQuery.trim().toLowerCase()))
+            .where((t) =>
+                t.toLowerCase().contains(_topicQuery.trim().toLowerCase()))
             .toList();
 
     final availableCount = _selectedTopic == null
@@ -103,7 +104,9 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: c.primary.withValues(alpha: 0.35), width: 1.5)),
+        border: Border(
+            top: BorderSide(
+                color: c.primary.withValues(alpha: 0.35), width: 1.5)),
       ),
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom + 16,
@@ -204,15 +207,18 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                                 label: 'تحدي عشوائي سريع',
                                 selected: !_useServerQuiz,
                                 colors: c,
-                                onTap: () => setState(() => _useServerQuiz = false),
+                                onTap: () =>
+                                    setState(() => _useServerQuiz = false),
                               ),
                             ),
                             Expanded(
                               child: _SegButton(
-                                label: 'بطولة رسمية (${widget.serverQuizzes.length})',
+                                label:
+                                    'بطولة رسمية (${widget.serverQuizzes.length})',
                                 selected: _useServerQuiz,
                                 colors: c,
-                                onTap: () => setState(() => _useServerQuiz = true),
+                                onTap: () =>
+                                    setState(() => _useServerQuiz = true),
                               ),
                             ),
                           ],
@@ -230,7 +236,8 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                       ...widget.serverQuizzes.map((q) {
                         final sel = _selectedServerQuizId == q.id;
                         return InkWell(
-                          onTap: () => setState(() => _selectedServerQuizId = q.id),
+                          onTap: () =>
+                              setState(() => _selectedServerQuizId = q.id),
                           borderRadius: BorderRadius.circular(16),
                           child: Container(
                             margin: const EdgeInsets.only(bottom: 8),
@@ -250,13 +257,15 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(q.title,
                                           style: TextStyle(
                                               fontWeight: FontWeight.w800,
                                               color: c.text)),
-                                      Text('${q.questions.length} سؤال · ${q.mins} دقيقة',
+                                      Text(
+                                          '${q.questions.length} سؤال · ${q.mins} دقيقة',
                                           style: TextStyle(
                                               fontSize: 11.5, color: c.muted)),
                                     ],
@@ -355,7 +364,8 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                           onChanged: (v) => setState(() => _topicQuery = v),
                           decoration: InputDecoration(
                             hintText: 'ابحث عن موضوع…',
-                            prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                            prefixIcon:
+                                const Icon(Icons.search_rounded, size: 19),
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 12, vertical: 10),
@@ -380,13 +390,15 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                                 label: 'كل المواضيع (مختلط)',
                                 selected: _selectedTopic == null,
                                 colors: c,
-                                onTap: () => setState(() => _selectedTopic = null),
+                                onTap: () =>
+                                    setState(() => _selectedTopic = null),
                               ),
                               ...filteredTopics.map((t) => _TopicPill(
                                     label: t,
                                     selected: _selectedTopic == t,
                                     colors: c,
-                                    onTap: () => setState(() => _selectedTopic = t),
+                                    onTap: () =>
+                                        setState(() => _selectedTopic = t),
                                   )),
                             ],
                           ),
@@ -404,13 +416,16 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                           final sel = _questionCount == cnt;
                           return Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 3),
                               child: InkWell(
-                                onTap: () => setState(() => _questionCount = cnt),
+                                onTap: () =>
+                                    setState(() => _questionCount = cnt),
                                 borderRadius: BorderRadius.circular(14),
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 160),
-                                  padding: const EdgeInsets.symmetric(vertical: 11),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 11),
                                   decoration: BoxDecoration(
                                     color: sel ? c.primary : c.bg,
                                     borderRadius: BorderRadius.circular(14),
@@ -445,13 +460,15 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                           final sel = _mode == m.$1;
                           return Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 3),
                               child: InkWell(
                                 onTap: () => setState(() => _mode = m.$1),
                                 borderRadius: BorderRadius.circular(14),
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 160),
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 10),
                                   decoration: BoxDecoration(
                                     color: sel ? c.primarySoft : c.bg,
                                     borderRadius: BorderRadius.circular(14),
@@ -494,13 +511,15 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                           final sel = _mins == d;
                           return Expanded(
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 3),
                               child: InkWell(
                                 onTap: () => setState(() => _mins = d),
                                 borderRadius: BorderRadius.circular(14),
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 160),
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 10),
                                   decoration: BoxDecoration(
                                     color: sel ? c.primarySoft : c.bg,
                                     borderRadius: BorderRadius.circular(14),
@@ -554,6 +573,12 @@ class _ChallengeSetupSheetState extends State<_ChallengeSetupSheet> {
                           questionCount: _questionCount,
                           mode: _mode,
                         );
+                        if (built.questions.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                              content: Text(
+                                  'لا توجد أسئلة متجانسة كافية. اختر فصلاً أوسع أو النمط المختلط.')));
+                          return;
+                        }
                         Navigator.pop(context, built);
                       },
                 icon: Icon(widget.isRandom

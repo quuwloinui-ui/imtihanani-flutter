@@ -63,7 +63,7 @@ test("Launch: حذف الحساب ثم إعادة الدخول بـ Google لا 
     uDoc.exp = futureSub;
 
     // 2. حذف الحساب
-    const delRes = await call(worker, env, "student", "POST", "/api/account/delete", {}, { code, name: "طالب تجريبي" });
+    const delRes = await call(worker, env, "student", "POST", "/api/account/delete", {}, { code, generation:uDoc.sessionGeneration, name: "طالب تجريبي" });
     assert.equal(delRes.status, 200);
     assert.equal(db.store.get("usr/" + code), undefined);
 

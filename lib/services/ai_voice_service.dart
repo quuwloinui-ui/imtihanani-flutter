@@ -1,3 +1,4 @@
+import 'package:imtihanani/core/utils/app_log.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -21,7 +22,9 @@ class AiVoiceService {
     final loc = (v['locale'] ?? '').toString().toLowerCase();
     var score = 0;
     if (loc.contains('iq')) score += 40;
-    if (loc.contains('sa') || loc.contains('eg') || loc.contains('jo')) score += 25;
+    if (loc.contains('sa') || loc.contains('eg') || loc.contains('jo')) {
+      score += 25;
+    }
     if (name.contains('neural') ||
         name.contains('natural') ||
         name.contains('wavenet') ||
@@ -77,7 +80,9 @@ class AiVoiceService {
             }
           }
         }
-      } catch (_) { /* non-fatal fallback */ }
+      } catch (error, stack) {
+        AppLog.error('ai_voice_service', error, stack);
+      }
 
       _tts.setCancelHandler(() {
         if (!_disposed) isSpeaking.value = false;
@@ -85,7 +90,9 @@ class AiVoiceService {
       _tts.setErrorHandler((_) {
         if (!_disposed) isSpeaking.value = false;
       });
-    } catch (_) { /* non-fatal fallback */ }
+    } catch (error, stack) {
+      AppLog.error('ai_voice_service', error, stack);
+    }
   }
 
   static String cleanForSpeech(String raw) {
@@ -109,7 +116,10 @@ class AiVoiceService {
         .replaceAll('=', ' يساوي ')
         .replaceAll('²', ' تربيع ')
         .replaceAll('³', ' تكعيب ')
-        .replaceAll(RegExp(r'[\*#_`~•✦🎯🔥⚡🧠🔍📅🏆⚔️🎓💪✨📷⏳🎙️✅❌💡📌📝]'), ' ')
+        .replaceAll(
+          RegExp(r'[\*#_`~•✦🎯🔥⚡🧠🔍📅🏆⚔️🎓💪✨📷⏳🎙️✅❌💡📌📝]'),
+          ' ',
+        )
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }
@@ -163,7 +173,9 @@ class AiVoiceService {
     _speakGen++;
     try {
       await _tts.stop();
-    } catch (_) { /* non-fatal fallback */ }
+    } catch (error, stack) {
+      AppLog.error('ai_voice_service', error, stack);
+    }
     if (!_disposed) isSpeaking.value = false;
   }
 
@@ -176,8 +188,7 @@ class AiVoiceService {
       if (!_sttAvailable) {
         _sttAvailable = await _stt.initialize(
           onStatus: (status) {
-            if (!_disposed &&
-                (status == 'done' || status == 'notListening')) {
+            if (!_disposed && (status == 'done' || status == 'notListening')) {
               isListening.value = false;
             }
           },
@@ -192,8 +203,9 @@ class AiVoiceService {
         listenOptions: SpeechListenOptions(
           localeId: 'ar-IQ',
           partialResults: true,
+          pauseFor: const Duration(seconds: 3),
         ),
-        pauseFor: const Duration(seconds: 3),
+
         onResult: (res) {
           if (_disposed) return;
           onResult(res.recognizedWords, res.finalResult);
@@ -214,7 +226,9 @@ class AiVoiceService {
       if (_stt.isListening) {
         await _stt.stop();
       }
-    } catch (_) { /* non-fatal fallback */ }
+    } catch (error, stack) {
+      AppLog.error('ai_voice_service', error, stack);
+    }
     if (!_disposed) isListening.value = false;
   }
 

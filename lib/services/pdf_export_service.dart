@@ -2,19 +2,19 @@ import '../core/l10n/app_strings.dart';
 import 'dart:typed_data';
 import 'package:intl/intl.dart' as intl;
 import 'package:pdf/pdf.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import '../core/utils/formatters.dart';
 import '../models/stats_model.dart';
 
 class PdfExportService {
   static Future<Uint8List> buildResultsPdf(ExamStats stats) async {
-    final fontRegular = await PdfGoogleFonts.iBMPlexSansArabicRegular();
-    final fontBold = await PdfGoogleFonts.iBMPlexSansArabicBold();
+    final fontRegular = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-400.ttf'));
+    final fontBold = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo-700.ttf'));
 
     final pdf = pw.Document(
       title: '${stats.title} - نتائج',
-      author: 'منصة امتحاناني',
+      author: 'منصة امتحاناتي',
     );
 
     final primary = PdfColor.fromHex('#1e3a8a');

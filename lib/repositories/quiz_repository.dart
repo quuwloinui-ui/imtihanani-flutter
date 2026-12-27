@@ -1,4 +1,6 @@
 import 'base_repository.dart';
+import 'dart:convert';
+import '../core/storage/prefs_storage.dart';
 
 class QuizRepository extends BaseRepository {
   QuizRepository([super.gateway]);
@@ -6,7 +8,73 @@ class QuizRepository extends BaseRepository {
 
   Future<Map<String, dynamic>> quizzes() => api.get('quizzes');
   Future<Map<String, dynamic>> challenges() => api.get('challenges');
-  Future<Map<String, dynamic>> bank() => api.get('bank');
+  Future<Map<String, dynamic>> bank() async {
+    const key = 'publicBank4';
+    try {
+      final data = await api.get('bank').timeout(const Duration(seconds: 6));
+      final safe = (data['questions'] as List? ?? [])
+          .whereType<Map>()
+          .where((q) =>
+              q['gids'] == null ||
+              (q['gids'] is List && (q['gids'] as List).isEmpty))
+          .take(600)
+          .map((q) => <String, dynamic>{
+                for (final k in [
+                  'id',
+                  'subject',
+                  'chapter',
+                  'topic',
+                  'type',
+                  't',
+                  'opts'
+                ])
+                  if (q.containsKey(k)) k: q[k]
+              })
+          .toList();
+      await PrefsStorage.setString(
+          key,
+          jsonEncode({
+            'questions': safe,
+            'at': DateTime.now().millisecondsSinceEpoch
+          })).catchError((_) {});
+      return data;
+    } catch (_) {
+      final raw = PrefsStorage.getString(key);
+      if (raw.isEmpty) rethrow;
+      final cache = jsonDecode(raw) as Map<String, dynamic>;
+      if (DateTime.now().millisecondsSinceEpoch - cache['at'] > 86400000) {
+        rethrow;
+      }
+      return cache;
+    }
+  }
+
+  final _warm = <String, Future<Map<String, dynamic>>>{};
+  DateTime? _start;
+  void clearPreload() {
+    _warm.clear();
+    _start = null;
+  }
+
+  void preload() {
+    clearPreload();
+    _start = DateTime.now();
+    for (final path in ['royale/active', 'raid/active']) {
+      _warm[path] = api.get(path).catchError((_) => <String, dynamic>{});
+    }
+  }
+
+  Future<Map<String, dynamic>> _first(String path) async {
+    final cached = _warm.remove(path);
+    if (cached != null &&
+        _start != null &&
+        DateTime.now().difference(_start!).inSeconds < 12) {
+      final data = await cached;
+      if (data.isNotEmpty) return data;
+    }
+    return api.get(path);
+  }
+
   Future<Map<String, dynamic>> qaBank({
     String? subject,
     String? chapter,
@@ -68,9 +136,9 @@ class QuizRepository extends BaseRepository {
       api.post('friends/remove', {'code': code});
   Future<Map<String, dynamic>> requestFriend(String code) =>
       api.post('friends/request', {'code': code});
-  Future<Map<String, dynamic>> friendRequests() =>
-      api.get('friends/requests');
-  Future<Map<String, dynamic>> respondFriendRequest(String fromCode, bool accept) =>
+  Future<Map<String, dynamic>> friendRequests() => api.get('friends/requests');
+  Future<Map<String, dynamic>> respondFriendRequest(
+          String fromCode, bool accept) =>
       api.post('friends/respond', {'fromCode': fromCode, 'accept': accept});
 
   Future<Map<String, dynamic>> findFriend(String id) =>
@@ -82,7 +150,10 @@ class QuizRepository extends BaseRepository {
           ? 'quiz/monthly-leaderboard?month=${BaseRepository.q(month)}'
           : 'quiz/monthly-leaderboard');
 
-  Future<Map<String, dynamic>> studyRooms() => api.get('study-rooms');
+  Future<Map<String, dynamic>> studyRooms({String after = ''}) =>
+      api.get(after.isEmpty
+          ? 'study-rooms'
+          : 'study-rooms?after=${BaseRepository.q(after)}');
   Future<Map<String, dynamic>> createStudyRoom(Map<String, dynamic> body) =>
       api.post('study-room/create', body);
   Future<Map<String, dynamic>> respondStudyRoom(String roomId, bool accept) =>
@@ -94,7 +165,7 @@ class QuizRepository extends BaseRepository {
   Future<Map<String, dynamic>> leaveStudyRoom(String roomId) =>
       api.post('study-room/leave', {'roomId': roomId});
 
-  Future<Map<String, dynamic>> activeRoyale() => api.get('royale/active');
+  Future<Map<String, dynamic>> activeRoyale() => _first('royale/active');
   Future<Map<String, dynamic>> royaleBankQuestions({
     String subject = '',
     String chapter = '',
@@ -124,8 +195,8 @@ class QuizRepository extends BaseRepository {
   Future<Map<String, dynamic>> royaleLeaderboard(String roomId) =>
       api.get('royale/leaderboard?id=${BaseRepository.q(roomId)}');
 
-  Future<Map<String, dynamic>> activeTournament({String? id}) => api.get(
-      id != null && id.isNotEmpty
+  Future<Map<String, dynamic>> activeTournament({String? id}) =>
+      api.get(id != null && id.isNotEmpty
           ? 'tournament/active?id=${BaseRepository.q(id)}'
           : 'tournament/active');
   Future<Map<String, dynamic>> createTournament(Map<String, dynamic> body) =>
@@ -138,11 +209,13 @@ class QuizRepository extends BaseRepository {
         'tournamentId': tournamentId,
         'durationMins': durationMins,
       });
-  Future<Map<String, dynamic>> scheduleTournamentStage(Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> scheduleTournamentStage(
+          Map<String, dynamic> body) =>
       api.post('tournament/schedule-stage', body);
   Future<Map<String, dynamic>> startTournament(Map<String, dynamic> body) =>
       api.post('tournament/start', body);
-  Future<Map<String, dynamic>> readyTournament(String tournamentId, {bool? ready}) =>
+  Future<Map<String, dynamic>> readyTournament(String tournamentId,
+          {bool? ready}) =>
       api.post('tournament/ready', {
         'tournamentId': tournamentId,
         if (ready != null) 'ready': ready,
@@ -153,9 +226,11 @@ class QuizRepository extends BaseRepository {
         'tournamentId': tournamentId,
         'teamName': teamName,
       });
-  Future<Map<String, dynamic>> manageTournamentMembers(Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> manageTournamentMembers(
+          Map<String, dynamic> body) =>
       api.post('tournament/manage-members', body);
-  Future<Map<String, dynamic>> eliminateTournamentTeam(Map<String, dynamic> body) =>
+  Future<Map<String, dynamic>> eliminateTournamentTeam(
+          Map<String, dynamic> body) =>
       api.post('tournament/eliminate-team', body);
   Future<Map<String, dynamic>> wildcardTournament(String tournamentId,
           {String? teamId}) =>
@@ -172,8 +247,10 @@ class QuizRepository extends BaseRepository {
         if (replaceCode != null && replaceCode.isNotEmpty)
           'replaceCode': replaceCode,
       });
-  Future<Map<String, dynamic>> tournamentTrapCandidates(String tournamentId) =>
-      api.get('tournament/trap-candidates?tournamentId=${BaseRepository.q(tournamentId)}');
+  Future<
+      Map<String,
+          dynamic>> tournamentTrapCandidates(String tournamentId) => api.get(
+      'tournament/trap-candidates?tournamentId=${BaseRepository.q(tournamentId)}');
   Future<Map<String, dynamic>> setTournamentTrap(
           String tournamentId, String questionId) =>
       api.post('tournament/set-trap', {
@@ -181,7 +258,8 @@ class QuizRepository extends BaseRepository {
         'questionId': questionId,
       });
   Future<Map<String, dynamic>> cheerTournamentTeam(
-          String tournamentId, String teamId, {String? matchId}) =>
+          String tournamentId, String teamId,
+          {String? matchId}) =>
       api.post('tournament/cheer', {
         'tournamentId': tournamentId,
         'teamId': teamId,
@@ -194,8 +272,10 @@ class QuizRepository extends BaseRepository {
         'answers': answers,
       });
 
-  Future<Map<String, dynamic>> activeRaids({String? id}) => api.get(
-      id != null && id.isNotEmpty ? 'raid/active?id=${BaseRepository.q(id)}' : 'raid/active');
+  Future<Map<String, dynamic>> activeRaids({String? id}) =>
+      _first(id != null && id.isNotEmpty
+          ? 'raid/active?id=${BaseRepository.q(id)}'
+          : 'raid/active');
   Future<Map<String, dynamic>> createRaid(Map<String, dynamic> body) =>
       api.post('raid/create', body);
   Future<Map<String, dynamic>> attackRaid(
@@ -206,11 +286,15 @@ class QuizRepository extends BaseRepository {
         'answer': answer,
       });
 
-  Future<dynamic> millionMeta([String? subject, String? chapter]) async => (await api.get(
-      'millionaire/meta?subject=${BaseRepository.q(subject ?? '')}&chapter=${BaseRepository.q(chapter ?? '')}'))['items'];
-  Future<Map<String, dynamic>> million(String action, Map<String, dynamic> body) =>
+  Future<dynamic> millionMeta([String? subject, String? chapter]) async =>
+      (await api.get(
+              'millionaire/meta?subject=${BaseRepository.q(subject ?? '')}&chapter=${BaseRepository.q(chapter ?? '')}'))[
+          'items'];
+  Future<Map<String, dynamic>> million(
+          String action, Map<String, dynamic> body) =>
       api.post('millionaire/$action', body);
-  Future<dynamic> millionLeaders() async => (await api.get('millionaire/leaderboard'))['rows'];
+  Future<dynamic> millionLeaders() async =>
+      (await api.get('millionaire/leaderboard'))['rows'];
 
   Future<Map<String, dynamic>> startBlitz({String subject = 'شامل وزاري'}) =>
       api.post('blitz/start', {'subject': subject});
@@ -221,11 +305,11 @@ class QuizRepository extends BaseRepository {
         'questionId': questionId,
         'answer': answer,
       });
-  Future<Map<String, dynamic>> blitzLeaderboard() => api.get('blitz/leaderboard');
+  Future<Map<String, dynamic>> blitzLeaderboard() =>
+      api.get('blitz/leaderboard');
 
   Future<Map<String, dynamic>> conquestMap() => api.get('conquest/map');
-  Future<Map<String, dynamic>> launchConquest(
-          String targetProv, String subject,
+  Future<Map<String, dynamic>> launchConquest(String targetProv, String subject,
           {String? attackerProv}) =>
       api.post('conquest/launch', {
         'targetProv': targetProv,
@@ -243,5 +327,4 @@ class QuizRepository extends BaseRepository {
       });
   Future<Map<String, dynamic>> resolveConquest(String invasionId) =>
       api.post('conquest/resolve', {'invasionId': invasionId});
-
 }

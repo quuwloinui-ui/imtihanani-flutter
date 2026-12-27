@@ -14,7 +14,7 @@
         for (let k = 0; k < n; k++) await fset(env, "dlc", id + "_" + k, { d: b64std(new Uint8Array(buf, k * CH, Math.min(CH, buf.byteLength - k * CH))) });
         await fset(env, "dlm", id, { n, name, at });
         saved = true;
-      } catch (x) { console.error("dl " + (x && x.message)); return bad("تعذّر حفظ الملف مؤقتاً", 500); }
+      } catch (x) { console.error("dl failed"); return bad("تعذّر حفظ الملف مؤقتاً", 500); }
     }
     try { // تنظيف المؤقتات الأقدم من ساعة
       const M = await fq(env, "dlm", null, 50);
@@ -36,39 +36,56 @@
     const u = await memo("ug:" + A.c, 30000, () => fget(env, "usr", A.c));
     if (!u || isLocked(u)) return bad("الحساب غير متاح", 403);
     const id = sid(ex.id, A.c);
-    const st = await subState(env, id);
-    if (st.done) return bad("تم إنهاء التسليم مسبقاً", 403);
-    if (st.uq.has(k)) return J({ ok: true, dup: true, n: st.uq.size });
-    if (st.uq.size >= MAXP) return bad("وصلت للحد الأقصى من الصفحات (" + MAXP + ")", 409);
+    let snapshot = await versionedDoc(env,"sub",id);
+    const keys = s => new Set((s?.pages || []).map(x=>String(x).split("|")[3] || x));
+    const check = s => {
+      if (s && (s.exam!==e || s.code!==A.c)) return bad("غير مسموح",403);
+      const seen = keys(s);
+      if (seen.has(k)) return J({ok:true,dup:true,n:seen.size});
+      if (s?.done || s?.graded || !isOpen(ex,Date.now())) return bad("تم إغلاق التسليم",403);
+      if (seen.size>=MAXP) return bad("وصلت للحد الأقصى من الصفحات",409);
+      return null;
+    };
+    const denied = check(snapshot.value);
+    if (denied) return denied;
     const buf = await req.arrayBuffer();
     if (buf.byteLength > MAXB) return bad("الصورة كبيرة جداً", 413);
     const hd = new Uint8Array(buf.slice(0, 3));
     if (buf.byteLength < 2000 || hd[0] !== 0xff || hd[1] !== 0xd8 || hd[2] !== 0xff) return bad("الصورة غير صالحة (JPEG فقط)");
     let ref;
-    try { ref = await putPage(env, ex.id, A.c, k, buf); } catch (x) { console.error("putPage " + x.message); return bad("تعذّر حفظ الصورة، أعد المحاولة", 503); }
+    try { ref = await putPage(env, ex.id, A.c, k, buf); } catch (x) { console.error("putPage failed"); return bad("تعذّر حفظ الصورة، أعد المحاولة", 503); }
     const at = Date.now();
-    let appended = false;
-    try { appended = await fappendOnce(env, id, { exam: ex.id, code: A.c, name: u.name }, [ref + "|0|" + at + "|" + k], id + "__" + k); }
-    catch (x) { console.error("upload " + x.message); return bad("تعذّر تسجيل الصفحة، أعد المحاولة", 503); }
-    if (!appended) {
-      if (ref.startsWith("p/") && env.R2) await env.R2.delete(ref).catch(() => {});
-      else if (ref.startsWith("f/")) await fdel(env, "pgi", ref.slice(2)).catch(() => {});
-      return J({ ok: true, dup: true, n: st.uq.size });
+    for (let attempt=0;attempt<6;attempt++) {
+      const issue = check(snapshot.value);
+      if (issue) { await discardPage(env,ref); return issue; }
+      const appended = await fappendOnce(env,id,{exam:e,code:A.c,name:u.name},
+        [ref+"|0|"+at+"|"+k],id+"__"+k,snapshot.condition);
+      if (appended) {
+        bust("sub:"+id); bust("pg:"+id); bust("subs:"+e);
+        return J({ok:true,n:keys(snapshot.value).size+1});
+      }
+      snapshot = await versionedDoc(env,"sub",id);
+      if (await fget(env,"dup",id+"__"+k)) {
+        await discardPage(env,ref);
+        return J({ok:true,dup:true,n:keys(snapshot.value).size});
+      }
     }
-    st.uq.add(k); SUBM.delete(id); bust("sub:" + id); bust("pg:" + id);
-    return J({ ok: true, n: st.uq.size });
+    await discardPage(env,ref);
+    return bad("أعد محاولة رفع الصفحة",503);
   }
   if (p === "/api/replace" && req.method === "POST" && A.r === "student") { // استبدال صورة مرفوعة بصورة أخرى حتى نهاية وقت الامتحان فقط
     if (!ipRate("rpl|" + A.c, 25, 60000)) return bad("طلبات استبدال كثيرة، انتظر قليلاً", 429);
-    const e = String(url.searchParams.get("e") || ""), k = lc(url.searchParams.get("k")), i = parseInt(url.searchParams.get("i"), 10);
-    if (!/^[A-Za-z0-9_-]{1,40}$/.test(e) || !/^[a-z0-9_-]{8,40}$/.test(k) || !(i >= 0)) return bad("طلب غير صالح");
+    const e = String(url.searchParams.get("e") || ""), k = lc(url.searchParams.get("k")), i = Number(url.searchParams.get("i") ?? -1);
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(e) || !/^[a-z0-9_-]{8,40}$/.test(k) || !Number.isInteger(i) || !(i >= 0)) return bad("طلب غير صالح");
     if ((Number(req.headers.get("content-length")) || 0) > MAXB + 2000) return bad("الصورة كبيرة جداً", 413);
     const ex = await examGet(env, A, e);
     if (!ex || !isOpen(ex, Date.now())) return bad("انتهى وقت الامتحان، لا يمكن استبدال الصور الآن", 403);
     const u = await memo("ug:" + A.c, 30000, () => fget(env, "usr", A.c));
     if (!u || isLocked(u)) return bad("الحساب غير متاح", 403);
     const id = sid(ex.id, A.c);
-    const s0 = await fget(env, "sub", id, ["pages", "done"]);
+    const snapshot = await versionedDoc(env,"sub",id);
+    const s0 = snapshot.value;
+    if (s0 && (s0.exam!==e || s0.code!==A.c || s0.graded)) return bad("غير مسموح",403);
     if (s0 && s0.done) return bad("تم إنهاء التسليم مسبقاً", 403);
     const arr0 = (s0 && s0.pages) || [];
     if (i >= arr0.length) return bad("الصفحة غير موجودة", 404);
@@ -79,24 +96,17 @@
     const hd = new Uint8Array(buf.slice(0, 3));
     if (buf.byteLength < 2000 || hd[0] !== 0xff || hd[1] !== 0xd8 || hd[2] !== 0xff) return bad("الصورة غير صالحة (JPEG فقط)");
     let ref;
-    try { ref = await putPage(env, ex.id, A.c, k, buf); } catch (x) { console.error("putPage " + x.message); return bad("تعذّر حفظ الصورة، أعد المحاولة", 503); }
+    try { ref = await putPage(env, ex.id, A.c, k, buf); } catch (x) { console.error("putPage failed"); return bad("تعذّر حفظ الصورة، أعد المحاولة", 503); }
     const old = arr0[i], oa = same(old);
-    try {
-      const s1 = await fget(env, "sub", id, ["pages"]); // قراءة ثانية قبل الكتابة لتقليل التعارض مع رفع متزامن
-      const arr = ((s1 && s1.pages) || []).slice(); const j = arr.indexOf(old);
-      if (j < 0) {
-        if (ref.startsWith("p/") && env.R2) await env.R2.delete(ref).catch(() => {});
-        else if (ref.startsWith("f/")) await fdel(env, "pgi", ref.slice(2)).catch(() => {});
-        return bad("تغيّرت الصفحات، حدّث الصفحة وأعد المحاولة", 409);
-      }
-      arr[j] = ref + "|0|" + (oa[2] || Date.now()) + "|" + k + "|" + Date.now();
-      await fupd(env, "sub", id, { pages: arr });
-    } catch (x) {
-      if (ref.startsWith("p/") && env.R2) await env.R2.delete(ref).catch(() => {});
-      else if (ref.startsWith("f/")) await fdel(env, "pgi", ref.slice(2)).catch(() => {});
-      console.error("replace " + x.message); return bad("تعذّر استبدال الصورة، أعد المحاولة", 503);
+    const pages = arr0.slice();
+    pages[i] = ref + "|0|" + (oa[2] || Date.now()) + "|" + k + "|" + Date.now();
+    if (!isOpen(ex,Date.now()) || !await snapshot.save({...s0,pages})) {
+      await discardPage(env,ref);
+      const current = await fget(env,"sub",id,["pages"]);
+      if (current?.pages?.some(x=>same(x)[3]===k)) return J({ok:true,dup:true});
+      return bad("تغيّرت الصفحات، حدّث الصفحة وأعد المحاولة",409);
     }
-    SUBM.delete(id); bust("sub:" + id); bust("pg:" + id); bust("subs:" + ex.id);
+    bust("sub:" + id); bust("pg:" + id); bust("subs:" + ex.id);
     try { // حذف الصورة القديمة لتوفير المساحة (اختياري)
       const of = oa[0];
       if (of.startsWith("p/") && env.R2) await env.R2.delete(of);
@@ -104,6 +114,6 @@
     } catch (x) { /* اختياري */ }
     return J({ ok: true });
   }
-  const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+  const body = req.method === "POST" ? await req.json().catch(() => null) : {};
   if (req.method === "POST" && !bodyShapeOk(body)) return bad("جسم الطلب غير صالح", 400);
 

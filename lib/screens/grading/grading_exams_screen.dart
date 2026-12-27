@@ -1,6 +1,7 @@
+import 'dart:async' show unawaited;
 import '../../core/navigation/app_nav.dart';
 import '../../repositories/exam_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../core/utils/formatters.dart';
@@ -117,7 +118,7 @@ class _GradingExamsScreenState extends State<GradingExamsScreen> {
               trailing: examStatusTag(e.statusAt(nowMs)),
               onTap: () async {
                 await AppNav.push(context, GradingListScreen(exam: e));
-                if (mounted) _load();
+                if (mounted) unawaited(_load());
               },
             ),
           );

@@ -1,6 +1,6 @@
 # Google Play Data Safety Form Mapping (`docs/data-safety.md`)
 
-هذا الملف يطابق إجابات نموذج **Data Safety** في Google Play Console لتطبيق **امتحاناني**:
+هذا الملف يطابق إجابات نموذج **Data Safety** في Google Play Console لتطبيق **امتحاناتي**:
 
 | السؤال في Google Play Console | الإجابة المعتمدة |
 |---|---|

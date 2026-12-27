@@ -1,7 +1,17 @@
+import 'dart:ui' show ImageFilter;
+import 'dart:async' show unawaited;
+
+import 'study_pulse.dart';
+import 'question_bank_gate.dart';
+import 'ai/local_assistant_screen.dart';
+import 'student/smart_coach.dart';
+import 'subscription/renewal.dart';
 import '../core/l10n/app_strings.dart';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../core/constants/app_constants.dart';
 import '../core/theme/theme_provider.dart';
 import '../providers/auth_provider.dart';
@@ -46,7 +56,8 @@ class _TabDef {
 }
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  final String? renewalRef;
+  const MainShell({super.key, this.renewalRef});
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -67,7 +78,9 @@ class _MainShellState extends State<MainShell> {
       setState(() => _tab = tabs.first.key);
       context.read<ChatProvider>().refreshBadges(role);
       context.read<DreamRadarProvider>().ensureLoaded(user?.code ?? 'guest');
-      if (user != null && role == 'student' && !user.profileCompleted) {
+      if (AppConstants.isAdmin(role) && widget.renewalRef != null) {
+        openRenewal(context, widget.renewalRef!);
+      } else if (user != null && role == 'student' && !user.profileCompleted) {
         ProfileSetupSheet.show(context, mandatory: true);
       } else if (mounted) {
         final c = context.read<ThemeProvider>().colors(context);
@@ -86,12 +99,12 @@ class _MainShellState extends State<MainShell> {
     }
     if (role == 'student') {
       return const [
-        _TabDef('home', 'الرئيسية', Icons.grid_view_rounded),
-        _TabDef('ex', 'الامتحانات', Icons.assignment_rounded),
-        _TabDef('min', 'الوزاريات', Icons.verified_rounded),
-        _TabDef('sr', 'غرفة الدراسة', Icons.timer_rounded),
+        _TabDef('home', 'الرئيسية', Icons.home_outlined),
+        _TabDef('ex', 'الامتحانات', Icons.assignment_outlined),
+        _TabDef('min', 'الوزاريات', Icons.verified_outlined),
+        _TabDef('sr', 'غرفة الدراسة', Icons.timer_outlined),
         _TabDef('ai', 'المساعد', Icons.auto_awesome_rounded),
-        _TabDef('ac', AppStrings.myAccount, Icons.person_rounded),
+        _TabDef('ac', AppStrings.myAccount, Icons.person_outline_rounded),
       ];
     }
     if (role == 'grader') {
@@ -113,7 +126,7 @@ class _MainShellState extends State<MainShell> {
     if (role == 'group_admin') {
       return const [
         _TabDef('st', AppStrings.students, Icons.people_outline_rounded),
-        _TabDef('ax', AppStrings.exams, Icons.assignment_rounded),
+        _TabDef('ax', AppStrings.exams, Icons.assignment_outlined),
         _TabDef('qa', 'البنك', Icons.menu_book_rounded),
         _TabDef('ch', AppStrings.chat, Icons.chat_bubble_outline_rounded),
         _TabDef('ac', AppStrings.myAccount, Icons.person_outline_rounded),
@@ -121,7 +134,7 @@ class _MainShellState extends State<MainShell> {
     }
     return const [
       _TabDef('st', 'المستخدمون', Icons.people_outline_rounded),
-      _TabDef('ax', AppStrings.exams, Icons.assignment_rounded),
+      _TabDef('ax', AppStrings.exams, Icons.assignment_outlined),
       _TabDef('qa', 'البنك', Icons.menu_book_rounded),
       _TabDef('ch', AppStrings.chat, Icons.chat_bubble_outline_rounded),
       _TabDef('ac', AppStrings.myAccount, Icons.person_outline_rounded),
@@ -129,16 +142,36 @@ class _MainShellState extends State<MainShell> {
   }
 
   String? _parentTabOf(String t, String role) {
-    if (role == 'student' && ['qa', 'qz', 'sch', 'notes', 'mistakes', 'min_sim', 'sr_notes', 'dream', 'badges', 'night_rev'].contains(t)) return 'home';
+    if (role == 'student' &&
+        [
+          'local',
+          'coach',
+          'qa',
+          'qz',
+          'sch',
+          'notes',
+          'mistakes',
+          'min_sim',
+          'sr_notes',
+          'night_rev',
+        ].contains(t)) {
+      return 'home';
+    }
+    if (role == 'student' && ['dream', 'badges'].contains(t)) return 'ac';
     if (['st', 'gp', 'tm'].contains(t)) return 'st';
     if (['ax', 'gr', 'mr'].contains(t)) return 'ax';
-    if ((t == 'qz' || t == 'min' || t == 'sr') && AppConstants.isManager(role)) return 'ax';
+    if ((t == 'qz' || t == 'min' || t == 'sr') &&
+        AppConstants.isManager(role)) {
+      return 'ax';
+    }
     return null;
   }
 
   String _titleFor(String t, String role) {
     return switch (t) {
       'st_try' => 'اختبر نفسك بالمادة',
+      'local' => 'المساعد المحلي',
+      'coach' => 'العقل الذكي',
       'home' => 'الرئيسية',
       'ex' => 'الامتحانات',
       'min' => 'الوزاريات ومولد الأسئلة',
@@ -166,11 +199,17 @@ class _MainShellState extends State<MainShell> {
     };
   }
 
-  void _selectTab(String t) {
+  final _studyKey = GlobalKey<StudyRoomState>();
+  void _selectTab(String t) async {
+    if (_tab == 'sr' && t != 'sr') {
+      final room = _studyKey.currentState;
+      if (room != null && !await room.requestExit()) return;
+      if (!mounted) return;
+    }
     final role = context.read<AuthProvider>().user?.role ?? 'student';
     setState(() => _tab = t);
     if (t != 'ch') {
-      context.read<ChatProvider>().refreshBadges(role);
+      unawaited(context.read<ChatProvider>().refreshBadges(role));
     }
   }
 
@@ -188,8 +227,9 @@ class _MainShellState extends State<MainShell> {
     final parent = _parentTabOf(cur, role);
     final totalUnread = context.watch<ChatProvider>().totalUnread;
 
-    final navIndex = tabs.indexWhere((x) =>
-        x.key == cur || ((isMgr || role == 'student') && x.key == parent));
+    final navIndex = tabs.indexWhere(
+      (x) => x.key == cur || ((isMgr || role == 'student') && x.key == parent),
+    );
 
     return PopScope(
       canPop: false,
@@ -209,6 +249,10 @@ class _MainShellState extends State<MainShell> {
         }
       },
       child: Scaffold(
+        extendBody:
+            role == 'student' &&
+            user.isSubscriptionActive &&
+            const {'home', 'ex'}.contains(cur),
         body: Column(
           children: [
             AppHeader(
@@ -226,8 +270,10 @@ class _MainShellState extends State<MainShell> {
                         OutlinedButton.icon(
                           onPressed: () => _selectTab('home'),
                           icon: const Icon(Icons.arrow_back_rounded, size: 16),
-                          label: const Text('الرجوع للرئيسية',
-                              style: TextStyle(fontSize: 12.5)),
+                          label: const Text(
+                            'الرجوع للرئيسية',
+                            style: TextStyle(fontSize: 12.5),
+                          ),
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size(0, 34),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -264,101 +310,134 @@ class _MainShellState extends State<MainShell> {
                   ),
                 ),
               ),
-            Expanded(child: ResponsiveContainer(child: _buildBody(cur))),
+            Expanded(
+              child: ResponsiveContainer(
+                child: StudyPulse(
+                  code: role == 'student' && user.isSubscriptionActive
+                      ? user.code
+                      : '',
+                  page: cur,
+                  child: _buildBody(cur),
+                ),
+              ),
+            ),
           ],
         ),
-        bottomNavigationBar: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: c.surface.withValues(alpha: 0.96),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: c.border.withValues(alpha: 0.32)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.14),
-                  blurRadius: 20,
-                  offset: const Offset(0, 6),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: Align(
+            heightFactor: 1,
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 540),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(30),
+                  boxShadow: c.shadows,
                 ),
-              ],
-            ),
-            child: SizedBox(
-              height: 66,
-              child: Row(
-                children: List.generate(tabs.length, (idx) {
-                  final t = tabs[idx];
-                  final selected = (navIndex < 0 ? 0 : navIndex) == idx;
-                  final badge = t.key == 'ch' && totalUnread > 0;
-                  final isLockedTab = role == 'student' &&
-                      !user.isSubscriptionActive &&
-                      t.key != 'ac';
-                  return Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () => _selectTab(t.key),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? c.primarySoft
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: isLockedTab
-                                ? Stack(
-                                    clipBehavior: Clip.none,
-                                    children: [
-                                      Icon(t.icon,
-                                          size: 21,
-                                          color: selected
-                                              ? c.primary
-                                              : c.muted),
-                                      Positioned(
-                                        top: -4,
-                                        left: -6,
-                                        child: Icon(Icons.lock_rounded,
-                                            size: 12, color: c.error),
-                                      ),
-                                    ],
-                                  )
-                                : (badge
-                                    ? Badge(
-                                        label: Text(totalUnread > 9
-                                            ? '9+'
-                                            : '$totalUnread'),
-                                        child: Icon(t.icon,
-                                            size: 21,
-                                            color: selected
-                                                ? c.primary
-                                                : c.muted),
-                                      )
-                                    : Icon(t.icon,
-                                        size: 21,
-                                        color:
-                                            selected ? c.primary : c.muted)),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            t.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: selected
-                                  ? FontWeight.w800
-                                  : FontWeight.w600,
-                              color: selected ? c.primary : c.muted,
-                            ),
-                          ),
-                        ],
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(30),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                    child: Material(
+                      color: c.surface.withValues(alpha: c.oled ? 0.84 : .87),
+                      child: Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: Row(
+                          children: List.generate(tabs.length, (idx) {
+                            final t = tabs[idx];
+                            final selected =
+                                (navIndex < 0 ? 0 : navIndex) == idx;
+                            final badge = t.key == 'ch' && totalUnread > 0;
+                            final isLockedTab =
+                                role == 'student' &&
+                                !user.isSubscriptionActive &&
+                                t.key != 'ac';
+                            final tint = selected ? c.primary : c.muted;
+                            final icon = Icon(t.icon, color: tint, size: 23);
+                            return Expanded(
+                              child: Semantics(
+                                selected: selected,
+                                button: true,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(26),
+                                  onTap: () => _selectTab(t.key),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 210),
+                                    curve: Curves.easeOutCubic,
+                                    height: 56,
+                                    decoration: BoxDecoration(
+                                      color: selected
+                                          ? c.primarySoft
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(26),
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        if (isLockedTab)
+                                          Stack(
+                                            clipBehavior: Clip.none,
+                                            children: [
+                                              icon,
+                                              Positioned(
+                                                top: -3,
+                                                left: -6,
+                                                child: Icon(
+                                                  Icons.lock_rounded,
+                                                  size: 12,
+                                                  color: c.error,
+                                                ),
+                                              ),
+                                            ],
+                                          )
+                                        else if (badge)
+                                          Badge(
+                                            label: Text(
+                                              totalUnread > 9
+                                                  ? '9+'
+                                                  : '$totalUnread',
+                                            ),
+                                            child: icon,
+                                          )
+                                        else
+                                          icon,
+                                        const SizedBox(height: 2),
+                                        Flexible(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 2,
+                                            ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                t.label,
+                                                maxLines: 1,
+                                                style: TextStyle(
+                                                  color: tint,
+                                                  fontSize: 11,
+                                                  fontWeight: selected
+                                                      ? FontWeight.w800
+                                                      : FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
                       ),
                     ),
-                  );
-                }),
+                  ),
+                ),
               ),
             ),
           ),
@@ -389,25 +468,30 @@ class _MainShellState extends State<MainShell> {
 
   Widget _buildBody(String cur) {
     final user = context.read<AuthProvider>().user;
-    if (user != null && user.role == 'student' && !user.isSubscriptionActive && cur != 'ac') {
+    if (user != null &&
+        user.role == 'student' &&
+        !user.isSubscriptionActive &&
+        cur != 'ac') {
       return const SubscriptionLockScreen();
     }
     return switch (cur) {
+      'local' => const LocalAssistantScreen(),
+      'coach' => const SmartCoach(),
       'home' => StudentHomeHub(onOpenTab: _selectTab),
-      'st_try' => const SelfTestScreen(),
+      'st_try' => const QuestionBankGate(SelfTestScreen()),
       'ex' => const StudentExamsScreen(),
-      'min' => const MinisterialScreen(),
-      'qa' => const BookletQaScreen(),
+      'min' => const QuestionBankGate(MinisterialScreen()),
+      'qa' => const QuestionBankGate(BookletQaScreen()),
       'notes' => const SubjectNotesScreen(),
       'mistakes' => const MistakeNotebookScreen(),
-      'min_sim' => const MinisterialSimulatorScreen(),
+      'min_sim' => const QuestionBankGate(MinisterialSimulatorScreen()),
       'sr_notes' => const SpacedReviewScreen(),
       'dream' => const DreamRadarScreen(),
       'badges' => const AchievementsScreen(),
-      'night_rev' => const ExamNightReviewScreen(),
-      'sr' => const StudyRoomScreen(),
+      'night_rev' => const QuestionBankGate(ExamNightReviewScreen()),
+      'sr' => StudyRoomScreen(key: _studyKey),
       'sch' => const StudyScheduleScreen(),
-      'qz' => const OnlineQuizzesScreen(),
+      'qz' => const QuestionBankGate(OnlineQuizzesScreen()),
       'ai' => const AiAssistantScreen(),
       'gr' => const GradingExamsScreen(),
       'st' => const StudentsScreen(),

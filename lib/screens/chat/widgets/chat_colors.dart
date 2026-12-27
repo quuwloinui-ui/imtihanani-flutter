@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Small structural adapter keeps visual widgets independent from ThemeProvider's concrete color class.
 class AppThemeColorsAdapter {

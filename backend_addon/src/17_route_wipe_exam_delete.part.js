@@ -6,6 +6,7 @@
     const wl = [{ k: "wipe|" + A.c, max: 5 }];
     if (await rlBlocked(env, wl)) return bad("محاولات كثيرة، حاول بعد 10 دقائق", 429);
     if (wc !== String(A.c) || !sec[wc] || !teq(wp, sec[wc])) { await rlFail(env, wl); await new Promise((r) => setTimeout(r, 400)); return bad("الكود أو كلمة المرور غير صحيحة", 401); }
+    await rlClear(env, wl);
     const list = async (col, where, sel, lim) => {
       const t = await getToken(env);
       const sq = { from: [{ collectionId: col }], select: { fields: (sel || []).concat(sel && sel.length ? [] : ["__name__"]).map((f) => ({ fieldPath: f })) }, limit: lim || 300 };
@@ -49,7 +50,7 @@
           }
         }
       }
-    } catch (e) { return J({ error: "تعذّر الحذف عند «" + step + "»: " + String(e && e.message || e).slice(0, 200), n }, 500); }
+    } catch (e) { return J({ error: "تعذّر الحذف عند «" + step + "»: " + "حاول لاحقاً", n }, 500); }
     if (!more && env.R2) {
       step = "r2";
       for (;;) {
@@ -61,7 +62,7 @@
       }
     }
     const done = !more;
-    if (done) { MEM.clear(); PIC.clear(); TGU.clear(); SUBM.clear(); bust(""); await audit(env, A, "wipe.complete", { n }); }
+    if (done) { MEM.clear(); PIC.clear(); bust(""); await audit(env, A, "wipe.complete", { n }); }
     return J({ ok: true, done, n, step });
   }
   if (p === "/api/exam/del" && (FULL.includes(A.r) || A.r === "teacher")) {
@@ -71,6 +72,6 @@
     if (!ex0) return bad("الامتحان غير موجود", 404);
     if (A.r === "teacher" && (ex0.by !== A.c || !(await canEditEx(env, A, ex0)))) return bad("يمكنك حذف الامتحانات التي أنشأتها لمجموعتك فقط", 403);
     try { const cleaned = await purgeExamData(env, examId, ex0); await fdel(env, "exm", examId); await audit(env, A, "exam.delete", { exam: examId, cleaned }); bust("exams"); return J({ ok: true, cleaned }); }
-    catch (e) { await audit(env, A, "exam.delete.failed", { exam: examId, error: String(e.message).slice(0, 200) }); return bad("تعذّر تنظيف بيانات الامتحان بالكامل: " + String(e.message).slice(0, 160), 500); }
+    catch (e) { await audit(env, A, "exam.delete.failed", { exam: examId, error: "cleanup_failed" }); return bad("تعذّر تنظيف بيانات الامتحان بالكامل", 500); }
   }
 

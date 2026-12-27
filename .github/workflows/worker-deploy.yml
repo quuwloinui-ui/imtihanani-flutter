@@ -9,6 +9,8 @@ on:
       - 'lib/**'
       - 'web/**'
       - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'assets/**'
       - '.github/workflows/worker-deploy.yml'
 
 permissions:
@@ -22,6 +24,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Reject tracked local and signing files
+        run: bash tool/check_release_files.sh
+        working-directory: .
+      - name: Check readiness credentials before deployment
+        env:
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+        run: test -n "$WEBHOOK_SECRET"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -36,11 +45,15 @@ jobs:
           if [ -z "$BASE_URL" ]; then
             BASE_URL="https://chem-exam.pages.dev"
           fi
+          [[ "$BASE_URL" == https://* ]]
+          test -n "$GOOGLE_SERVER_CLIENT_ID"
+          [[ "$GOOGLE_SERVER_CLIENT_ID" =~ ^[A-Za-z0-9_-]+[.]apps[.]googleusercontent[.]com$ ]]
+          sed -i -E "s|(google-signin-client_id\" content=\")[^\"]+|\1${GOOGLE_SERVER_CLIENT_ID}|" web/index.html
+          grep -Fq "google-signin-client_id\" content=\"${GOOGLE_SERVER_CLIENT_ID}\"" web/index.html
           flutter build web --release \
             --dart-define=BASE_URL="$BASE_URL" \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
-            \
-            --dart-define=APP_VERSION="${{ github.sha }}"
+            --dart-define=APP_VERSION="$(awk '/^version:/ {print $2;exit}' pubspec.yaml)"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -52,22 +65,36 @@ jobs:
         run: npm run build
       - working-directory: backend_addon
         run: npm test
-      - name: Stage Web assets into Pages output
-        run: cp -r build/web/* backend_addon/
+      - working-directory: backend_addon
+        run: npm run typecheck
+      - name: Stage only Flutter output and the Pages Worker
+        run: |
+          set -euo pipefail
+          test -s build/web/index.html
+          test -s build/web/canvaskit/canvaskit.js
+          test ! -e build/web/assets/assets/db/imtihanani_kb.db
+          policy=$(sed -n 's/^  Content-Security-Policy: //p' build/web/_headers)
+          test -n "$policy"
+          grep -Fq "secRes.headers.set(\"content-security-policy\", \"$policy\");" backend_addon/_worker.js
+          mkdir pages-dist
+          cp -R build/web/. pages-dist/
+          cp backend_addon/_worker.js pages-dist/_worker.js
       - name: Deploy Pages project
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: backend_addon
-          command: pages deploy . --project-name chem-exam
-      - name: Health check
+          command: pages deploy pages-dist --project-name chem-exam
+      - name: Verify authenticated readiness
         env:
           BASE_URL: ${{ secrets.BASE_URL }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
         run: |
-          if [ -z "$BASE_URL" ]; then
-            BASE_URL="https://chem-exam.pages.dev"
-          fi
-          code=$(curl -s -o /dev/null -w "%{http_code}" --location --retry 5 --retry-delay 5 "$BASE_URL/api/health")
-          echo "Health check HTTP status: $code"
-          test "$code" = "200" -o "$code" = "403"
+          set -euo pipefail
+          : "${WEBHOOK_SECRET:?Missing WEBHOOK_SECRET}"
+          url="${BASE_URL:-https://chem-exam.pages.dev}"
+          body=$(mktemp)
+          trap 'rm -f "$body"' EXIT
+          code=$(curl -sS --proto '=https' --max-time 30 --retry 3 -o "$body" -w '%{http_code}' -H "x-admin-key: $WEBHOOK_SECRET" "${url%/}/api/health")
+          test "$code" = 200
+          jq -es 'length == 1 and (.[0] | .firestore == "ok" and .fcm == "ok" and .secrets.WEBHOOK_SECRET == true and .secrets.SESSION_SECRET == true)' "$body" >/dev/null

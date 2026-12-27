@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/data/subject_notes_2027.dart';
@@ -175,7 +175,7 @@ class _SpacedReviewScreenState extends State<SpacedReviewScreen> {
                               final unlocked = await AchievementsService.incrementMetric('notes_reviewed');
                               if (mounted) {
                                 setState(() {});
-                                if (unlocked.isNotEmpty) {
+                                if (context.mounted && unlocked.isNotEmpty) {
                                   await showAchievementCelebration(context, unlocked.first);
                                 }
                               }
@@ -193,7 +193,7 @@ class _SpacedReviewScreenState extends State<SpacedReviewScreen> {
                               final unlocked = await AchievementsService.incrementMetric('notes_reviewed');
                               if (mounted) {
                                 setState(() {});
-                                if (unlocked.isNotEmpty) {
+                                if (context.mounted && unlocked.isNotEmpty) {
                                   await showAchievementCelebration(context, unlocked.first);
                                 }
                               }
@@ -211,7 +211,7 @@ class _SpacedReviewScreenState extends State<SpacedReviewScreen> {
                               final unlocked = await AchievementsService.incrementMetric('notes_reviewed');
                               if (mounted) {
                                 setState(() {});
-                                if (unlocked.isNotEmpty) {
+                                if (context.mounted && unlocked.isNotEmpty) {
                                   await showAchievementCelebration(context, unlocked.first);
                                 }
                               }

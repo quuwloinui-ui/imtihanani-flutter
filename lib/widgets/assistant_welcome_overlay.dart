@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../core/theme/app_theme.dart';
 
 class AssistantWelcomeOverlay extends StatefulWidget {
@@ -63,18 +64,7 @@ class _AssistantWelcomeOverlayState extends State<AssistantWelcomeOverlay>
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 24),
           padding: const EdgeInsets.fromLTRB(24, 28, 24, 22),
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: c.primary.withValues(alpha: 0.25), width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: c.primary.withValues(alpha: 0.16),
-                blurRadius: 28,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
+          decoration: c.panel(featured: true),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -111,8 +101,11 @@ class _AssistantWelcomeOverlayState extends State<AssistantWelcomeOverlay>
                           Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.school_rounded,
-                                  size: 24, color: c.primary),
+                              Icon(
+                                Icons.school_rounded,
+                                size: 24,
+                                color: c.primary,
+                              ),
                               const SizedBox(height: 4),
                               // العيون المتحركة
                               Row(
@@ -151,10 +144,13 @@ class _AssistantWelcomeOverlayState extends State<AssistantWelcomeOverlay>
                                 decoration: BoxDecoration(
                                   border: Border(
                                     bottom: BorderSide(
-                                        color: c.primary, width: 2.2),
+                                      color: c.primary,
+                                      width: 2.2,
+                                    ),
                                   ),
                                   borderRadius: const BorderRadius.vertical(
-                                      bottom: Radius.circular(10)),
+                                    bottom: Radius.circular(10),
+                                  ),
                                 ),
                               ),
                             ],
@@ -194,7 +190,7 @@ class _AssistantWelcomeOverlayState extends State<AssistantWelcomeOverlay>
                   style: ElevatedButton.styleFrom(
                     minimumSize: const Size(double.infinity, 48),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
                   icon: const Icon(Icons.arrow_back_rounded, size: 20),

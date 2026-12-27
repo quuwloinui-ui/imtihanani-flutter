@@ -1,3 +1,5 @@
+import 'package:imtihanani/core/utils/app_log.dart';
+
 import 'dart:convert';
 
 import 'achievements_service.dart';
@@ -25,26 +27,26 @@ class MistakeItem {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'subject': subject,
-        'chapter': chapter,
-        'question': question,
-        'modelAnswer': modelAnswer,
-        'userAnswer': userAnswer,
-        'streak': streak,
-        'updatedAtMs': updatedAtMs,
-      };
+    'id': id,
+    'subject': subject,
+    'chapter': chapter,
+    'question': question,
+    'modelAnswer': modelAnswer,
+    'userAnswer': userAnswer,
+    'streak': streak,
+    'updatedAtMs': updatedAtMs,
+  };
 
   factory MistakeItem.fromJson(Map<String, dynamic> m) => MistakeItem(
-        id: (m['id'] ?? '').toString(),
-        subject: (m['subject'] ?? '').toString(),
-        chapter: (m['chapter'] ?? '').toString(),
-        question: (m['question'] ?? '').toString(),
-        modelAnswer: (m['modelAnswer'] ?? '').toString(),
-        userAnswer: (m['userAnswer'] ?? '').toString(),
-        streak: (m['streak'] as num?)?.toInt() ?? 0,
-        updatedAtMs: (m['updatedAtMs'] as num?)?.toInt() ?? 0,
-      );
+    id: (m['id'] ?? '').toString(),
+    subject: (m['subject'] ?? '').toString(),
+    chapter: (m['chapter'] ?? '').toString(),
+    question: (m['question'] ?? '').toString(),
+    modelAnswer: (m['modelAnswer'] ?? '').toString(),
+    userAnswer: (m['userAnswer'] ?? '').toString(),
+    streak: (m['streak'] as num?)?.toInt() ?? 0,
+    updatedAtMs: (m['updatedAtMs'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class MistakeNotebookService {
@@ -62,7 +64,9 @@ class MistakeNotebookService {
             .toList()
           ..sort((a, b) => b.updatedAtMs.compareTo(a.updatedAtMs));
       }
-    } catch (_) { /* non-fatal fallback */ }
+    } catch (error, stack) {
+      AppLog.error('mistake_notebook_service', error, stack);
+    }
     return [];
   }
 
@@ -102,7 +106,9 @@ class MistakeNotebookService {
     if (qTrim.isEmpty) return;
     final items = loadAll();
     final id = _stableId(qTrim);
-    final idx = items.indexWhere((e) => e.id == id || e.question.trim() == qTrim);
+    final idx = items.indexWhere(
+      (e) => e.id == id || e.question.trim() == qTrim,
+    );
     final now = DateTime.now().millisecondsSinceEpoch;
     final entry = MistakeItem(
       id: id,

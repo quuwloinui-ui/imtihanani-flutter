@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/storage/achievements_service.dart';
@@ -37,15 +37,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(Icons.emoji_events_rounded,
-                        color: Colors.white, size: 28),
-                  ),
+                  c.tileIcon(Icons.emoji_events_outlined, c.warn),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -53,8 +45,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       children: [
                         Text(
                           AchievementsService.rankTitle(unlockedCount),
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: c.text,
                             fontWeight: FontWeight.w900,
                             fontSize: 17,
                           ),
@@ -62,10 +54,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         const SizedBox(height: 3),
                         Text(
                           'فتحت $unlockedCount من أصل $total شارة إنجاز',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.9),
-                            fontSize: 12.5,
-                          ),
+                          style: TextStyle(color: c.muted, fontSize: 12.5),
                         ),
                       ],
                     ),
@@ -78,8 +67,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 8,
-                  backgroundColor: Colors.white.withValues(alpha: 0.25),
-                  color: Colors.white,
+                  backgroundColor: c.primarySoft,
+                  color: c.primary,
                 ),
               ),
             ],
@@ -93,7 +82,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           return Card(
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: isOpen ? () => showAchievementCelebration(context, b) : null,
+              onTap: isOpen
+                  ? () => showAchievementCelebration(context, b)
+                  : null,
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Row(
@@ -102,9 +93,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       width: 52,
                       height: 52,
                       decoration: BoxDecoration(
-                        color: isOpen
-                            ? b.color.withValues(alpha: 0.14)
-                            : c.bg,
+                        color: isOpen ? b.color.withValues(alpha: 0.14) : c.bg,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isOpen ? b.color : c.border,

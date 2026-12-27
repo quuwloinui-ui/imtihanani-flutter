@@ -1,3 +1,5 @@
+import 'package:imtihanani/core/utils/app_log.dart';
+
 import 'dart:convert';
 
 import 'prefs_storage.dart';
@@ -34,13 +36,19 @@ class StudyStreakService {
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
         return decoded.map(
-            (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
+          (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+        );
       }
-    } catch (_) { /* non-fatal fallback */ }
+    } catch (error, stack) {
+      AppLog.error('study_streak_service', error, stack);
+    }
     return {};
   }
 
-  static Future<void> recordActivity({int minutes = 0, int questions = 0}) async {
+  static Future<void> recordActivity({
+    int minutes = 0,
+    int questions = 0,
+  }) async {
     final today = _dateKey(DateTime.now());
     if (minutes > 0) {
       final m = _loadMap(_minsKey);
@@ -54,9 +62,11 @@ class StudyStreakService {
     }
   }
 
-  static int todayMinutes() => _loadMap(_minsKey)[_dateKey(DateTime.now())] ?? 0;
+  static int todayMinutes() =>
+      _loadMap(_minsKey)[_dateKey(DateTime.now())] ?? 0;
 
-  static int todayQuestions() => _loadMap(_qsKey)[_dateKey(DateTime.now())] ?? 0;
+  static int todayQuestions() =>
+      _loadMap(_qsKey)[_dateKey(DateTime.now())] ?? 0;
 
   static int currentStreakDays() {
     final m = _loadMap(_minsKey);
@@ -85,12 +95,14 @@ class StudyStreakService {
     for (var i = 6; i >= 0; i--) {
       final dt = now.subtract(Duration(days: i));
       final k = _dateKey(dt);
-      out.add(DailyStudyStat(
-        dateKey: k,
-        label: weekdays[(dt.weekday - 1) % 7],
-        minutes: m[k] ?? 0,
-        questions: q[k] ?? 0,
-      ));
+      out.add(
+        DailyStudyStat(
+          dateKey: k,
+          label: weekdays[(dt.weekday - 1) % 7],
+          minutes: m[k] ?? 0,
+          questions: q[k] ?? 0,
+        ),
+      );
     }
     return out;
   }

@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'practice_paper.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -43,11 +44,11 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   // ===== Tab 2: مولد ورقة الامتحان الحقيقي =====
   String _genSubject = AppConstants.iraqi6thSubjects.first;
   String _genBranch = 'العلمي';
-  String _genExamType = 'فصلي';
+  String _genExamType = 'وزاري شامل';
   final Set<String> _selectedChapters = {};
   final Set<String> _selectedTopics = {};
-  int _questionCount = 5;
-  int _answerCount = 4;
+  int _questionCount = 6;
+  int _answerCount = 5;
   int _pointsPerQuestion = 20;
   String _durationLabel = 'ثلاث ساعات';
   List<MinisterialQaItem> _generatedPaper = [];
@@ -67,7 +68,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
     super.dispose();
   }
 
-  Future<void> _loadCloudForSubject(String subject, {bool force = false}) async {
+  Future<void> _loadCloudForSubject(String subject,
+      {bool force = false}) async {
     await ensureMinisterialQuestionsLoaded();
     if (!force && _cloudCache.containsKey(subject)) return;
     if (mounted) setState(() => _loadingCloud = true);
@@ -100,8 +102,10 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
           final yrRaw = (item['year'] ?? '').toString().trim();
           final rdRaw = (item['round'] ?? '').toString().trim();
 
-          final yrMatch = RegExp(r'20(?:1[5-9]|2[0-6])').firstMatch('$yrRaw $ch $qText');
-          final year = yrRaw.isNotEmpty ? yrRaw : (yrMatch?.group(0) ?? 'وزاري');
+          final yrMatch =
+              RegExp(r'20(?:1[5-9]|2[0-6])').firstMatch('$yrRaw $ch $qText');
+          final year =
+              yrRaw.isNotEmpty ? yrRaw : (yrMatch?.group(0) ?? 'وزاري');
 
           String round = rdRaw;
           if (round.isEmpty) {
@@ -166,8 +170,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
     return _poolFor(_subject).where((q) {
       if (_chapter != 'الكل' && q.chapter != _chapter) return false;
       if (_topic != 'الكل' && q.topic != _topic) return false;
-      if (_year != 'الكل' && q.year != _year) return false;
-      if (_round != 'الكل' && q.round != _round) return false;
+      if (!matchesMinisterialYear(q.year, _year)) return false;
+      if (!matchesMinisterialRound(q.round, _round)) return false;
       return true;
     }).toList();
   }
@@ -201,7 +205,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
     );
     if (!ok && mounted) {
       setState(() => _reciting = false);
-      showAppToast(context, 'تعذر تفعيل الميكروفون للتسميع الصوتي', isError: true);
+      showAppToast(context, 'تعذر تفعيل الميكروفون للتسميع الصوتي',
+          isError: true);
     }
   }
 
@@ -221,10 +226,12 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      final modWords = item.answer.split(RegExp(r'\s+')).where((w) => w.length > 2).toList();
+      final modWords =
+          item.answer.split(RegExp(r'\s+')).where((w) => w.length > 2).toList();
       final hit = modWords.where((w) => spoken.contains(w)).length;
       final ratio = modWords.isEmpty ? 0.0 : hit / modWords.length;
-      final verdict = ratio >= 0.6 ? 'correct' : (ratio >= 0.25 ? 'half' : 'wrong');
+      final verdict =
+          ratio >= 0.6 ? 'correct' : (ratio >= 0.25 ? 'half' : 'wrong');
       final badge = verdict == 'correct'
           ? 'صح ✅'
           : (verdict == 'half' ? 'نصف صح 🌓' : 'خطأ ❌');
@@ -242,8 +249,13 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
   void _generateExamPaper() {
     final subjectPool = _poolFor(_genSubject);
     final primaryPool = subjectPool.where((q) {
-      if (_selectedChapters.isNotEmpty && !_selectedChapters.contains(q.chapter)) return false;
-      if (_selectedTopics.isNotEmpty && !_selectedTopics.contains(q.topic)) return false;
+      if (_selectedChapters.isNotEmpty &&
+          !_selectedChapters.contains(q.chapter)) {
+        return false;
+      }
+      if (_selectedTopics.isNotEmpty && !_selectedTopics.contains(q.topic)) {
+        return false;
+      }
       return true;
     }).toList();
 
@@ -258,7 +270,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
     }
 
     if (pool.isEmpty) {
-      showAppToast(context, 'لا توجد أسئلة مطابقة لهذه المادة حالياً', isError: true);
+      showAppToast(context, 'لا توجد أسئلة مطابقة لهذه المادة حالياً',
+          isError: true);
       return;
     }
 
@@ -306,7 +319,9 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
           ),
         ),
         Expanded(
-          child: _tabIndex == 0 ? _buildMinisterialViewer(c) : _buildExamPaperGenerator(c),
+          child: _tabIndex == 0
+              ? _buildMinisterialViewer(c)
+              : _buildExamPaperGenerator(c),
         ),
       ],
     );
@@ -354,14 +369,16 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
 
   Widget _buildMinisterialViewer(AppThemeColors c) {
     final items = _filteredQuestions;
-    final safeIdx = items.isEmpty ? 0 : _currentIndex.clamp(0, items.length - 1);
+    final safeIdx =
+        items.isEmpty ? 0 : _currentIndex.clamp(0, items.length - 1);
     final current = items.isEmpty ? null : items[safeIdx];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -374,34 +391,48 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     Expanded(
                       child: Text(
                         'أرشيف مركز الفحص وبنك الأسئلة (2015–2026)',
-                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: c.text),
+                        style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: c.text),
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
                         color: c.primarySoft,
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Text(
                         '${items.length} سؤال',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: c.primary),
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: c.primary),
                       ),
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: 'تحديث الأسئلة المرفوعة',
-                      onPressed: _loadingCloud ? null : () => _loadCloudForSubject(_subject, force: true),
+                      onPressed: _loadingCloud
+                          ? null
+                          : () => _loadCloudForSubject(_subject, force: true),
                       icon: _loadingCloud
-                          ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
-                          : Icon(Icons.sync_rounded, size: 18, color: c.primary),
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : Icon(Icons.sync_rounded,
+                              size: 18, color: c.primary),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: _subject,
-                  decoration: const InputDecoration(labelText: 'المادة', isDense: true),
+                  initialValue: _subject,
+                  decoration:
+                      const InputDecoration(labelText: 'المادة', isDense: true),
                   items: AppConstants.iraqi6thSubjects
                       .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                       .toList(),
@@ -423,13 +454,17 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _chaptersForSubject.contains(_chapter) ? _chapter : 'الكل',
+                        initialValue: _chaptersForSubject.contains(_chapter)
+                            ? _chapter
+                            : 'الكل',
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'الفصل', isDense: true),
+                        decoration: const InputDecoration(
+                            labelText: 'الفصل', isDense: true),
                         items: _chaptersForSubject
                             .map((ch) => DropdownMenuItem(
                                   value: ch,
-                                  child: Text(ch, overflow: TextOverflow.ellipsis),
+                                  child:
+                                      Text(ch, overflow: TextOverflow.ellipsis),
                                 ))
                             .toList(),
                         onChanged: (v) => setState(() {
@@ -444,13 +479,17 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _topicsForChapter.contains(_topic) ? _topic : 'الكل',
+                        initialValue: _topicsForChapter.contains(_topic)
+                            ? _topic
+                            : 'الكل',
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'الموضوع', isDense: true),
+                        decoration: const InputDecoration(
+                            labelText: 'الموضوع', isDense: true),
                         items: _topicsForChapter
                             .map((tp) => DropdownMenuItem(
                                   value: tp,
-                                  child: Text(tp, overflow: TextOverflow.ellipsis),
+                                  child:
+                                      Text(tp, overflow: TextOverflow.ellipsis),
                                 ))
                             .toList(),
                         onChanged: (v) => setState(() {
@@ -468,10 +507,12 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _year,
-                        decoration: const InputDecoration(labelText: 'السنة', isDense: true),
+                        initialValue: _year,
+                        decoration: const InputDecoration(
+                            labelText: 'السنة', isDense: true),
                         items: kMinisterialYears
-                            .map((y) => DropdownMenuItem(value: y, child: Text(y)))
+                            .map((y) =>
+                                DropdownMenuItem(value: y, child: Text(y)))
                             .toList(),
                         onChanged: (v) => setState(() {
                           _year = v ?? 'الكل';
@@ -483,10 +524,12 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _round,
-                        decoration: const InputDecoration(labelText: 'الدور', isDense: true),
+                        initialValue: _round,
+                        decoration: const InputDecoration(
+                            labelText: 'الدور', isDense: true),
                         items: kMinisterialRounds
-                            .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                            .map((r) =>
+                                DropdownMenuItem(value: r, child: Text(r)))
                             .toList(),
                         onChanged: (v) => setState(() {
                           _round = v ?? 'الكل';
@@ -543,14 +586,18 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: c.primarySoft,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           'سؤال ${safeIdx + 1} من ${items.length}',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.primary),
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: c.primary),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -558,7 +605,10 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                         child: Text(
                           '${current.year} · ${current.round}',
                           textAlign: TextAlign.end,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: c.gold),
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: c.gold),
                         ),
                       ),
                     ],
@@ -566,33 +616,51 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                   const SizedBox(height: 6),
                   Text(
                     '${current.chapter} — ${current.topic}',
-                    style: TextStyle(fontSize: 11.5, color: c.muted, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        color: c.muted,
+                        fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 12),
                   SelectableText(
                     current.question,
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: c.text, height: 1.65),
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: c.text,
+                        height: 1.65),
                   ),
                   const SizedBox(height: 14),
                   Row(
                     children: [
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: () => setState(() => _showSolution = !_showSolution),
-                          icon: Icon(_showSolution ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 18),
-                          label: Text(_showSolution ? 'إخفاء الحل' : 'أظهر الحل'),
+                          onPressed: () =>
+                              setState(() => _showSolution = !_showSolution),
+                          icon: Icon(
+                              _showSolution
+                                  ? Icons.visibility_off_rounded
+                                  : Icons.visibility_rounded,
+                              size: 18),
+                          label:
+                              Text(_showSolution ? 'إخفاء الحل' : 'أظهر الحل'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _checkingRecite ? null : () => _toggleRecite(current),
+                          onPressed: _checkingRecite
+                              ? null
+                              : () => _toggleRecite(current),
                           icon: Icon(
-                            _reciting ? Icons.stop_circle_rounded : Icons.mic_rounded,
+                            _reciting
+                                ? Icons.stop_circle_rounded
+                                : Icons.mic_rounded,
                             color: _reciting ? c.no : c.primary,
                             size: 18,
                           ),
-                          label: Text(_reciting ? 'إيقاف وتصحيح' : 'تسميع صوتي'),
+                          label:
+                              Text(_reciting ? 'إيقاف وتصحيح' : 'تسميع صوتي'),
                         ),
                       ),
                     ],
@@ -606,13 +674,15 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: c.border),
                       ),
-                      child: Text('إجابتك الصوتية: $_spokenText', style: TextStyle(fontSize: 13, color: c.text)),
+                      child: Text('إجابتك الصوتية: $_spokenText',
+                          style: TextStyle(fontSize: 13, color: c.text)),
                     ),
                   ],
                   if (_checkingRecite)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 10),
-                      child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                      child: Center(
+                          child: CircularProgressIndicator(strokeWidth: 2)),
                     ),
                   if (_reciteResult != null) ...[
                     const SizedBox(height: 10),
@@ -625,20 +695,27 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                       decoration: BoxDecoration(
                         color: c.primarySoft.withValues(alpha: 0.45),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: c.primary.withValues(alpha: 0.3)),
+                        border:
+                            Border.all(color: c.primary.withValues(alpha: 0.3)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.verified_rounded, size: 16, color: c.primary),
+                              Icon(Icons.verified_rounded,
+                                  size: 16, color: c.primary),
                               const SizedBox(width: 6),
-                              Text('الحل النموذجي (مركز الفحص)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: c.primary)),
+                              Text('الحل النموذجي (مركز الفحص)',
+                                  style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: c.primary)),
                               const Spacer(),
                               IconButton(
                                 visualDensity: VisualDensity.compact,
-                                icon: Icon(Icons.volume_up_rounded, size: 18, color: c.primary),
+                                icon: Icon(Icons.volume_up_rounded,
+                                    size: 18, color: c.primary),
                                 onPressed: () => _voice.speak(current.answer),
                               ),
                             ],
@@ -646,7 +723,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                           const SizedBox(height: 6),
                           SelectableText(
                             current.answer,
-                            style: TextStyle(fontSize: 14.5, color: c.text, height: 1.7),
+                            style: TextStyle(
+                                fontSize: 14.5, color: c.text, height: 1.7),
                           ),
                         ],
                       ),
@@ -665,7 +743,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                                   _spokenText = '';
                                 })
                             : null,
-                        icon: const Icon(Icons.arrow_back_ios_rounded, size: 15),
+                        icon:
+                            const Icon(Icons.arrow_back_ios_rounded, size: 15),
                         label: const Text('السابق'),
                       ),
                       ElevatedButton.icon(
@@ -677,7 +756,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                                   _spokenText = '';
                                 })
                             : null,
-                        icon: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+                        icon: const Icon(Icons.arrow_forward_ios_rounded,
+                            size: 15),
                         label: const Text('السؤال التالي'),
                       ),
                     ],
@@ -694,7 +774,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
     final verdict = (res['verdict'] ?? 'wrong').toString();
     final badge = (res['badge'] ?? '').toString();
     final feedback = (res['feedback'] ?? '').toString();
-    final Color color = verdict == 'correct' ? c.ok : (verdict == 'half' ? c.gold : c.no);
+    final Color color =
+        verdict == 'correct' ? c.ok : (verdict == 'half' ? c.gold : c.no);
     final IconData icon = verdict == 'correct'
         ? Icons.check_circle_rounded
         : (verdict == 'half' ? Icons.contrast_rounded : Icons.cancel_rounded);
@@ -714,14 +795,22 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
               Icon(icon, color: color, size: 22),
               const SizedBox(width: 8),
               Text(
-                badge.isNotEmpty ? badge : (verdict == 'correct' ? 'صح ✅' : verdict == 'half' ? 'نصف صح 🌓' : 'خطأ ❌'),
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color),
+                badge.isNotEmpty
+                    ? badge
+                    : (verdict == 'correct'
+                        ? 'صح ✅'
+                        : verdict == 'half'
+                            ? 'نصف صح 🌓'
+                            : 'خطأ ❌'),
+                style: TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800, color: color),
               ),
             ],
           ),
           if (feedback.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(feedback, style: TextStyle(fontSize: 13.5, color: c.text, height: 1.6)),
+            Text(feedback,
+                style: TextStyle(fontSize: 13.5, color: c.text, height: 1.6)),
           ],
         ],
       ),
@@ -743,7 +832,8 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -751,22 +841,28 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
               children: [
                 Text(
                   'ورقة امتحان بنمط الوزاري الحقيقي',
-                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: c.text),
+                  style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: c.text),
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _genSubject,
-                        decoration: const InputDecoration(labelText: 'المادة', isDense: true),
+                        initialValue: _genSubject,
+                        decoration: const InputDecoration(
+                            labelText: 'المادة', isDense: true),
                         items: AppConstants.iraqi6thSubjects
-                            .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                            .map((s) =>
+                                DropdownMenuItem(value: s, child: Text(s)))
                             .toList(),
                         onChanged: (v) {
                           final next = v ?? AppConstants.iraqi6thSubjects.first;
                           setState(() {
                             _genSubject = next;
+                            _generatedPaper = [];
                             _selectedChapters.clear();
                             _selectedTopics.clear();
                           });
@@ -777,23 +873,31 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        value: _genBranch,
-                        decoration: const InputDecoration(labelText: 'الفرع', isDense: true),
+                        initialValue: _genBranch,
+                        decoration: const InputDecoration(
+                            labelText: 'الفرع', isDense: true),
                         items: const ['العلمي', 'الأدبي']
-                            .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                            .map((b) =>
+                                DropdownMenuItem(value: b, child: Text(b)))
                             .toList(),
-                        onChanged: (v) => setState(() => _genBranch = v ?? 'العلمي'),
+                        onChanged: (v) =>
+                            setState(() => _genBranch = v ?? 'العلمي'),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                Text('نوع الامتحان', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.muted)),
+                Text('نوع الامتحان',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: c.muted)),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: ['شهري', 'فصلي', 'نصف السنة', 'وزاري شامل'].map((t) {
+                  children:
+                      ['شهري', 'فصلي', 'نصف السنة', 'وزاري شامل'].map((t) {
                     final sel = _genExamType == t;
                     return ChoiceChip(
                       label: Text(t),
@@ -805,7 +909,10 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                 const SizedBox(height: 10),
                 Text(
                   'اختر الفصول:',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.muted),
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.muted),
                 ),
                 const SizedBox(height: 6),
                 Wrap(
@@ -828,7 +935,11 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                 ),
                 if (topics.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Text('المواضيع (اختياري):', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.muted)),
+                  Text('المواضيع (اختياري):',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.muted)),
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
@@ -855,13 +966,28 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     Expanded(
                       child: Row(
                         children: [
-                          Text('الأسئلة: $_questionCount', style: TextStyle(fontWeight: FontWeight.w700, color: c.text)),
+                          Text('الأسئلة: $_questionCount',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, color: c.text)),
                           IconButton(
-                            onPressed: _questionCount > 2 ? () => setState(() => _questionCount--) : null,
+                            onPressed: _questionCount > 2
+                                ? () => setState(() {
+                                      _questionCount--;
+                                      if (_answerCount > _questionCount) {
+                                        _answerCount = _questionCount;
+                                      }
+                                      _generatedPaper = [];
+                                    })
+                                : null,
                             icon: const Icon(Icons.remove_circle_outline),
                           ),
                           IconButton(
-                            onPressed: _questionCount < 8 ? () => setState(() => _questionCount++) : null,
+                            onPressed: _questionCount < 8
+                                ? () => setState(() {
+                                      _questionCount++;
+                                      _generatedPaper = [];
+                                    })
+                                : null,
                             icon: const Icon(Icons.add_circle_outline),
                           ),
                         ],
@@ -870,13 +996,26 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     Expanded(
                       child: Row(
                         children: [
-                          Text('يجيب عن: $_answerCount', style: TextStyle(fontWeight: FontWeight.w700, color: c.text)),
+                          Text('يجيب عن: $_answerCount',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700, color: c.text)),
                           IconButton(
-                            onPressed: _answerCount > 1 ? () => setState(() => _answerCount--) : null,
+                            onPressed: _answerCount > 1
+                                ? () => setState(() => _answerCount--)
+                                : null,
                             icon: const Icon(Icons.remove_circle_outline),
                           ),
                           IconButton(
-                            onPressed: _answerCount < _questionCount ? () => setState(() => _answerCount++) : null,
+                            onPressed: _answerCount < _questionCount
+                                ? () => setState(() {
+                                      if (_generatedPaper.isNotEmpty &&
+                                          _answerCount >=
+                                              _generatedPaper.length) {
+                                        _generatedPaper = [];
+                                      }
+                                      _answerCount++;
+                                    })
+                                : null,
                             icon: const Icon(Icons.add_circle_outline),
                           ),
                         ],
@@ -890,14 +1029,16 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
                     return ChoiceChip(
                       label: Text('$pts درجة'),
                       selected: _pointsPerQuestion == pts,
-                      onSelected: (_) => setState(() => _pointsPerQuestion = pts),
+                      onSelected: (_) =>
+                          setState(() => _pointsPerQuestion = pts),
                     );
                   }).toList(),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
-                  children: ['ساعة', 'ساعة ونصف', 'ساعتان', 'ثلاث ساعات'].map((d) {
+                  children:
+                      ['ساعة', 'ساعة ونصف', 'ساعتان', 'ثلاث ساعات'].map((d) {
                     return ChoiceChip(
                       label: Text(d),
                       selected: _durationLabel == d,
@@ -923,125 +1064,32 @@ class _MinisterialScreenState extends State<MinisterialScreen> {
     );
   }
 
-  Widget _buildOfficialPaperSheet(AppThemeColors c) {
-    final totalMarks = _answerCount * _pointsPerQuestion;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.black87, width: 1.5),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 12),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('الدراسة: الإعدادية', style: TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                    Text('المادة: $_genSubject', style: const TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                    Text('الصف: السادس الإعدادي / $_genBranch', style: const TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                  ],
-                ),
-              ),
-              Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0F4C81),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Text(
-                      'منصة امتحاناتي',
-                      style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text('($_genExamType)', style: const TextStyle(color: Colors.black54, fontSize: 11, fontWeight: FontWeight.w700)),
-                ],
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    const Text('بنمط الامتحان الوزاري', style: TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                    Text('الوقت: $_durationLabel', style: const TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                    Text('الدرجة الكلية: $totalMarks', style: const TextStyle(color: Colors.black87, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const Divider(color: Colors.black54, height: 18),
-          const Row(
-            children: [
-              Expanded(child: Text('اسم الطالب: ....................................', style: TextStyle(color: Colors.black87, fontSize: 11.5))),
-              Expanded(child: Text('الرقم الامتحاني: ....................', textAlign: TextAlign.end, style: TextStyle(color: Colors.black87, fontSize: 11.5))),
-            ],
-          ),
-          const Divider(color: Colors.black54, height: 18),
-          Text(
-            'ملاحظة: الإجابة عن $_answerCount أسئلة فقط، ولكل سؤال $_pointsPerQuestion درجة.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.black87, fontSize: 12, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 12),
-          for (var i = 0; i < _generatedPaper.length; i++) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('س${i + 1}: ', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 13.5)),
-                      Expanded(
-                        child: Text(_generatedPaper[i].question, style: const TextStyle(color: Colors.black87, fontSize: 13.5, height: 1.55)),
-                      ),
-                      Text('($_pointsPerQuestion درجة)', style: const TextStyle(color: Colors.black54, fontSize: 11, fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                  if (_showPaperAnswers) ...[
-                    const SizedBox(height: 6),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFF93C5FD)),
-                      ),
-                      child: Text(
-                        'الإجابة النموذجية (${_generatedPaper[i].year} ${_generatedPaper[i].round}):\n${_generatedPaper[i].answer}',
-                        style: const TextStyle(color: Color(0xFF1E3A8A), fontSize: 12.5, height: 1.55),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-          const Divider(color: Colors.black45, height: 16),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0F4C81),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => setState(() => _showPaperAnswers = !_showPaperAnswers),
-            icon: Icon(_showPaperAnswers ? Icons.visibility_off_rounded : Icons.verified_rounded),
-            label: Text(_showPaperAnswers ? 'إخفاء الإجابات النموذجية' : 'أظهر الإجابة النموذجية (مركز الفحص حصراً)'),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildOfficialPaperSheet(AppThemeColors c) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        PracticePaper(
+            subject: _genSubject,
+            branch: _genBranch,
+            kind: _genExamType,
+            time: _durationLabel,
+            count: _answerCount,
+            marks: _pointsPerQuestion,
+            items: _generatedPaper),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+            onPressed: () =>
+                setState(() => _showPaperAnswers = !_showPaperAnswers),
+            icon: Icon(
+                _showPaperAnswers ? Icons.visibility_off : Icons.visibility),
+            label: Text(_showPaperAnswers
+                ? 'إخفاء الإجابات'
+                : 'عرض الإجابات النموذجية')),
+        if (_showPaperAnswers)
+          for (final (i, q) in _generatedPaper.indexed)
+            Card(
+                child: ListTile(
+                    title: Text('جواب س${i + 1} • ${q.year} ${q.round}'),
+                    subtitle: SelectableText(q.needsEducationalReview
+                        ? 'الإجابة قيد المراجعة التربوية'
+                        : q.answer))),
+      ]);
 }

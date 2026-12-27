@@ -18,7 +18,7 @@ function clearSessionResponse() {
   return r;
 }
 async function audit(env, A, action, meta) {
-  try { await fset(env, "audit", pid(), { by: A ? A.c : "system", role: A ? A.r : "system", action, meta: JSON.stringify(meta || {}).slice(0, 2000), at: Date.now() }); } catch (e) { console.error("audit", e.message); }
+  try { await fset(env, "audit", pid(), { by: A ? A.c : "system", role: A ? A.r : "system", action, meta: JSON.stringify(meta || {}).slice(0, 2000), at: Date.now() }); } catch (e) { console.error("audit write failed"); }
 }
 
 async function purgeExamData(env, examId, exam) {

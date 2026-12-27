@@ -12,7 +12,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 const helperSrc = src.slice(src.indexOf("// ===== دوال مساعدة للمسابقات"));
 // تُقيَّم مرة واحدة كما في الخادم الحقيقي (QLOCK مشترك على مستوى الملف)
-const H = new Function(helperSrc + "\nreturn { QLOCK, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, sanitizeChallengeQuestions, publicChallenge, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext, GEMINI_LATEST_TEXT_MODELS, GEMINI_LATEST_REASONING_MODELS, GEMINI_LATEST_IMAGE_MODELS, AI_INTENT_RULES, getGeminiModelChain, callGeminiWithFallback, detectIraqiSubject, getIraqiMinisterialProtocol, findRelevantMinisterialRefs, cleanAiReplyText, normArSimple };")();
+const H = new Function(helperSrc + "\nreturn { roomIndex,changeAiQuota,QLOCK, studyRoomView, visibleQuizzes, sameCode, quizEndMs, cleanAnswers, scoreQuiz, publicQuiz, sanitizeChallengeQuestions, publicChallenge, getAiProfile, recordAiAnswer, summarizeAiProfile, buildStudentAiContext, GEMINI_LATEST_TEXT_MODELS, GEMINI_LATEST_REASONING_MODELS, GEMINI_LATEST_IMAGE_MODELS, AI_INTENT_RULES, getGeminiModelChain, callGeminiWithFallback, detectIraqiSubject, getIraqiMinisterialProtocol, findRelevantMinisterialRefs, cleanAiReplyText, normArSimple };")();
 function block(route) {
   const re = new RegExp('^if \\(p === "' + route.replace(/[/]/g, "\\/") + '"[^\\n]*\\{\\n[\\s\\S]*?^\\}\\n', "m");
   const m = src.match(re);
@@ -38,7 +38,6 @@ function makeEnv() {
     J: (o, s = 200) => ({ status: s, body: o }),
     bad: (m, s = 400) => ({ status: s, error: m }),
     fget: async (_e, c, i) => (db.has(key(c, i)) ? structuredClone(db.get(key(c, i))) : null),
-    fbatchGet: async (_e, c, ids) => [...new Set((ids || []).filter(Boolean))].map((i) => (db.has(key(c, i)) ? { id: i, ...structuredClone(db.get(key(c, i))) } : null)).filter(Boolean),
     fset: async (_e, c, i, o) => { db.set(key(c, i), structuredClone(o)); },
     fupd: async (_e, c, i, o) => { db.set(key(c, i), { ...(db.get(key(c, i)) || {}), ...structuredClone(o) }); },
     fcommit: async (_e, writes) => {
@@ -60,17 +59,18 @@ function makeEnv() {
     MEM: new Map(),
     SH: (k) => "https://cache/" + k,
     caches: { default: { delete: async () => true } },
-    enc: (v) => v,
-    toDoc: (x) => x,
-    F: async (_e, _m, _p, b) => {
-      const q = b.structuredQuery, fl = q.where.compositeFilter.filters.map((x) => x.fieldFilter);
-      const out = [...db.entries()].filter(([k, v]) => k.startsWith(q.from[0].collectionId + "/") && fl.every((x) => (x.op === "LESS_THAN" ? v[x.field.fieldPath] < x.value : v[x.field.fieldPath] >= x.value)));
-      return { ok: true, json: async () => out.map(([, v]) => ({ document: structuredClone(v) })) };
-    },
     fq: async (_e, c, where = []) =>
       [...db.entries()].filter(([k]) => k.startsWith(c + "/"))
         .map(([, v]) => structuredClone(v))
         .filter((d) => where.every(([f, v]) => d[f] === v)),
+  };
+  ctx.versionedDoc=async (env,c,i)=>{
+    const previous=db.get(key(c,i));
+    return {value:structuredClone(previous),save:async next=>{
+      if(db.get(key(c,i))!==previous)return false;
+      await ctx.fset(env,c,i,next);
+      return true;
+    }};
   };
   return ctx;
 }
@@ -79,7 +79,7 @@ function makeEnv() {
 function runner(ctx, route) {
   const fn = new AsyncFunction(
     "ctx",
-    "const {p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fbatchGet,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,F,toDoc,enc,MEM,SH,caches,MGR,QLOCK,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,sanitizeChallengeQuestions,publicChallenge,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
+    "const {currentQuizUser,requestExamGroups,roomIndex,invalidateStudy=()=>{},availableRooms=async(_env,now)=>[...ctx.db.values()].filter(r=>r.availableUntil>now),recordRound=async()=>{},changeAiQuota,versionedDoc,p,req,url,body,A,env,memo,bust,genCode,ipRate,ipRateRefund,J,bad,fget,fset,fupd,fcommit,eid,encF,fcreate,fdel,fq,MEM,SH,caches,MGR,QLOCK,studyRoomView,visibleQuizzes,sameCode,quizEndMs,cleanAnswers,scoreQuiz,publicQuiz,sanitizeChallengeQuestions,publicChallenge,getAiProfile,recordAiAnswer,summarizeAiProfile,buildStudentAiContext,GEMINI_LATEST_TEXT_MODELS,GEMINI_LATEST_REASONING_MODELS,GEMINI_LATEST_IMAGE_MODELS,AI_INTENT_RULES,getGeminiModelChain,callGeminiWithFallback,detectIraqiSubject,getIraqiMinisterialProtocol,findRelevantMinisterialRefs,cleanAiReplyText,normArSimple} = ctx;\n" +
       block(route) + "\nreturn null;"
   );
   return (over) => fn({ ...ctx, ...H, req: { method: "POST" }, url: new URL("https://x/y"), body: {}, p: route, ...over });
@@ -265,10 +265,10 @@ test("/api/challenge/status: rejects a non-member without exposing challenge dat
 test("/api/friends/add & /api/friends & /api/challenge/respond: saves friends and handles accept/decline", async () => {
   const ctx = makeEnv();
   ctx.db.set("usr/p2", { name: "Ali", role: "student", locked: false, prov: "بغداد" });
-  const addRun = runner(ctx, "/api/friends/add");
+  const addRun = runner(ctx, "/api/friends/request");
   const added = await addRun({ A: student("p1"), body: { code: "p2" } });
-  assert.equal(added.body.friends.length, 1);
-  assert.equal(added.body.friends[0].prov, "بغداد");
+  assert.equal(added.body.request.status,"pending");
+  assert.equal(added.body.request.toCode,"p2");
 
   ctx.db.set("chl/c1", { id: "c1", fromCode: "p1", toCode: "p2", status: "pending" });
   const respRun = runner(ctx, "/api/challenge/respond");
@@ -276,24 +276,6 @@ test("/api/friends/add & /api/friends & /api/challenge/respond: saves friends an
   assert.equal(r.body.status, "accepted");
   assert.equal(ctx.db.get("chl/c1").status, "accepted");
 });
-
-test("/api/quiz/monthly-leaderboard: returns top50 and exact rank", async () => {
-  const ctx = makeEnv();
-  const now = Date.now();
-  const dt = new Date(now + 3 * 3600000);
-  const ym = dt.getUTCFullYear() + "-" + String(dt.getUTCMonth() + 1).padStart(2, "0");
-  ctx.db.set("usr/s1", { code: "s1", name: "S1", role: "student", prov: "نينوى" });
-  ctx.db.set("usr/s2", { code: "s2", name: "S2", role: "student", prov: "بغداد" });
-  ctx.db.set("qzs/q1_s1", { quiz: "q1", code: "s1", name: "S1", score: 50, timeSec: 20, at: now });
-  ctx.db.set("qzs/q1_s2", { quiz: "q1", code: "s2", name: "S2", score: 80, timeSec: 30, at: now });
-  const lbRun = runner(ctx, "/api/quiz/monthly-leaderboard");
-  const res = await lbRun({ A: student("s1"), req: { method: "GET" }, url: new URL("https://x/y?month=" + ym) });
-  assert.equal(res.body.top50.length, 2);
-  assert.equal(res.body.top50[0].name, "S2");
-  assert.equal(res.body.myRank, 2);
-  assert.equal(res.body.myScore, 50);
-});
-
 
 test("/api/bank/qa paged solo mode strips answers and paginates", async () => {
   const ctx = makeEnv();
@@ -457,7 +439,7 @@ test("/api/ai/ask forwards student intent + local book context, and caps output 
   }
 });
 
-test("/api/ai/ask enforces 1 question/hour per student for free and subscribed accounts", async () => {
+test("/api/ai/ask enforces 2 questions/hour per student for free and subscribed accounts", async () => {
   const ctx = makeEnv();
   ctx.env.GEMINI_API_KEY = "test-key";
   const now = Date.now();
@@ -474,19 +456,21 @@ test("/api/ai/ask enforces 1 question/hour per student for free and subscribed a
   try {
     const askRun = runner(ctx, "/api/ai/ask");
 
-    // 1. Free/trial student: 1 question/hour allowed per student, 2nd within the hour blocked with 429
+    // 1. Free/trial student: 2 questions/hour allowed per student, 3rd within the hour blocked with 429
     const t1 = await askRun({ A: student("trial_u"), body: { message: "سؤال 1" } });
     assert.equal(t1.status, 200);
 
+    assert.equal((await askRun({A:student("trial_u"),body:{message:"السؤال الثاني"}})).status,200);
     const t2 = await askRun({ A: student("trial_u"), body: { message: "سؤال 2" } });
     assert.equal(t2.status, 429);
     assert.equal(t2.body.rateLimited, true);
     assert.ok(t2.body.retryAfterSec >= 1);
 
-    // 2. Subscribed student: also 1 question/hour allowed, 2nd returns 429
+    // 2. Subscribed student: also 2 questions/hour allowed, 3rd returns 429
     const a1 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 1" } });
     assert.equal(a1.status, 200);
 
+    assert.equal((await askRun({A:student("active_u"),body:{message:"السؤال الثاني"}})).status,200);
     const a2 = await askRun({ A: student("active_u"), body: { message: "سؤال مشترك 2" } });
     assert.equal(a2.status, 429);
     assert.equal(a2.body.rateLimited, true);
@@ -516,6 +500,7 @@ test("/api/ai/ask: a failed AI call does not consume the student's hourly quota"
     assert.equal(ok1.status, 200);
 
     // 3. A successful answer does consume it
+    assert.equal((await askRun({A:student("refund_u"),body:{message:"السؤال الثاني"}})).status,200);
     const ok2 = await askRun({ A: student("refund_u"), body: { message: "سؤال ثالث" } });
     assert.equal(ok2.status, 429);
     assert.equal(ok2.body.rateLimited, true);
@@ -566,7 +551,7 @@ test("/api/ai/ask: image generation uses the current image model and Gemini fail
   }
 });
 
-test("admin login enforces strict 3 attempts every 10 minutes per device IP", async () => {
+test("admin login enforces strict 4 attempts every 10 minutes per device IP", async () => {
   const loginSrcMatch = src.match(/async function login\(env, req, b\) \{[\s\S]*?^\}/m);
   assert.ok(loginSrcMatch, "login function not found");
   const buckets = new Map();
@@ -622,11 +607,11 @@ test("admin login enforces strict 3 attempts every 10 minutes per device IP", as
     assert.equal(ok.status, 200);
   }
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const r = await login(env, mkReq("1.2.3.4"), { c: "owner", n: "wrong" });
     assert.equal(r.status, 401);
   }
-  // 4th attempt from same IP after 3 failures is blocked with 429
+  // 5th attempt from same IP and device after 4 failures is blocked with 429
   const blockedRes = await login(env, mkReq("1.2.3.4"), { c: "owner", n: "secret123" });
   assert.equal(blockedRes.status, 429);
 
@@ -735,7 +720,7 @@ test("/api/ai/schedule generates structured weekly days and subject bar chart su
 });
 
 
-test("/api/study-room/create, /respond & /leave: max 5 members, approval before entry, last standing wins", async () => {
+test("/api/study-room/create, /respond & /leave: max 10 members, approval before entry, last standing wins", async () => {
   const ctx = makeEnv();
   ctx.db.set("usr/f1", { code: "f1", name: "Ali", role: "student" });
   ctx.db.set("usr/f2", { code: "f2", name: "Zaid", role: "student" });
@@ -743,15 +728,16 @@ test("/api/study-room/create, /respond & /leave: max 5 members, approval before 
   ctx.db.set("usr/f4", { code: "f4", name: "Noor", role: "student" });
   ctx.db.set("usr/f5", { code: "f5", name: "Extra", role: "student" });
 
+  for(let i=6;i<=10;i++)ctx.db.set("usr/f"+i,{code:"f"+i,role:"student"});
   const createRun = runner(ctx, "/api/study-room/create");
   const created = await createRun({
     A: student("h1"),
-    body: { title: "مذاكرة فيزياء", friendCodes: ["f1", "f2", "f3", "f4", "f5"] },
+    body: { title: "مذاكرة فيزياء", friendCodes: Array.from({length:10},(_,i)=>"f"+(i+1)) },
   });
   assert.equal(created.status, 200);
   const room = created.body.room;
-  assert.equal(room.maxMembers, 5);
-  assert.equal(room.members.length, 5); // host + 4 max
+  assert.equal(room.maxMembers, 10);
+  assert.equal(room.members.length, 10);
   assert.equal(room.status, "waiting");
   assert.equal(room.members[1].status, "invited");
 
@@ -768,6 +754,7 @@ test("/api/study-room/create, /respond & /leave: max 5 members, approval before 
   const left = await leaveRun({ A: student("f1"), body: { roomId: room.id } });
   assert.equal(left.body.room.status, "finished");
   assert.equal(left.body.room.winnerCode, "h1");
+  assert.equal(left.body.room.members[1].forfeited,true);
 });
 
 test("/api/study-room/random: matches 2 different students 1v1, never self", async () => {
@@ -945,4 +932,30 @@ test("/api/friends/request & /requests & /respond: case-insensitive keys, mutual
   // Sending again returns alreadyFriends
   const r3 = await reqRun({ A: student("U1"), body: { code: "u2" } });
   assert.equal(r3.body.alreadyFriends, true);
+});
+
+test("Rolling assistant quota survives concurrent calls and releases the oldest slot only",async()=>{
+  const ctx=makeEnv();
+  const results=await Promise.all(Array.from({length:5},()=>H.changeAiQuota(ctx.env,"u",ctx.versionedDoc)));
+  assert.equal(results.filter(x=>x.id).length,2);
+  const doc=ctx.db.get("ai_quota/u");
+  doc.slots[0].at=Date.now()-3600001;
+  assert.ok((await H.changeAiQuota(ctx.env,"u",ctx.versionedDoc)).id);
+  assert.equal((await H.changeAiQuota(ctx.env,"u",ctx.versionedDoc)).id,"");
+});
+
+test("Ten participants can study; leaving cannot rejoin or win",async()=>{
+  const ctx=makeEnv();
+  const friends=Array.from({length:9},(_,i)=>"friend"+i);
+  for(const code of friends)ctx.db.set("usr/"+code,{code,role:"student"});
+  const created=await runner(ctx,"/api/study-room/create")({A:student("host"),body:{friendCodes:friends}});
+  const roomId=created.body.room.id;
+  const accept=runner(ctx,"/api/study-room/respond"),leave=runner(ctx,"/api/study-room/leave");
+  for(const code of friends)await accept({A:student(code),body:{roomId,accept:true}});
+  assert.equal(ctx.db.get("srm/"+roomId).members.filter(m=>m.status==="active").length,10);
+  await leave({A:student("host"),body:{roomId}});
+  const retry=await accept({A:student("host"),body:{roomId,accept:true}});
+  assert.equal(retry.body.room.members[0].status,"left");
+  for(const code of friends.slice(0,-1))await leave({A:student(code),body:{roomId}});
+  assert.equal(ctx.db.get("srm/"+roomId).winnerCode,friends.at(-1));
 });

@@ -12,10 +12,16 @@ class AppLog {
   static List<String> get recent => List.unmodifiable(_recent);
 
   static void error(String where, Object error, [StackTrace? stack]) {
-    final line = '[$where] $error';
+    final description =
+        kDebugMode &&
+            error is String &&
+            RegExp(r'^[a-zA-Z_]{1,32}$').hasMatch(error)
+        ? error
+        : error.runtimeType.toString();
+    final line = '[$where] $description';
     _recent.add(line);
     if (_recent.length > 50) _recent.removeAt(0);
-    debugPrint(line);
+    if (kDebugMode) debugPrint(line);
     if (stack != null && kDebugMode) {
       debugPrintStack(stackTrace: stack, maxFrames: 6);
     }
@@ -23,7 +29,7 @@ class AppLog {
       sink?.call(where, error, stack);
     } catch (e, st) {
       // لا نعيد استدعاء sink حتى لا يؤدي عطل أداة التقارير إلى حلقة تسجيل.
-      debugPrint('AppLog sink failed: $e');
+      if (kDebugMode) debugPrint('AppLog sink failed');
       if (kDebugMode) debugPrintStack(stackTrace: st, maxFrames: 4);
     }
   }

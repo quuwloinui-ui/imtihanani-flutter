@@ -22,9 +22,12 @@ async function canSee(env, A, code) {
 }
 // صلاحية موحّدة للوصول إلى ورقة/صورة: يجب أن يملك المستخدم صلاحية الطالب والامتحان معاً.
 async function canSeeSubmission(env, A, examId, code) {
-  if (!(await canSee(env, A, code))) return false;
-  return !!(await examGet(env, A, String(examId)));
+  if (!code || !examId || String(examId).includes("__") || String(examId).includes("/")) return false;
+  if (A.r === "student" && A.c !== code) return false;
+  const [ex, u, gs] = await Promise.all([fget(env,"exm",examId), fget(env,"usr",code), examScope(env,A)]);
+  return !!ex && inExamScope(A, ex, gs) && paperInScope(A, ex, u, gs);
 }
+const mayReadPaper = (env,A,e,c) => ["grader","student"].includes(A.r) && canSeeSubmission(env,A,e,c);
 const pid = () => String(Date.now()).padStart(14, "0") + genCode(3);
 const RX = ["lk", "hr", "lf", "an", "wo", "sd"]; // 👍 ❤️ 😂 😡 😮 😢
 const nroom = (r) => { r = String(r || ""); return /^d_/.test(r) ? "d_" + lc(r.slice(2)) : r; };
@@ -41,7 +44,7 @@ async function roomAcc(env, A, room) {
   if (!/^g_/.test(room)) return null;
   const gid = room.slice(2);
   if (ADM.includes(A.r)) return { w: true };
-  if (A.r === "student") { const u = await memo("ug:" + A.c, 30000, () => fget(env, "usr", A.c)); return u && sg(u).includes(gid) ? { w: false } : null; }
+  if (A.r === "student") { const u = await fget(env, "usr", A.c); return u && sg(u).includes(gid) ? { w: false } : null; }
   return (await myGroupIds(env, A)).includes(gid) ? { w: true } : null;
 }
 const roomOK = async (env, A, room) => !!(await roomAcc(env, A, room));
@@ -57,3 +60,9 @@ async function notifyGrade(env, u, ex, total, scores, comment) {
 }
 
 
+
+function paperRevision(sub) {
+  if(!sub) return "";
+  const pages = pageList(sub).map(p=>[p.at,p.v]);
+  return JSON.stringify([sub.gradeVersion || sub.gradedAt || 0,!!sub.done,pages]);
+}

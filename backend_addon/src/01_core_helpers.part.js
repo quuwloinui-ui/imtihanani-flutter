@@ -7,29 +7,42 @@ const ALPHA = "abcdefghjkmnpqrstuvwxyz23456789";
 const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
 const bad = (m, s) => J({ error: m }, s || 400);
 const MEM = new Map();
+function cacheEntry(key,v,ttl){
+  // Replacing expired entries must never trigger a sweep of all students.
+  MEM.delete(key);
+  if(MEM.size>=16384)MEM.delete(MEM.keys().next().value);
+  MEM.set(key,{v,e:Date.now()+ttl});
+}
 const INF = new Map(); // طلبات قيد التنفيذ: الطلبات المتزامنة تشارك نفس القراءة
+// Coalesce in-flight reads without a TTL, stale fallback, error cache or batching delay.
+function shareCurrentRead(key,load) {
+  if (!INF.has(key)) INF.set(key,load().finally(()=>INF.delete(key)));
+  return INF.get(key);
+}
 const ERRU = new Map(); // k -> { until, msg } : بعد فشل القراءة (مثل 429) لا نعيد المحاولة فوراً
 const SH = (k) => new Request("https://cache.internal/m/" + encodeURIComponent(k));
 async function shGet(k) { try { const r = await /** @type {any} */ (caches).default.match(SH(k)); return r ? await r.json() : null; } catch (e) { return null; } }
 async function shPut(k, v, ttl) { try { await /** @type {any} */ (caches).default.put(SH(k), new Response(JSON.stringify(v), { headers: { "cache-control": "public, max-age=" + Math.max(1, Math.ceil(ttl / 1000)) } })); } catch (e) { /* الكاش المشترك اختياري */ } }
+function staleAllowed(k){return !/^(gps|stu|usr:|exams|sub:|pg:|acc:|sr:|srPage:|examFlight|qzList|roster:)/.test(k);}
 async function memo(k, ttl, fn, shared) {
   const m = MEM.get(k);
   if (m && m.e > Date.now()) return m.v;
   const er = ERRU.get(k);
-  if (er && er.until > Date.now()) { if (m) return m.v; throw new Error(er.msg); }
+  if (er && er.until > Date.now()) { if (m && staleAllowed(k)) return m.v; throw new Error(er.msg); }
   if (INF.has(k)) return INF.get(k);
   const pr = (async () => {
     try {
-      if (shared) { const s = await shGet(k); if (s && s.v !== undefined) { MEM.set(k, { v: s.v, e: Date.now() + ttl }); return s.v; } }
+      if (shared) { const s = await shGet(k); if (s && s.v !== undefined) { cacheEntry(k,s.v,ttl); return s.v; } }
       const v = await fn();
-      MEM.set(k, { v, e: Date.now() + ttl });
+      if(ttl>0 && !(k.startsWith("srPage:") && v.length>5)) cacheEntry(k,v,ttl);
       ERRU.delete(k);
       if (shared) await shPut(k, { v }, ttl);
-      if (MEM.size > 4000) for (const [x, y] of MEM) if (y.e < Date.now()) MEM.delete(x);
+
       return v;
     } catch (e) {
-      ERRU.set(k, { until: Date.now() + 15000, msg: String(e && e.message || e) });
-      if (m) { console.error("memo: serving stale", k, String(e.message).slice(0, 80)); return m.v; }
+      if (ERRU.size >= 4096) ERRU.delete(ERRU.keys().next().value);
+      ERRU.set(k, { until: Date.now() + 15000, msg: "temporary read failure" });
+      if (m && staleAllowed(k)) { console.error("memo: serving stale"); return m.v; }
       throw e;
     } finally { INF.delete(k); }
   })();
@@ -64,7 +77,9 @@ function bodyShapeOk(b, maxDepth = 10, maxNodes = 200000) {
   let nodes = 0;
   const walk = (v, d) => {
     if (++nodes > maxNodes || d > maxDepth) return false;
+    if (typeof v === "number" && !Number.isFinite(v)) return false;
     if (v && typeof v === "object") {
+      if (Object.hasOwn(v,"__proto__") || Object.hasOwn(v,"constructor") || Object.hasOwn(v,"prototype")) return false;
       for (const x of Array.isArray(v) ? v : Object.values(v)) if (!walk(x, d + 1)) return false;
     }
     return true;
@@ -90,7 +105,7 @@ function cbFailure(name, errMsg, threshold = 5, cooldownMs = 30000) {
   if (CB.size > 200) { const first = CB.keys().next().value; if (first) CB.delete(first); }
   const c = CB.get(name) || { state: "closed", fails: 0, until: 0, lastErr: "" };
   c.fails = (c.state === "half_open" ? threshold : c.fails + 1);
-  c.lastErr = String(errMsg || "error").slice(0, 120);
+  c.lastErr = "upstream error";
   if (c.fails >= threshold) {
     c.state = "open";
     c.until = Date.now() + cooldownMs;
@@ -125,13 +140,15 @@ async function withIdempotency(req, fn) {
   const url = new URL(req.url);
   if (url.pathname === "/api/login" || url.pathname === "/api/login/google" || url.pathname === "/api/logout") return fn();
   const sess = cookieValue(req, "__Host-session");
-  const rawScope = sess || req.headers.get("CF-Connecting-IP") || "anon";
-  const scopeBuf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawScope));
-  const scope = b64u(scopeBuf).slice(0, 24);
-  const ck = url.pathname + "|" + scope + "|" + rawKey;
+  // Never share anonymous sessions behind a NAT. Bind retries to their payload.
+  if (!sess || url.pathname.startsWith("/api/login/") || url.pathname==="/api/account/delete") return fn();
+  const keyData = JSON.stringify([sess, url.pathname, url.search, rawKey]);
+  const scope = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(keyData)));
+  const digest = b64u(await crypto.subtle.digest("SHA-256", await req.clone().arrayBuffer()));
+  const ck = scope + ":" + digest;
   const mkReplayHeaders = (d) => {
     const h = new Headers({ "content-type": d.ct, "cache-control": "no-store", "x-idempotent-replay": "true" });
-    if (d.sc) h.set("set-cookie", d.sc);
+
     return h;
   };
   const hit = IDEMP.get(ck);
@@ -147,11 +164,13 @@ async function withIdempotency(req, fn) {
     const body = await r.arrayBuffer();
     const ct = r.headers.get("content-type") || "application/json";
     const sc = r.headers.get("set-cookie") || "";
-    if (r.status >= 200 && r.status < 300) {
-      if (IDEMP.size > 2000) {
+    // Persist small acknowledgments only, never a profile, a credential or exam content.
+    if (!sc && body.byteLength <= 16384 && r.status >= 200 && r.status < 300 &&
+        ["/api/prefs","/api/finish","/api/upload","/api/replace","/api/chat/send","/api/grade","/api/obj/reply","/api/subscription/redeem"].includes(url.pathname)) {
+      if (IDEMP.size >= 512) {
         const now = Date.now();
         for (const [x, y] of IDEMP) if (y.exp < now) IDEMP.delete(x);
-        while (IDEMP.size > 2000) { const first = IDEMP.keys().next().value; if (first !== undefined) IDEMP.delete(first); else break; }
+        while (IDEMP.size >= 512) { const first = IDEMP.keys().next().value; if (first !== undefined) IDEMP.delete(first); else break; }
       }
       IDEMP.set(ck, { status: r.status, body, ct, sc, exp: Date.now() + 60000 });
     }

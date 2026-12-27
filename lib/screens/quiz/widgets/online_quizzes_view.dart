@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/quiz_model.dart';
@@ -157,8 +157,8 @@ class OnlineQuizzesView extends StatelessWidget {
                     ),
                     Container(width: 1, height: 24, color: colors.border),
                     _QuietStat(
-                      label: myRank != null ? 'الترتيب' : 'نقاط الشهر',
-                      value: myRank != null
+                      label: (myRank ?? 0) > 0 ? 'الترتيب' : 'نقاط الشهر',
+                      value: (myRank ?? 0) > 0
                           ? '#$myRank'
                           : (myScore != null ? '$myScore' : '—'),
                       colors: colors,

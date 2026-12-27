@@ -1,3 +1,5 @@
+import 'package:imtihanani/core/utils/app_log.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -7,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 class SelfVoiceRecorderService {
+  bool _disposed = false;
   final AudioRecorder _recorder = AudioRecorder();
   final AudioPlayer _player = AudioPlayer();
 
@@ -36,7 +39,7 @@ class SelfVoiceRecorderService {
       _isRecording = true;
       return true;
     } catch (e) {
-      debugPrint('SelfVoiceRecorderService start error: $e');
+      AppLog.error('SelfVoiceRecorderService start error', e);
       _isRecording = false;
       return false;
     }
@@ -52,7 +55,7 @@ class SelfVoiceRecorderService {
       }
       return _lastPath;
     } catch (e) {
-      debugPrint('SelfVoiceRecorderService stop error: $e');
+      AppLog.error('SelfVoiceRecorderService stop error', e);
       _isRecording = false;
       return null;
     }
@@ -69,15 +72,16 @@ class SelfVoiceRecorderService {
       await _player.setFilePath(path);
       await _player.setSpeed(speed);
       await _playerSub?.cancel();
+      if (_disposed) return false;
       _playerSub = _player.playerStateStream.listen((state) {
-        if (state.processingState == ProcessingState.completed) {
+        if (!_disposed && state.processingState == ProcessingState.completed) {
           onComplete?.call();
         }
       });
       await _player.play();
       return true;
     } catch (e) {
-      debugPrint('SelfVoiceRecorderService play error: $e');
+      AppLog.error('SelfVoiceRecorderService play error', e);
       return false;
     }
   }
@@ -85,22 +89,24 @@ class SelfVoiceRecorderService {
   Future<void> setSpeed(double speed) async {
     try {
       await _player.setSpeed(speed);
-    } catch (_) {
-      // تغيير السرعة غير حرج: نتجاهل الفشل إن لم يدعمه المشغّل الحالي.
+    } catch (error, stack) {
+      AppLog.error('self_voice_recorder_service', error, stack);
     }
   }
 
   Future<void> stopPlayback() async {
     try {
       await _player.stop();
-    } catch (_) {
-      // الإيقاف غير حرج: المشغّل قد يكون متوقفًا أو مُتخلَّصًا منه أصلًا.
+    } catch (error, stack) {
+      AppLog.error('self_voice_recorder_service', error, stack);
     }
   }
 
   StreamSubscription<PlayerState>? _playerSub;
 
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     _playerSub?.cancel();
     _recorder.dispose();
     _player.dispose();

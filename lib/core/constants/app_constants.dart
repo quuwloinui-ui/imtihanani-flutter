@@ -1,5 +1,5 @@
 import '../l10n/app_strings.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppConstants {
   static const Map<String, String> roleLabels = {

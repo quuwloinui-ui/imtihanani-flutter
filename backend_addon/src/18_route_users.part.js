@@ -12,9 +12,12 @@
     if ((A.r === "teacher" || A.r === "group_admin") && role !== "student") {
       const gl = (await groups(env)).filter((g) => (A.r === "teacher" ? g.teachers : g.admins).includes(A.c));
       const assigned = new Set(gl.flatMap((g) => (role === "grader" ? g.graders : g.assts)));
-      list = list.filter((u) => u.id === A.c || !u.own || u.own === A.c || assigned.has(u.id));
+      list = list.filter((u) => u.id === A.c || u.own === A.c || assigned.has(u.id));
     }
     if (role === "teacher" && A.r === "teacher") list = list.filter((u) => u.id === A.c);
+    if (A.r==="grader" || A.r==="assistant") {
+      return J({users:list.map(u=>({code:u.id,name:u.name,role:u.role,grd:u.grd||""}))});
+    }
     return J({ users: list.map(fullU) });
   }
   if (p === "/api/student/find" && MGR.includes(A.r)) { // بحث عن طالب موجود لإضافته لمجموعة أخرى
@@ -89,7 +92,7 @@
       if (body.lock === undefined) return bad("صلاحيتك إيقاف الكود أو تفعيله فقط", 403);
       if (!body.lock && !["deputy"].includes(A.r)) return bad("إعادة تفعيل الكود من المدير أو نائبه فقط", 403);
       await fupd(env, "usr", code, body.lock ? { locked: true } : { locked: false, subEnd: addMonth(Date.now()), exp: addMonth(Date.now()) }); // التفعيل يبدأ شهراً جديداً
-      bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
+      bust("stu"); bust("usr:"); bust("ug:"); bust("acc:");
       return J({ ok: true });
     }
     const patch = {};
@@ -107,14 +110,14 @@
     if (body.unbind) patch.dev = "";
     if (Object.keys(patch).length) await fupd(env, "usr", code, patch);
     if (patch.gids !== undefined && u.role === "student") await syncMemberships(env, code, sg(u), patch.gids, A.c);
-    bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
+    bust("stu"); bust("usr:"); bust("ug:"); bust("acc:");
     return J({ ok: true });
   }
   if (p === "/api/user/del" && FULL.includes(A.r)) {
     const code = lc(body.code); if (!code) return bad("المعرف مطلوب");
     const u = await fget(env, "usr", code);
     if (u && u.tgid) await fdel(env, "tgu", u.tgid);
-    await fdel(env, "usr", code); bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
+    await fdel(env, "usr", code); bust("stu"); bust("usr:"); bust("ug:"); bust("acc:");
     return J({ ok: true });
   }
   if (p === "/api/assign/auto" && ADM.includes(A.r)) {
@@ -138,8 +141,13 @@
     const u = await fget(env, "usr", A.c);
     if (!u) return bad("الحساب غير موجود", 404);
     const fullName = String(body.name || "").trim().slice(0, 80);
-    if (fullName.split(/\s+/).filter(Boolean).length < 2) {
-      return bad("يرجى كتابة الاسم الثلاثي الكامل");
+    if (fullName.length < 2) return bad("يرجى إدخال الاسم أو اللقب");
+    const contacts = {};
+    for (const key of ["sph","pph"]) {
+      if (body[key] === undefined) continue;
+      const number = String(body[key]).replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15)).replace(/[\s()-]/g,"");
+      if (number && !/^\+?[0-9]{7,15}$/.test(number)) return bad(key === "sph" ? "رقم الطالب غير صالح" : "رقم ولي الأمر غير صالح");
+      contacts[key] = number;
     }
     const prov = String(body.prov || u.prov || "").trim().slice(0, 40);
     let avatar = u.avatar || "";
@@ -155,17 +163,29 @@
         avatar = raw;
       }
     }
-    await fupd(env, "usr", A.c, { name: fullName, prov, avatar, profileCompleted: true });
+    await fupd(env, "usr", A.c, { name: fullName, prov, avatar, ...contacts, profileCompleted: true });
     bust("stu"); bust("usr:"); bust("acc:");
-    const updated = { ...u, name: fullName, prov, avatar, profileCompleted: true };
+    const updated = { ...u, name: fullName, prov, avatar, ...contacts, profileCompleted: true };
     return J({ ok: true, user: pub(updated) });
+  }
+  if (p === "/api/subscription/resolve" && req.method === "POST") {
+    if (!ADM.includes(A.r)) return bad("غير مخول",403);
+    const ref = String(body.ref || "");
+    if (!/^[a-f0-9]{32}$/.test(ref)) return bad("رابط غير صالح");
+    const [student] = await fq(env,"usr",[["renewalRef",ref]],1);
+    if (!student || student.role !== "student") return bad("الحساب غير موجود",404);
+    return J({user:pub(student)});
   }
   if (p === "/api/subscription/status") {
     const u = await fget(env, "usr", A.c);
     if (!u) return bad("الحساب غير موجود", 404);
     const reqs = await fq(env, "subreq", [["code", A.c]], 20).catch(() => []);
     reqs.sort((a, b) => (b.at || 0) - (a.at || 0));
-    return J({ user: pub(u), requests: reqs.slice(0, 5) });
+    if (A.r === "student" && !u.renewalRef) {
+      u.renewalRef = crypto.randomUUID().replace(/-/g, "");
+      await fupd(env,"usr",A.c,{renewalRef:u.renewalRef});
+    }
+    return J({ user: pub(u), renewalRef:u.renewalRef, requests: reqs.slice(0, 5) });
   }
   if (p === "/api/subscription/request" && req.method === "POST") {
     if (!ipRate("subreq|" + A.c, 10, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
@@ -223,10 +243,12 @@
     const rLims = [{ k: "redeem|" + A.c, max: 5 }, { k: "redeem_ip|" + (req.headers.get("CF-Connecting-IP") || "x"), max: 10 }];
     if (!ipRate("redeem|" + A.c, 10, 60000) || await rlBlocked(env, rLims)) return bad("محاولات كثيرة، انتظر 10 دقائق", 429);
     const inputCode = String(body.code || "").trim().toUpperCase();
-    if (!inputCode) return bad("أدخل رمز التفعيل الذي أرسله لك المدير");
-    const u = await fget(env, "usr", A.c);
-    if (!u || u.role !== "student") return bad("الحساب غير موجود", 404);
-    const ac = await fget(env, "actcode", inputCode);
+    if (!/^[A-Z0-9_-]{1,64}$/.test(inputCode)) return bad("أدخل رمز التفعيل الذي أرسله لك المدير");
+    const account = await versionedDoc(env, "usr", A.c);
+    const u = account.value;
+    if (!u || u.role !== "student" || u.locked) return bad("الحساب غير موجود", 404);
+    const activation = await versionedDoc(env, "actcode", inputCode);
+    const ac = activation.value;
     const redemptionId = inputCode + "_" + A.c;
     if (ac) {
       if (ac.used === true || (ac.targetUser && !sameCode(ac.targetUser, A.c))) { await rlFail(env, rLims); return bad("رمز التفعيل غير صحيح أو مخصص لطالب آخر"); }
@@ -236,16 +258,18 @@
         { await rlFail(env, rLims); return bad("رمز التفعيل غير صحيح أو تم استخدامه مسبقاً"); }
       }
     }
-    const nx = addMonth(Date.now());
+    const nx = addMonth(Math.max(Date.now(), Number(u.subEnd || 0)));
     try {
       await fcommit(env, [(root) => ({
         update: { name: root + "red/" + eid(redemptionId), fields: encF({ code: inputCode, user: A.c, at: Date.now() }) },
         currentDocument: { exists: false },
       }), (root) => ({
         update: { name: root + "usr/" + eid(A.c), fields: encF({ locked: false, subEnd: nx, exp: nx, monthlyCode: inputCode, monthlyCodeUsed: true, lastActivatedAt: Date.now() }) },
+        currentDocument: account.condition,
         updateMask: { fieldPaths: ["locked", "subEnd", "exp", "monthlyCode", "monthlyCodeUsed", "lastActivatedAt"] },
       }), ...(ac ? [(root) => ({
         update: { name: root + "actcode/" + eid(inputCode), fields: encF({ used: true, usedBy: A.c, usedAt: Date.now() }) },
+        currentDocument: activation.condition,
         updateMask: { fieldPaths: ["used", "usedBy", "usedAt"] },
       })] : [])]);
     } catch (e) {
@@ -255,6 +279,7 @@
       throw e;
     }
     bust("stu"); bust("usr:"); bust("acc:");
+    await rlClear(env, rLims).catch(() => {});
     return J({ ok: true, subEnd: nx });
   }
 
@@ -279,7 +304,7 @@
 
     const [
       subs, sentMsgs, dmMsgs, objs, qzRes, subReqs,
-      fReqFrom, fReqTo, actCodes, mems, chlFrom, chlTo, srms, myFrnd,
+      fReqFrom, fReqTo, actCodes, mems, chlFrom, chlTo, myFrnd,
     ] = await Promise.all([
       fq(env, "sub", [["code", A.c]], 20000),
       fq(env, "msg", [["c", A.c]], 20000),
@@ -293,7 +318,6 @@
       fq(env, "mem", [["student", A.c]], 20000),
       fq(env, "chl", [["fromCode", A.c]], 20000),
       fq(env, "chl", [["toCode", A.c]], 20000),
-      fq(env, "srm", null, 20000),
       fget(env, "frnd", A.c),
     ]);
 
@@ -346,7 +370,10 @@
       for (const tok of u.fcmTokens) {
         if (typeof tok === "string" && tok) {
           const th = await fcmTokenHash(tok);
-          writes.push(wDel("fcm_dev", th));
+          const device = await versionedDoc(env,"fcm_dev",th);
+          if (device.value?.code === A.c) {
+            writes.push(root=>({delete:root+"fcm_dev/"+th,currentDocument:device.condition}));
+          }
         }
       }
     }
@@ -361,24 +388,8 @@
       if (Object.keys(upd).length) writes.push(wMaskUpd("chl", ch.id, upd));
     }
 
-    for (const rm of srms) {
-      if (!rm || !rm.id) continue;
-      let changed = false;
-      const upd = {};
-      if (sameCode(rm.hostCode, A.c) && rm.hostName !== "حساب محذوف") {
-        upd.hostName = "حساب محذوف";
-        changed = true;
-      }
-      if (Array.isArray(rm.members) && rm.members.some((m) => m && sameCode(m.code, A.c))) {
-        upd.members = rm.members.map((m) => (m && sameCode(m.code, A.c) ? { ...m, name: "حساب محذوف" } : m));
-        changed = true;
-      }
-      if (Array.isArray(rm.pending) && rm.pending.some((m) => m && sameCode(m.code, A.c))) {
-        upd.pending = rm.pending.filter((m) => m && !sameCode(m.code, A.c));
-        changed = true;
-      }
-      if (changed) writes.push(wMaskUpd("srm", rm.id, upd));
-    }
+    // Never silently truncate account deletion at the old 20,000 room limit.
+    await removeRoomIdentity(env,A.c);
 
     if (myFrnd && Array.isArray(myFrnd.list)) {
       const friendCodes = myFrnd.list
@@ -398,73 +409,55 @@
     writes.push(wDel("frnd", A.c));
     writes.push(wDel("prf", A.c));
     writes.push(wDel("ai_prof", A.c));
+    writes.push(wDel("recent", A.c), wDel("blitz_lb_"+seasonKeys().month, A.c), wDel("ai_quota", A.c), wDel("quota_recite", A.c), wDel("quota_schedule", A.c), wDel("presence", A.c), wDel(seasonCol(seasonKeys().month), A.c));
 
     if (env.R2 && r2Keys.length) {
-      if (r2Keys.length === 1) {
-        await env.R2.delete(r2Keys[0]);
-      } else {
-        for (let i = 0; i < r2Keys.length; i += 1000) {
-          await env.R2.delete(r2Keys.slice(i, i + 1000));
-        }
+      for (let i=0;i<r2Keys.length;i+=16) {
+        await Promise.all(r2Keys.slice(i,i+16).map(k=>env.R2.delete(k)));
       }
     }
     for (let i = 0; i < writes.length; i += 400) {
       await fcommit(env, writes.slice(i, i + 400));
     }
     await fdel(env, "usr", A.c);
-    bust("stu"); bust("usr:"); bust("ug:"); bust("acc:"); TGU.clear();
+    bust("stu"); bust("usr:"); bust("ug:"); bust("acc:");
     return clearSessionResponse();
   }
-  if (p === "/api/push/register" && req.method === "POST") {
-    if (A.r === "guest") return bad("غير مسموح للضيف", 403);
+  if (p === "/api/push/register" || p === "/api/push/unregister") {
+    const add = p === "/api/push/register";
+    if (A.r === "guest") return bad("غير مسموح للضيف",403);
     const token = String(body.token || "").trim();
-    if (token.length < 20 || token.length > 512 || /\s/.test(token)) return bad("رمز الإشعارات غير صالح");
+    if (!add && !token) return J({ok:true});
+    if (token.length<20 || token.length>512 || /\s/.test(token)) return bad("رمز الإشعارات غير صالح");
     const th = await fcmTokenHash(token);
-    const prev = await fget(env, "fcm_dev", th).catch(() => null);
-    if (prev && prev.code && prev.code !== A.c) {
-      if (prev.role === "owner" || prev.role === "admin") {
-        const pd = await fget(env, "fcm_staff", prev.code, ["tokens"]).catch(() => null);
-        if (pd && Array.isArray(pd.tokens) && pd.tokens.includes(token)) {
-          await fset(env, "fcm_staff", prev.code, { tokens: pd.tokens.filter((x) => x !== token), at: Date.now() }).catch(() => {});
-        }
-      } else {
-        const pu = await fget(env, "usr", prev.code, ["fcmTokens"]).catch(() => null);
-        if (pu && Array.isArray(pu.fcmTokens) && pu.fcmTokens.includes(token)) {
-          await fupd(env, "usr", prev.code, { fcmTokens: pu.fcmTokens.filter((x) => x !== token) }).catch(() => {});
-        }
+    for (let attempt=0;attempt<6;attempt++) {
+      const device = await versionedDoc(env,"fcm_dev",th);
+      const prev = device.value;
+      const writes = [];
+      const updateOwner = async (code,role,attach) => {
+        const staff = FULL.includes(role);
+        const col = staff ? "fcm_staff" : "usr";
+        const field = staff ? "tokens" : "fcmTokens";
+        const doc = await versionedDoc(env,col,code);
+        if (!staff && (!doc.value || (attach && (doc.value.locked || doc.value.role!==role)))) return !attach;
+        const old = doc.value?.[field];
+        const others = Array.isArray(old) ? old.filter(x=>typeof x==="string" && x!==token) : [];
+        if (!attach && !old?.includes(token)) return true;
+        const values = attach ? [token,...others].slice(0,5) : others;
+        const patch = staff ? {tokens:values,role} : {fcmTokens:values};
+        writes.push(root=>({...wSet(col,code,patch)(root),updateMask:{fieldPaths:Object.keys(patch)},currentDocument:doc.condition}));
+        return true;
+      };
+      if (add && prev?.code && prev.code!==A.c) await updateOwner(prev.code,prev.role,false);
+      if (!await updateOwner(A.c,A.r,add)) return bad("الحساب غير متاح",403);
+      if (add) writes.push(root=>({...wSet("fcm_dev",th,{code:A.c,role:A.r,at:Date.now()})(root),currentDocument:device.condition}));
+      else if(prev?.code===A.c) writes.push(root=>({delete:root+"fcm_dev/"+th,currentDocument:device.condition}));
+      try {
+        if(writes.length) await fcommit(env,writes);
+        return J({ok:true});
+      } catch (e) {
+        if (!/409|412|ALREADY_EXISTS|FAILED_PRECONDITION/.test(String(e))) throw e;
       }
     }
-    if (A.r === "owner" || A.r === "admin") {
-      const d = await fget(env, "fcm_staff", A.c, ["tokens"]).catch(() => null);
-      const cur = Array.isArray(d && d.tokens) ? d.tokens.filter((x) => typeof x === "string" && x !== token) : [];
-      await fset(env, "fcm_staff", A.c, { tokens: [token, ...cur].slice(0, 5), at: Date.now() });
-      await fset(env, "fcm_dev", th, { code: A.c, role: A.r, at: Date.now() }).catch(() => {});
-      return J({ ok: true });
-    }
-    const u = await fget(env, "usr", A.c, ["fcmTokens"]);
-    if (!u) return bad("الحساب غير موجود", 404);
-    const cur = Array.isArray(u.fcmTokens) ? u.fcmTokens.filter((x) => typeof x === "string" && x !== token) : [];
-    await fupd(env, "usr", A.c, { fcmTokens: [token, ...cur].slice(0, 5) });
-    await fset(env, "fcm_dev", th, { code: A.c, role: A.r, at: Date.now() }).catch(() => {});
-    return J({ ok: true });
-  }
-  if (p === "/api/push/unregister" && req.method === "POST") {
-    if (A.r === "guest") return J({ ok: true });
-    const token = String(body.token || "").trim();
-    if (!token) return J({ ok: true });
-    const th = await fcmTokenHash(token);
-    const prev = await fget(env, "fcm_dev", th).catch(() => null);
-    if (prev && prev.code === A.c) await fdel(env, "fcm_dev", th).catch(() => {});
-    if (A.r === "owner" || A.r === "admin") {
-      const d = await fget(env, "fcm_staff", A.c, ["tokens"]).catch(() => null);
-      if (d && Array.isArray(d.tokens) && d.tokens.includes(token)) {
-        await fset(env, "fcm_staff", A.c, { tokens: d.tokens.filter((x) => x !== token), at: Date.now() });
-      }
-      return J({ ok: true });
-    }
-    const u = await fget(env, "usr", A.c, ["fcmTokens"]).catch(() => null);
-    if (u && Array.isArray(u.fcmTokens) && u.fcmTokens.includes(token)) {
-      await fupd(env, "usr", A.c, { fcmTokens: u.fcmTokens.filter((x) => x !== token) }).catch(() => {});
-    }
-    return J({ ok: true });
+    return bad("أعد تسجيل الإشعارات",503);
   }

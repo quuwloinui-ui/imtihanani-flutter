@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// نقطة واحدة للتنقل بين الشاشات: أي تغيير في الانتقالات أو التسجيل
 /// (analytics / أسماء المسارات) يتم هنا فقط بدل تكراره في كل شاشة.

@@ -79,7 +79,7 @@ test("Chapter Boss Raid: إطلاق غارة فصل + ضربات متتالية 
   assert.equal(a4.json.raid.status, "defeated");
 });
 
-test("Ministerial Blitz 100s: بدء 100 ثانية + إضافة 3 ثوانٍ للصح وخصم 5 للخطأ + لوحة الصدارة", async () => {
+test("Ministerial Blitz 100s: بدء 100 ثانية + خمس نقاط للصح وخصم خمس للخطأ + لوحة الصدارة", async () => {
   const { env, db } = makeApp();
   seedStudent(db, "b1", "نور البصرة", "البصرة");
 
@@ -99,14 +99,16 @@ test("Ministerial Blitz 100s: بدء 100 ثانية + إضافة 3 ثوانٍ ل
     answer: q1.type === "written" ? "نسبة الشحنة" : 0,
   }, { code: "b1" });
   assert.equal(ansRes.status, 200);
-  assert.ok(ansRes.json.deltaSecs === 3 || ansRes.json.deltaSecs === -5);
+  assert.equal(ansRes.json.score,ansRes.json.correct?5:-5);assert.ok(ansRes.json.timeLeftMs<=100000);
 
   const lbRes = await call(worker, env, "student", "GET", "/api/blitz/leaderboard", null, { code: "b1" });
   assert.equal(lbRes.status, 200);
   assert.ok(lbRes.json.leaderboard.length >= 1);
 });
 
-test("Iraq Territory Conquest: إعلان غزو علمي + قتال المهاجم والمدافع + احتلال المحافظة على الخريطة", async () => {
+test("Iraq Territory Conquest: إعلان غزو علمي + قتال المهاجم والمدافع + احتلال المحافظة على الخريطة", async t => {
+  const start=Math.floor(Date.now()/10800000)*10800000;
+  let now=start+1000;t.mock.method(Date,"now",()=>now);
   const { env, db } = makeApp();
   seedStudent(db, "k_att", "مهاجم كركوك", "كركوك");
   seedStudent(db, "b_def", "مدافع بغداد", "بغداد");
@@ -129,10 +131,13 @@ test("Iraq Territory Conquest: إعلان غزو علمي + قتال المها�
   assert.equal(bgd.status, "under_attack");
   assert.ok(bgd.activeInvasion.questions.length > 0);
 
+  seedStudent(db,"other","test","النجف");
+  assert.equal((await call(worker,env,"student","POST","/api/conquest/fight",{invasionId:invId,side:"defender",prov:"بغداد"},{code:"other"})).status,403);
+  assert.equal(bgd.activeInvasion.endsAt,start+1800000);
   // 3) المهاجم (كركوك) يجيب صح على سؤالين
   const ansA = {};
   for (const q of bgd.activeInvasion.questions) {
-    if (q.id === "ry_def_1" || q.id === "ry_def_5") ansA[q.id] = 0;
+    if (q.type==="mcq") ansA[q.id]=db.store.get("conquest/iraq_map").activeInvasions[0].qs.find(x=>x.id===q.id).ans;
   }
   const f1 = await call(worker, env, "student", "POST", "/api/conquest/fight", {
     invasionId: invId,
@@ -145,7 +150,7 @@ test("Iraq Territory Conquest: إعلان غزو علمي + قتال المها�
   // 4) المدافع (بغداد) يخطئ (0 نقطة)
   const f2 = await call(worker, env, "student", "POST", "/api/conquest/fight", {
     invasionId: invId,
-    answers: { ry_def_1: 2 },
+    answers: { ry_def_1: -1 },
   }, { code: "b_def" });
   assert.equal(f2.status, 200);
   assert.equal(f2.json.side, "defender");
@@ -183,4 +188,82 @@ test("الأصدقاء: تخمين أكواد الطلاب محدود بالمح
   for (let i = 0; i < 12; i++) assert.equal((await go("/api/friends/add", { code: "none" + i })).status, 404);
   for (let i = 0; i < 8; i++) assert.equal((await go("/api/study-room/create", { friendCodes: ["zz" + i] })).status, 404);
   assert.equal((await go("/api/friends/add", { code: "none99" })).status, 429);
+});
+
+test("Monthly standings cap reads at twenty and count exact rank beyond them",async()=>{
+  const {env,db}=makeApp(),m=new Date(Date.now()+10800000).toISOString().slice(0,7);
+  seedStudent(db,"ranker","Rank","بغداد");
+  for(let i=0;i<35;i++)db.seed("season_"+m,"row"+i,{name:"row"+i,score:10+i});
+  db.seed("season_"+m,"ranker",{name:"Rank",score:2});
+  const res=await call(worker,env,"student","GET","/api/quiz/monthly-leaderboard",null,{code:"ranker"});
+  assert.equal(res.json.top20.length,20);
+  assert.equal(res.json.top20[0].score,44);
+  assert.equal(res.json.myRank,36);
+});
+test("Study uses elapsed server time, pairs students, ignores offline gaps",async t=>{
+  let now=Math.floor(Date.now()/3600000)*3600000+60000;t.mock.method(Date,"now",()=>now);
+  const {env,db}=makeApp();
+  const pulse=code=>call(worker,env,"student","POST","/api/study/pulse",{active:true,seconds:99999},{code});
+  for(const c of ["pa","pb"]){seedStudent(db,c,c,"بغداد");assert.equal((await pulse(c)).status,200);}
+  now+=60000;await pulse("pa");now+=300000;await pulse("pa");
+  const r=await call(worker,env,"student","GET","/api/study/status",null,{code:"pa"});
+  assert.equal(r.json.today,60);assert.equal(r.json.monthly,60);assert.ok(r.json.rival);
+  assert.equal(r.json.active.length,1);
+});
+test("Closed raid window rejects launches",async t=>{
+  const now=Math.floor(Date.now()/10800000)*10800000+1800000;t.mock.method(Date,"now",()=>now);
+  const {env,db}=makeApp();seedStudent(db,"outside","test","بغداد");
+  assert.equal((await call(worker,env,"student","POST","/api/conquest/launch",{targetProv:"كركوك"},{code:"outside"})).status,409);
+});
+
+test("Previous monthly cup remains after rollover; new season starts empty",async()=>{
+ const {env,db}=makeApp();
+ seedStudent(db,"cup","Cup","بغداد");
+ db.seed("season_2020-12","cup",{name:"Cup",correct:60});
+ const view=s=>call(worker,env,"student","GET","/api/quiz/monthly-leaderboard?metric=correct"+s,null,{code:"cup"});
+ assert.equal((await view("&month=2020-12")).json.cup,1);
+ assert.equal((await view("")).json.myRank,0);
+ assert.equal((await view("&month=2020-12")).json.myScore,60);
+});
+test("Friend request cancellation, mutual consent for hours, and bilateral removal",async()=>{
+ const {env,db}=makeApp();
+ for(const c of ["fa","fb"])seedStudent(db,c,c,"بغداد");
+ const post=(code,path,body)=>call(worker,env,"student","POST","/api/"+path,body,{code});
+ assert.equal((await post("fa","friends/request",{code:"fb"})).status,200);
+ assert.equal((await post("fb","friends/cancel",{code:"fa"})).status,404);
+ assert.equal((await post("fa","friends/cancel",{code:"fb"})).status,200);
+ assert.equal((await post("fb","friends/respond",{fromCode:"fa"})).status,404);
+ assert.equal((await post("fa","study/friend",{code:"fb"})).status,403);
+ await post("fa","friends/request",{code:"fb"});
+ assert.equal((await post("fb","friends/respond",{fromCode:"fa"})).status,200);
+ assert.equal((await post("fa","study/friend",{code:"fb"})).status,200);
+ assert.equal((await post("fa","friends/remove",{code:"fb"})).status,200);
+ assert.deepEqual(db.store.get("frnd/fb").list,[]);
+ assert.deepEqual(db.store.get("frnd/fa").list,[]);
+});
+test("Occupied province can reclaim in a later slot by defending",async t=>{
+ let now=Math.floor(Date.now()/10800000)*10800000+1000;t.mock.method(Date,"now",()=>now);
+ const {env,db}=makeApp();seedStudent(db,"home","Home","بغداد");
+ const go=(path,body)=>call(worker,env,"student",body?"POST":"GET","/api/conquest/"+path,body,{code:"home"});
+ await go("map");
+ db.seed("conquest","iraq_map",{territories:{"بغداد":{controllerProv:"كركوك"}},activeInvasions:[],history:[]});
+ const launch=await go("launch",{targetProv:"بغداد",notify:false});
+ assert.equal(launch.status,200);
+ const battle=db.store.get("conquest/iraq_map").activeInvasions[0];
+ const q=battle.qs.find(x=>x.type==="mcq");
+ const fight=await go("fight",{invasionId:battle.id,answers:{[q.id]:q.ans}});
+ assert.equal(fight.json.side,"defender");now+=1800000;
+ assert.equal((await go("map")).json.conquest.territories.find(x=>x.prov==="بغداد").controllerProv,"بغداد");
+});
+test("Blitz correct then incorrect keep one fixed deadline and net zero",async()=>{
+ const {env,db}=makeApp();seedStudent(db,"fast","Fast","بغداد");
+ const play=(path,body)=>call(worker,env,"student","POST","/api/blitz/"+path,body,{code:"fast"});
+ const start=await play("start",{}),sessionId=start.json.sessionId;
+ const session=db.store.get("blitz/"+sessionId);
+ const [x,y]=session.qs;
+ const good=await play("answer",{sessionId,questionId:x.id,answer:x.type==="written"?x.modelAnswer:x.ans});
+ assert.equal(good.json.score,5);
+ const wrong=await play("answer",{sessionId,questionId:y.id,answer:""});
+ assert.equal(wrong.json.score,0);
+ assert.equal(db.store.get("blitz/"+sessionId).endsAt,start.json.endsAt);
 });

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../models/exam_model.dart';
 import '../../../widgets/perf_chart.dart';
 import '../../../widgets/status_tag.dart';
@@ -6,11 +6,12 @@ import '../account_controller.dart';
 
 Widget buildAccountPerfCard(
     AccountController controller, List<ExamModel> graded, dynamic c) {
-  final ordered = graded.reversed.toList();
+  final ordered = graded.reversed.where((e) => e.maxScore > 0).toList();
+  if (ordered.isEmpty) return const SizedBox.shrink();
   final recent =
       ordered.length > 12 ? ordered.sublist(ordered.length - 12) : ordered;
   final pts = recent.map((e) {
-    final mx = e.maxScore > 0 ? e.maxScore : 1;
+    final mx = e.maxScore;
     final sub = controller.mine[e.id]!;
     final v = (sub.total / mx * 100).round();
     final a = controller.averages[e.id] != null
@@ -45,7 +46,7 @@ Widget buildAccountPerfCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('📈 تحليل أدائي',
+          const Text('تحليل أدائي',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           Row(
@@ -60,8 +61,9 @@ Widget buildAccountPerfCard(
                   ),
                   child: Column(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text('$last%',
                               style: const TextStyle(

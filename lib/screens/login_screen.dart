@@ -1,7 +1,9 @@
 import '../core/utils/telegram_launcher.dart';
+
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../core/config/app_config.dart';
 import '../core/constants/app_constants.dart';
 import '../core/l10n/app_strings.dart';
@@ -45,8 +47,10 @@ class _LoginScreenState extends State<LoginScreen>
       vsync: this,
       duration: const Duration(milliseconds: 4500),
     )..repeat(reverse: true);
-    _termsTap = TapGestureRecognizer()..onTap = () => _openLegalDoc(LegalDocType.terms);
-    _privacyTap = TapGestureRecognizer()..onTap = () => _openLegalDoc(LegalDocType.privacy);
+    _termsTap = TapGestureRecognizer()
+      ..onTap = () => _openLegalDoc(LegalDocType.terms);
+    _privacyTap = TapGestureRecognizer()
+      ..onTap = () => _openLegalDoc(LegalDocType.privacy);
   }
 
   @override
@@ -104,8 +108,9 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _submitGoogle() async {
     if (_loading) return;
     if (!_acceptedTerms) {
-      setState(() => _error =
-          'يرجى الموافقة على شروط الاستخدام وسياسة الخصوصية قبل التسجيل بحساب Google.');
+      setState(
+        () => _error = 'يرجى الموافقة على شروط الاستخدام وسياسة الخصوصية قبل التسجيل بحساب Google.',
+      );
       return;
     }
     setState(() {
@@ -119,13 +124,15 @@ class _LoginScreenState extends State<LoginScreen>
       );
       if (!mounted) return;
       await context.read<AuthProvider>().loginWithGoogle(
-            context.read<ThemeProvider>(),
-            prov: _selectedProv,
-          );
+        context.read<ThemeProvider>(),
+        prov: _selectedProv,
+      );
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
-      if (mounted) setState(() => _error = 'تعذّر تسجيل الدخول بحساب Google: $e');
+      if (mounted) {
+        setState(() => _error = 'تعذّر تسجيل الدخول بحساب Google: $e');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -147,7 +154,9 @@ class _LoginScreenState extends State<LoginScreen>
                     animation: _floatCtrl,
                     builder: (context, child) => Transform.translate(
                       offset: Offset(
-                          0, -6 * Curves.easeInOut.transform(_floatCtrl.value)),
+                        0,
+                        -6 * Curves.easeInOut.transform(_floatCtrl.value),
+                      ),
                       child: child,
                     ),
                     child: Container(
@@ -155,13 +164,7 @@ class _LoginScreenState extends State<LoginScreen>
                       height: 84,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: c.primary.withValues(alpha: 0.32),
-                            blurRadius: 24,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
+                        boxShadow: c.shadows,
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
@@ -182,20 +185,24 @@ class _LoginScreenState extends State<LoginScreen>
                   Text(
                     'منصة السادس الإعدادي المتكاملة في العراق 🇮🇶',
                     style: TextStyle(
-                        color: c.muted,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600),
+                      color: c.muted,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 14),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: c.primarySoft,
                       borderRadius: BorderRadius.circular(99),
-                      border:
-                          Border.all(color: c.primary.withValues(alpha: 0.3)),
+                      border: Border.all(
+                        color: c.primary.withValues(alpha: 0.3),
+                      ),
                     ),
                     child: Text(
                       '✨ تجربة مجانية كاملة لمدة 3 ساعات فور التسجيل بحساب Google',
@@ -217,26 +224,34 @@ class _LoginScreenState extends State<LoginScreen>
                           Text(
                             'تسجيل / دخول الطلاب',
                             style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: c.text),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: c.text,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             'كل طالب يمتلك حسابه الخاص المرتبط ببريد Google للمشاركة في الامتحانات والمسابقات والملازم.',
                             style: TextStyle(
-                                fontSize: 12.5, color: c.muted, height: 1.45),
+                              fontSize: 12.5,
+                              color: c.muted,
+                              height: 1.45,
+                            ),
                           ),
                           const SizedBox(height: 14),
                           DropdownButtonFormField<String>(
-                            value: _selectedProv,
+                            initialValue: _selectedProv,
                             decoration: const InputDecoration(
                               labelText: 'اختر محافظتك',
                               prefixIcon: Icon(Icons.location_on_outlined),
                             ),
                             items: AppConstants.iraqiGovernorates
-                                .map((g) =>
-                                    DropdownMenuItem(value: g, child: Text(g)))
+                                .map(
+                                  (g) => DropdownMenuItem(
+                                    value: g,
+                                    child: Text(g),
+                                  ),
+                                )
                                 .toList(),
                             onChanged: (v) {
                               if (v != null) setState(() => _selectedProv = v);
@@ -248,9 +263,9 @@ class _LoginScreenState extends State<LoginScreen>
                             onTap: () async {
                               final picked =
                                   await DreamProfessionPickerSheet.show(
-                                context,
-                                selectedId: _selectedProf.id,
-                              );
+                                    context,
+                                    selectedId: _selectedProf.id,
+                                  );
                               if (picked != null && mounted) {
                                 setState(() => _selectedProf = picked);
                               }
@@ -259,8 +274,9 @@ class _LoginScreenState extends State<LoginScreen>
                               decoration: const InputDecoration(
                                 labelText: 'اختر حلمك وتخصصك المستقبلي',
                                 prefixIcon: Icon(Icons.auto_awesome_rounded),
-                                suffixIcon:
-                                    Icon(Icons.keyboard_arrow_down_rounded),
+                                suffixIcon: Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                ),
                               ),
                               child: Text(
                                 '${_selectedProf.titlePrefix} — ${_selectedProf.professionName}',
@@ -275,17 +291,23 @@ class _LoginScreenState extends State<LoginScreen>
                           const SizedBox(height: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
                               color: c.goldSoft,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                  color: c.gold.withValues(alpha: 0.4)),
+                                color: c.gold.withValues(alpha: 0.4),
+                              ),
                             ),
                             child: Row(
                               children: [
-                                Icon(_selectedProf.icon,
-                                    size: 18, color: c.gold),
+                                Icon(
+                                  _selectedProf.icon,
+                                  size: 18,
+                                  color: c.gold,
+                                ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
@@ -311,9 +333,10 @@ class _LoginScreenState extends State<LoginScreen>
                               child: Text(
                                 _error!,
                                 style: TextStyle(
-                                    color: c.error,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13),
+                                  color: c.error,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],
@@ -330,7 +353,9 @@ class _LoginScreenState extends State<LoginScreen>
                             }),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 8),
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
                               decoration: BoxDecoration(
                                 color: _acceptedTerms
                                     ? c.primarySoft.withValues(alpha: 0.45)
@@ -401,20 +426,23 @@ class _LoginScreenState extends State<LoginScreen>
                           ElevatedButton.icon(
                             onPressed: _loading ? null : _submitGoogle,
                             icon: _loading
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 20,
                                     height: 20,
                                     child: CircularProgressIndicator(
-                                        strokeWidth: 2, color: Colors.white),
+                                      strokeWidth: 2,
+                                      color: c.surface,
+                                    ),
                                   )
-                                : const Icon(Icons.g_mobiledata_rounded,
-                                    size: 28),
+                                : const Icon(
+                                    Icons.g_mobiledata_rounded,
+                                    size: 28,
+                                  ),
                             label: const Text('الدخول / التسجيل بحساب Google'),
                             style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(double.infinity, 52),
+                              minimumSize: const Size(double.infinity, 48),
                             ),
                           ),
-
                         ],
                       ),
                     ),
@@ -424,22 +452,29 @@ class _LoginScreenState extends State<LoginScreen>
                     child: Column(
                       children: [
                         ListTile(
-                          leading: Icon(Icons.admin_panel_settings_outlined,
-                              color: c.primary),
+                          leading: Icon(
+                            Icons.admin_panel_settings_outlined,
+                            color: c.primary,
+                          ),
                           title: const Text(
                             'دخول الكادر التعليمي والإدارة',
                             style: TextStyle(
-                                fontWeight: FontWeight.w700, fontSize: 14),
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
                           ),
                           subtitle: Text(
                             'خاص بالمدرسين، المصححين، المساعدين، والإدارة',
                             style: TextStyle(fontSize: 12, color: c.muted),
                           ),
-                          trailing: Icon(_showStaffLogin
-                              ? Icons.expand_less
-                              : Icons.expand_more),
+                          trailing: Icon(
+                            _showStaffLogin
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                          ),
                           onTap: () => setState(
-                              () => _showStaffLogin = !_showStaffLogin),
+                            () => _showStaffLogin = !_showStaffLogin,
+                          ),
                         ),
                         if (_showStaffLogin)
                           Padding(
@@ -475,8 +510,11 @@ class _LoginScreenState extends State<LoginScreen>
                                 OutlinedButton(
                                   onPressed: _loading ? null : _submitStaff,
                                   style: OutlinedButton.styleFrom(
-                                      minimumSize:
-                                          const Size(double.infinity, 46)),
+                                    minimumSize: const Size(
+                                      double.infinity,
+                                      46,
+                                    ),
+                                  ),
                                   child: const Text('دخول الكادر'),
                                 ),
                               ],
@@ -487,7 +525,7 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    '© جميع الحقوق محفوظة — منصة امتحاناني',
+                    '© جميع الحقوق محفوظة — منصة امتحاناتي',
                     style: TextStyle(color: c.muted, fontSize: 12),
                   ),
                   const SizedBox(height: 6),
@@ -499,7 +537,9 @@ class _LoginScreenState extends State<LoginScreen>
                         onTap: () => _openLegalDoc(LegalDocType.terms),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           child: Text(
                             'شروط الاستخدام',
                             style: TextStyle(
@@ -516,7 +556,9 @@ class _LoginScreenState extends State<LoginScreen>
                         onTap: () => _openLegalDoc(LegalDocType.privacy),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           child: Text(
                             'سياسة الخصوصية',
                             style: TextStyle(

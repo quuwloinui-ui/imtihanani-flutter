@@ -1,6 +1,6 @@
 import '../../core/l10n/app_strings.dart';
 import '../../repositories/grading_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../core/utils/formatters.dart';

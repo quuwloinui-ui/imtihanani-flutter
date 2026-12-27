@@ -1,3 +1,5 @@
+import 'package:imtihanani/core/utils/app_log.dart';
+
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -10,10 +12,8 @@ import '../../repositories/quiz_repository.dart';
 import '../../services/srs_service.dart';
 
 class BookletQaController extends ChangeNotifier {
-  BookletQaController({
-    required this.onMessage,
-    QuizRepository? repository,
-  }) : _repository = repository ?? QuizRepository.instance;
+  BookletQaController({required this.onMessage, QuizRepository? repository})
+    : _repository = repository ?? QuizRepository.instance;
 
   final void Function(String message, {bool isError}) onMessage;
   final QuizRepository _repository;
@@ -91,8 +91,8 @@ class BookletQaController extends ChangeNotifier {
 
   BankQuestionModel? get currentQuestion =>
       (currentIndex >= 0 && currentIndex < questions.length)
-          ? questions[currentIndex]
-          : null;
+      ? questions[currentIndex]
+      : null;
 
   bool isQuestionAnswered(String id) =>
       gradedResults.containsKey(id) || revealed[id] == true;
@@ -183,7 +183,10 @@ class BookletQaController extends ChangeNotifier {
     if (checking || isQuestionAnswered(q.id)) return;
     pickedOpt[q.id] = optionIndex;
     if (LocalBankExporter.isLocalQuestionId(q.id)) {
-      _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, choice: optionIndex));
+      _applyGradeResult(
+        q.id,
+        LocalBankExporter.gradeLocalBankAnswer(q, choice: optionIndex),
+      );
       _notify();
       return;
     }
@@ -205,8 +208,8 @@ class BookletQaController extends ChangeNotifier {
         'feedback': q.modelAnswer.isNotEmpty
             ? q.modelAnswer
             : (q.correctIndex >= 0 && q.correctIndex < q.options.length
-                ? 'الإجابة الصحيحة: ${q.options[q.correctIndex]}'
-                : 'تم تسجيل إجابتك'),
+                  ? 'الإجابة الصحيحة: ${q.options[q.correctIndex]}'
+                  : 'تم تسجيل إجابتك'),
         'correctIndex': q.correctIndex,
       });
     } finally {
@@ -228,8 +231,8 @@ class BookletQaController extends ChangeNotifier {
     final realAns = q.modelAnswer.trim().isNotEmpty
         ? q.modelAnswer.trim()
         : (q.correctIndex >= 0 && q.correctIndex < q.options.length
-            ? q.options[q.correctIndex]
-            : statementText);
+              ? q.options[q.correctIndex]
+              : statementText);
     final feedback = ok
         ? 'إجابة صحيحة! ${statementIsTrue ? "العبارة مطابقة للمنهج" : "العبارة المعروضة كانت خاطئة"} — الجواب النموذجي: $realAns'
         : 'إجابة خاطئة. ${statementIsTrue ? "العبارة المعروضة صحيحة" : "العبارة المعروضة خاطئة"} — الجواب النموذجي: $realAns';
@@ -249,8 +252,12 @@ class BookletQaController extends ChangeNotifier {
       return;
     }
     if (checking || isQuestionAnswered(q.id)) return;
-    if (LocalBankExporter.isLocalQuestionId(q.id) || q.modelAnswer.trim().isNotEmpty) {
-      _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: trimmed));
+    if (LocalBankExporter.isLocalQuestionId(q.id) ||
+        q.modelAnswer.trim().isNotEmpty) {
+      _applyGradeResult(
+        q.id,
+        LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: trimmed),
+      );
       _notify();
       return;
     }
@@ -275,8 +282,12 @@ class BookletQaController extends ChangeNotifier {
 
   Future<void> giveUpSolo(BankQuestionModel q) async {
     if (checking || isQuestionAnswered(q.id)) return;
-    if (LocalBankExporter.isLocalQuestionId(q.id) || q.modelAnswer.trim().isNotEmpty) {
-      _applyGradeResult(q.id, LocalBankExporter.gradeLocalBankAnswer(q, giveUp: true));
+    if (LocalBankExporter.isLocalQuestionId(q.id) ||
+        q.modelAnswer.trim().isNotEmpty) {
+      _applyGradeResult(
+        q.id,
+        LocalBankExporter.gradeLocalBankAnswer(q, giveUp: true),
+      );
       _notify();
       return;
     }
@@ -312,7 +323,9 @@ class BookletQaController extends ChangeNotifier {
       final idx = questions.indexWhere((x) => x.id == qId);
       if (idx >= 0) {
         final copy = questions[idx];
-        final insertAt = (idx + 3 < questions.length) ? idx + 3 : questions.length;
+        final insertAt = (idx + 3 < questions.length)
+            ? idx + 3
+            : questions.length;
         if (!questions.sublist(idx + 1).any((x) => x.id == qId)) {
           questions.insert(insertAt, copy);
         }
@@ -342,10 +355,10 @@ class BookletQaController extends ChangeNotifier {
     final shownAns = q.modelAnswer.trim().isNotEmpty
         ? q.modelAnswer.trim()
         : (q.options.isNotEmpty &&
-                q.correctIndex >= 0 &&
-                q.correctIndex < q.options.length
-            ? q.options[q.correctIndex]
-            : 'تمت المراجعة');
+                  q.correctIndex >= 0 &&
+                  q.correctIndex < q.options.length
+              ? q.options[q.correctIndex]
+              : 'تمت المراجعة');
     final pts = rating == 4
         ? q.points
         : (rating == 3 ? (q.points * 0.8).round() : 0);
@@ -372,7 +385,9 @@ class BookletQaController extends ChangeNotifier {
       final idx = questions.indexWhere((x) => x.id == q.id);
       if (idx >= 0) {
         final copy = questions[idx];
-        final insertAt = (idx + 3 < questions.length) ? idx + 3 : questions.length;
+        final insertAt = (idx + 3 < questions.length)
+            ? idx + 3
+            : questions.length;
         if (!questions.sublist(idx + 1).any((x) => x.id == q.id)) {
           questions.insert(insertAt, copy);
         }
@@ -469,7 +484,8 @@ class BookletQaController extends ChangeNotifier {
     _applyMeta(res);
     final localCounts = LocalBankExporter.countsBySubject();
     for (final entry in localCounts.entries) {
-      countsBySubject[entry.key] = (countsBySubject[entry.key] ?? 0) + entry.value;
+      countsBySubject[entry.key] =
+          (countsBySubject[entry.key] ?? 0) + entry.value;
     }
     final localChapters = LocalBankExporter.chaptersForSubject(
       selectedSubject == 'الكل' ? null : selectedSubject,
@@ -519,8 +535,9 @@ class BookletQaController extends ChangeNotifier {
       );
     }
     if (res['chapters'] is List) {
-      serverChapters =
-          (res['chapters'] as List).map((e) => e.toString()).toList();
+      serverChapters = (res['chapters'] as List)
+          .map((e) => e.toString())
+          .toList();
     }
     if (res['maxPerSubject'] is num) {
       maxPerSubject = (res['maxPerSubject'] as num).toInt();
@@ -538,8 +555,10 @@ class BookletQaController extends ChangeNotifier {
       return false;
     }
     if (remainingForSubject(uploadSubject) <= 0) {
-      onMessage('وصلت مادة $uploadSubject للحد الأقصى ($maxPerSubject سؤال)',
-          isError: true);
+      onMessage(
+        'وصلت مادة $uploadSubject للحد الأقصى ($maxPerSubject سؤال)',
+        isError: true,
+      );
       return false;
     }
     extracting = true;
@@ -552,7 +571,8 @@ class BookletQaController extends ChangeNotifier {
         const maxChunkBytes = 1800 * 1024; // ~1.8 MB per Worker request
         final totalLen = pdfBytes!.length;
         if (totalLen <= maxChunkBytes) {
-          uploadProgressText = 'جارٍ تحليل الملزمة وتقسيمها إلى فصول والأنماط الأربعة…';
+          uploadProgressText =
+              'جارٍ تحليل الملزمة وتقسيمها إلى فصول والأنماط الأربعة…';
           _notify();
           final res = await _repository.generateFromBooklet({
             'subject': uploadSubject,
@@ -563,7 +583,8 @@ class BookletQaController extends ChangeNotifier {
             'pdfBase64': base64Encode(pdfBytes!),
             if (text.trim().isNotEmpty) 'text': text.trim(),
           });
-          totalSaved += (res['savedCount'] as num?)?.toInt() ??
+          totalSaved +=
+              (res['savedCount'] as num?)?.toInt() ??
               ((res['questions'] as List?)?.length ?? 0);
         } else {
           // للملازم الكبيرة (مثل 300-400 ميغا): نقسم الملف على دفعات موزعة بالتساوي على فصول الملزمة
@@ -590,10 +611,11 @@ class BookletQaController extends ChangeNotifier {
                 'autoSplit': true,
                 'pdfBase64': base64Encode(slice),
               });
-              totalSaved += (res['savedCount'] as num?)?.toInt() ??
+              totalSaved +=
+                  (res['savedCount'] as num?)?.toInt() ??
                   ((res['questions'] as List?)?.length ?? 0);
-            } catch (_) {
-              // نكمل الأجزاء الأخرى إذا تعذر جزء ثنائي معزول
+            } catch (error, stack) {
+              AppLog.error('booklet_qa_controller', error, stack);
             }
           }
         }
@@ -602,10 +624,15 @@ class BookletQaController extends ChangeNotifier {
         const chunkChars = 12000;
         final chunks = <String>[];
         for (int i = 0; i < rawText.length; i += chunkChars) {
-          chunks.add(rawText.substring(i, math.min(i + chunkChars, rawText.length)));
+          chunks.add(
+            rawText.substring(i, math.min(i + chunkChars, rawText.length)),
+          );
           if (chunks.length >= 8) break;
         }
-        final perChunkCount = math.max(6, (extractCount / chunks.length).ceil());
+        final perChunkCount = math.max(
+          6,
+          (extractCount / chunks.length).ceil(),
+        );
         for (int i = 0; i < chunks.length; i++) {
           if (_disposed) return false;
           uploadProgressText =
@@ -619,7 +646,8 @@ class BookletQaController extends ChangeNotifier {
             'autoSplit': true,
             'text': chunks[i],
           });
-          totalSaved += (res['savedCount'] as num?)?.toInt() ??
+          totalSaved +=
+              (res['savedCount'] as num?)?.toInt() ??
               ((res['questions'] as List?)?.length ?? 0);
         }
       }
@@ -629,7 +657,8 @@ class BookletQaController extends ChangeNotifier {
       pdfName = null;
       uploadProgressText = null;
       onMessage(
-          'تم استخراج وحفظ $totalSaved سؤال (بالأنماط الأربعة والفصول) في بنك $uploadSubject! 🎉');
+        'تم استخراج وحفظ $totalSaved سؤال (بالأنماط الأربعة والفصول) في بنك $uploadSubject! 🎉',
+      );
       await load();
       return true;
     } catch (e) {
@@ -691,9 +720,12 @@ class BookletQaController extends ChangeNotifier {
     final removedItem = removedIdx >= 0 ? questions[removedIdx] : null;
     if (removedIdx >= 0) {
       questions.removeWhere((q) => q.id == id);
-      if (removedItem != null && countsBySubject.containsKey(removedItem.subject)) {
-        countsBySubject[removedItem.subject] =
-            math.max(0, (countsBySubject[removedItem.subject] ?? 1) - 1);
+      if (removedItem != null &&
+          countsBySubject.containsKey(removedItem.subject)) {
+        countsBySubject[removedItem.subject] = math.max(
+          0,
+          (countsBySubject[removedItem.subject] ?? 1) - 1,
+        );
       }
       if (totalFiltered > 0) totalFiltered--;
       if (currentIndex >= questions.length && questions.isNotEmpty) {

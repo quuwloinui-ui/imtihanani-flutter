@@ -1,9 +1,13 @@
+import '../question_bank_gate.dart';
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../../core/navigation/app_nav.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
@@ -95,8 +99,9 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
   Future<void> _captureAndShare(BuildContext sheetContext) async {
     setState(() => _sharing = true);
     try {
-      final boundary = _shareCardKey.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
+      final boundary =
+          _shareCardKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
       if (boundary == null) {
         throw StateError('تعذّر التقاط البطاقة');
       }
@@ -112,10 +117,9 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
         name: 'dream_radar_2027.png',
       );
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
-      await Share.shareXFiles(
-        [xFile],
-        text: 'تقدّمي في رادار حلمك — منصة امتحاناني 🎓✨',
-      );
+      await Share.shareXFiles([
+        xFile,
+      ], text: 'تقدّمي في رادار حلمك — منصة امتحاناتي 🎓✨');
     } catch (e, st) {
       AppLog.error('dream_radar_share', e, st);
       if (mounted) {
@@ -131,7 +135,7 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
       context,
       Scaffold(
         appBar: AppBar(title: const Text('الملازم س&ج')),
-        body: const BookletQaScreen(),
+        body: const QuestionBankGate(BookletQaScreen()),
       ),
     );
   }
@@ -179,14 +183,8 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
             decoration: BoxDecoration(
               gradient: c.heroGradient,
               borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: c.gold.withValues(alpha: 0.5)),
-              boxShadow: [
-                BoxShadow(
-                  color: c.primary.withValues(alpha: 0.24),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+              border: Border.all(color: c.line, width: .5),
+              boxShadow: c.shadows,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,17 +193,19 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
+                        color: c.primarySoft,
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Text(
                         qualified
                             ? '✦ مؤهل للقبول المركزي'
                             : '✦ متبقي ${gap.toStringAsFixed(1)}% عن الهدف',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: c.text,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -214,20 +214,21 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
                     const Spacer(),
                     TextButton.icon(
                       onPressed: () => _openCollegePicker(radar),
-                      icon: const Icon(Icons.tune_rounded,
-                          size: 16, color: Colors.white),
-                      label: const Text(
+                      icon: Icon(Icons.tune_rounded, size: 16, color: c.text),
+                      label: Text(
                         'تغيير الهدف',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: c.text,
                           fontWeight: FontWeight.w700,
                           fontSize: 12.5,
                         ),
                       ),
                       style: TextButton.styleFrom(
-                        backgroundColor: Colors.white.withValues(alpha: 0.14),
+                        backgroundColor: c.primarySoft,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(99),
                         ),
@@ -252,10 +253,10 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
                             radar.customTarget != null
                                 ? 'هدفك المخصص'
                                 : radar.selectedCollege.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white,
+                              color: c.text,
                             ),
                           ),
                           const SizedBox(height: 3),
@@ -263,20 +264,14 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
                             radar.customTarget != null
                                 ? 'معدل القبول المطلوب: ${target.toStringAsFixed(1)}%'
                                 : '${radar.selectedCollege.university} · ${target.toStringAsFixed(1)}%',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.white.withValues(alpha: 0.88),
-                            ),
+                            style: TextStyle(fontSize: 13, color: c.muted),
                           ),
                           const SizedBox(height: 10),
                           Text(
                             qualified
                                 ? 'أداؤك الحالي يتجاوز معدل القبول بـ ${(predicted - target).toStringAsFixed(1)}%'
                                 : 'رفع ${diagnostics.isNotEmpty ? diagnostics.first.subject : "أضعف مادة"} يقربك فوراً من حلمك',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.white.withValues(alpha: 0.85),
-                            ),
+                            style: TextStyle(fontSize: 12, color: c.muted),
                           ),
                         ],
                       ),
@@ -289,14 +284,9 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
                   icon: const Icon(Icons.auto_awesome_rounded, size: 18),
                   label: const Text('شارك بطاقة حلمك'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white.withValues(alpha: 0.18),
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(double.infinity, 44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.28)),
-                    ),
+                    backgroundColor: c.text,
+                    foregroundColor: c.surface,
+                    minimumSize: const Size(double.infinity, 46),
                   ),
                 ),
               ],
@@ -313,84 +303,92 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
             color: c.no,
           ),
           const SizedBox(height: 8),
-          ...diagnostics.map((d) => Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            d.subject,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: c.text,
-                            ),
+          ...diagnostics.map(
+            (d) => Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          d.subject,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: c.text,
                           ),
-                          const SizedBox(width: 8),
-                          StatusTag(
-                            '${d.currentScore.toStringAsFixed(0)}%',
-                            tone: d.currentScore >= target
-                                ? TagTone.green
-                                : TagTone.orange,
-                          ),
-                          const Spacer(),
-                          if (d.averageImpact > 0.1)
-                            StatusTag(
-                              'يكلفك −${d.averageImpact.toStringAsFixed(1)}% من المعدل',
-                              tone: TagTone.red,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'التركيز الوزاري: ${d.keyChapter}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: c.primary,
                         ),
+                        const SizedBox(width: 8),
+                        StatusTag(
+                          '${d.currentScore.toStringAsFixed(0)}%',
+                          tone: d.currentScore >= target
+                              ? TagTone.green
+                              : TagTone.orange,
+                        ),
+                        const Spacer(),
+                        if (d.averageImpact > 0.1)
+                          StatusTag(
+                            'يكلفك −${d.averageImpact.toStringAsFixed(1)}% من المعدل',
+                            tone: TagTone.red,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'التركيز الوزاري: ${d.keyChapter}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: c.primary,
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        d.tip,
-                        style: TextStyle(fontSize: 12.5, color: c.muted),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _openBookletQa,
-                              icon: const Icon(Icons.menu_book_rounded, size: 17),
-                              label: const Text('راجع في الملازم',
-                                  style: TextStyle(fontSize: 12.5)),
-                              style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 38),
-                              ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      d.tip,
+                      style: TextStyle(fontSize: 12.5, color: c.muted),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _openBookletQa,
+                            icon: const Icon(Icons.menu_book_rounded, size: 17),
+                            label: const Text(
+                              'راجع في الملازم',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 38),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: _openAiAssistant,
-                              icon: const Icon(Icons.auto_awesome_rounded,
-                                  size: 17),
-                              label: const Text('اسأل المساعد',
-                                  style: TextStyle(fontSize: 12.5)),
-                              style: ElevatedButton.styleFrom(
-                                minimumSize: const Size(0, 38),
-                              ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: _openAiAssistant,
+                            icon: const Icon(
+                              Icons.auto_awesome_rounded,
+                              size: 17,
+                            ),
+                            label: const Text(
+                              'اسأل المساعد',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 38),
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              )),
+              ),
+            ),
+          ),
 
           const SizedBox(height: 18),
 
@@ -462,16 +460,15 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
                           data: SliderTheme.of(context).copyWith(
                             trackHeight: 4,
                             thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 7),
+                              enabledThumbRadius: 7,
+                            ),
                           ),
                           child: Slider(
                             value: entry.score.clamp(0.0, 100.0),
                             min: 50,
                             max: 100,
                             divisions: 50,
-                            activeColor: entry.score >= target
-                                ? c.ok
-                                : c.gold,
+                            activeColor: entry.score >= target ? c.ok : c.gold,
                             inactiveColor: c.border,
                             onChanged: (v) =>
                                 radar.setSubjectScore(entry.subject, v),
@@ -511,8 +508,9 @@ class _DreamRadarScreenState extends State<DreamRadarScreen> {
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: task.done ? c.muted : c.text,
-                        decoration:
-                            task.done ? TextDecoration.lineThrough : null,
+                        decoration: task.done
+                            ? TextDecoration.lineThrough
+                            : null,
                       ),
                     ),
                     subtitle: Text(
@@ -562,10 +560,7 @@ class _SectionTitle extends StatelessWidget {
                   color: c.text,
                 ),
               ),
-              Text(
-                subtitle,
-                style: TextStyle(fontSize: 12, color: c.muted),
-              ),
+              Text(subtitle, style: TextStyle(fontSize: 12, color: c.muted)),
             ],
           ),
         ),
@@ -604,8 +599,8 @@ class _DreamGauge extends StatelessWidget {
                 children: [
                   Text(
                     '${predicted.toStringAsFixed(1)}%',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 17.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -613,7 +608,7 @@ class _DreamGauge extends StatelessWidget {
                   Text(
                     'المتوقع',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontSize: 10.5,
                     ),
                   ),
@@ -640,7 +635,7 @@ class _GaugePainter extends CustomPainter {
     final radius = (math.min(size.width, size.height) - stroke) / 2;
 
     final track = Paint()
-      ..color = Colors.white.withValues(alpha: 0.18)
+      ..color = gold.withValues(alpha: .15)
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
 
@@ -782,13 +777,16 @@ class _CollegePickerSheetState extends State<_CollegePickerSheet> {
               itemCount: items.length,
               itemBuilder: (context, idx) {
                 final item = items[idx];
-                final selected = widget.radar.customTarget == null &&
+                final selected =
+                    widget.radar.customTarget == null &&
                     widget.radar.selectedCollege.id == item.id;
                 return Card(
                   color: selected ? c.primarySoft : c.bg,
                   child: ListTile(
-                    leading: Icon(item.icon,
-                        color: selected ? c.primary : c.gold),
+                    leading: Icon(
+                      item.icon,
+                      color: selected ? c.primary : c.gold,
+                    ),
                     title: Text(
                       item.name,
                       style: TextStyle(
@@ -887,7 +885,7 @@ class _ShareableDreamCard extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: colors.heroGradient,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: colors.gold, width: 1.5),
+        border: Border.all(color: colors.line, width: .5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -896,18 +894,20 @@ class _ShareableDreamCard extends StatelessWidget {
             children: [
               Icon(Icons.radar_rounded, color: colors.gold, size: 22),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 'رادار حلمك · دفعة 2027',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: colors.text,
                   fontWeight: FontWeight.w800,
                   fontSize: 14,
                 ),
               ),
               const Spacer(),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
                   color: colors.gold.withValues(alpha: 0.25),
                   borderRadius: BorderRadius.circular(99),
@@ -915,8 +915,8 @@ class _ShareableDreamCard extends StatelessWidget {
                 ),
                 child: Text(
                   'الجاهزية ${readiness.toStringAsFixed(0)}%',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: colors.text,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -929,8 +929,8 @@ class _ShareableDreamCard extends StatelessWidget {
             radar.customTarget != null
                 ? 'هدفي: معدل ${target.toStringAsFixed(1)}%'
                 : 'هدفي: ${radar.selectedCollege.name}',
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: colors.text,
               fontSize: 19,
               fontWeight: FontWeight.w800,
             ),
@@ -938,20 +938,14 @@ class _ShareableDreamCard extends StatelessWidget {
           if (radar.customTarget == null)
             Text(
               '${radar.selectedCollege.university} (${target.toStringAsFixed(1)}%)',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.85),
-                fontSize: 13,
-              ),
+              style: TextStyle(color: colors.muted, fontSize: 13),
             ),
           const SizedBox(height: 14),
           Row(
             children: [
               Text(
                 'المعدل المتوقع حالياً: ',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.88),
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: colors.muted, fontSize: 13),
               ),
               Text(
                 '${predicted.toStringAsFixed(1)}%',
@@ -969,17 +963,14 @@ class _ShareableDreamCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: target > 0 ? (predicted / target).clamp(0.0, 1.0) : 0.0,
               minHeight: 8,
-              backgroundColor: Colors.white.withValues(alpha: 0.2),
+              backgroundColor: colors.muted,
               valueColor: AlwaysStoppedAnimation<Color>(colors.gold),
             ),
           ),
           const SizedBox(height: 12),
           Text(
-            'منصة امتحاناني · خطوة بخطوة نحو القبول المركزي 🎓',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.78),
-              fontSize: 11,
-            ),
+            'منصة امتحاناتي · خطوة بخطوة نحو القبول المركزي 🎓',
+            style: TextStyle(color: colors.muted, fontSize: 11),
           ),
         ],
       ),

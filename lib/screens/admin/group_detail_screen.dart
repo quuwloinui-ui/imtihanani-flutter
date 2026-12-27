@@ -1,6 +1,6 @@
 import '../../core/l10n/app_strings.dart';
 import '../../repositories/group_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
@@ -180,7 +180,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     if (isAdm) ...[
                       const SizedBox(height: 10),
                       DropdownButtonFormField<String>(
-                        value: _classId,
+                        initialValue: _classId,
                         decoration:
                             const InputDecoration(labelText: 'الصف الدراسي'),
                         items: [
@@ -193,7 +193,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                       ),
                       const SizedBox(height: 10),
                       DropdownButtonFormField<String>(
-                        value: _subjectId,
+                        initialValue: _subjectId,
                         decoration: const InputDecoration(labelText: 'المادة'),
                         items: [
                           const DropdownMenuItem(

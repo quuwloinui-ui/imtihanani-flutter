@@ -2,7 +2,7 @@ import 'dart:io' show File;
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../models/quiz_model.dart';
@@ -65,7 +65,7 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                         style: TextStyle(fontSize: 11.5)),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
-                      value: bookletSubject,
+                      initialValue: bookletSubject,
                       items: AppConstants.iraqi6thSubjects
                           .map((sub) =>
                               DropdownMenuItem(value: sub, child: Text(sub)))
@@ -94,12 +94,13 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                             (file.path != null
                                 ? await File(file.path!).readAsBytes()
                                 : null);
+                        if (!ctx.mounted) return;
                         if (bytes == null) {
                           showAppToast(ctx, 'تعذّر قراءة الملف', isError: true);
                           return;
                         }
-                        showAppToast(
-                            ctx, 'جارٍ قراءة الملزمة وتوليد الأسئلة بالأنماط الأربعة…');
+                        showAppToast(ctx,
+                            'جارٍ قراءة الملزمة وتوليد الأسئلة بالأنماط الأربعة…');
                         try {
                           final isPdf =
                               (file.extension ?? '').toLowerCase() == 'pdf';
@@ -173,12 +174,13 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                   style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: qType,
+                initialValue: qType,
                 isDense: true,
                 decoration: const InputDecoration(
                     labelText: 'نمط السؤال', isDense: true),
                 items: const [
-                  DropdownMenuItem(value: 'mcq', child: Text('اختيار من متعدد')),
+                  DropdownMenuItem(
+                      value: 'mcq', child: Text('اختيار من متعدد')),
                   DropdownMenuItem(value: 'tf', child: Text('صح أو خطأ')),
                   DropdownMenuItem(value: 'fill', child: Text('ملء الفراغ')),
                   DropdownMenuItem(value: 'written', child: Text('سؤال مقالي')),
@@ -194,47 +196,49 @@ Future<bool?> showCreateQuizDialog(BuildContext context) async {
                   decoration: const InputDecoration(labelText: 'نص السؤال')),
               const SizedBox(height: 6),
               if (qType == 'mcq')
-                for (int i = 0; i < 4; i++) ...[
-                  Row(
-                    children: [
-                      Radio<int>(
-                        value: i,
-                        groupValue: correctIdx,
-                        onChanged: (v) => setS(() => correctIdx = v ?? 0),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          controller: optCtrls[i],
-                          decoration:
-                              InputDecoration(labelText: 'الخيار ${i + 1}'),
+                RadioGroup<int>(
+                    groupValue: correctIdx,
+                    onChanged: (v) => setS(() => correctIdx = v ?? 0),
+                    child: Column(children: [
+                      for (int i = 0; i < 4; i++) ...[
+                        Row(
+                          children: [
+                            Radio<int>(
+                              value: i,
+                            ),
+                            Expanded(
+                              child: TextField(
+                                controller: optCtrls[i],
+                                decoration: InputDecoration(
+                                    labelText: 'الخيار ${i + 1}'),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                ]
+                      ]
+                    ]))
               else if (qType == 'tf')
-                Row(
-                  children: [
-                    Expanded(
-                      child: RadioListTile<int>(
-                        value: 0,
-                        groupValue: correctIdx,
-                        title: const Text('صح'),
-                        contentPadding: EdgeInsets.zero,
-                        onChanged: (v) => setS(() => correctIdx = v ?? 0),
-                      ),
-                    ),
-                    Expanded(
-                      child: RadioListTile<int>(
-                        value: 1,
-                        groupValue: correctIdx,
-                        title: const Text('خطأ'),
-                        contentPadding: EdgeInsets.zero,
-                        onChanged: (v) => setS(() => correctIdx = v ?? 1),
-                      ),
-                    ),
-                  ],
-                )
+                RadioGroup<int>(
+                    groupValue: correctIdx,
+                    onChanged: (v) => setS(() => correctIdx = v ?? 0),
+                    child: const Row(
+                      children: [
+                        Expanded(
+                          child: RadioListTile<int>(
+                            value: 0,
+                            title: Text('صح'),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                        Expanded(
+                          child: RadioListTile<int>(
+                            value: 1,
+                            title: Text('خطأ'),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ],
+                    ))
               else
                 TextField(
                   controller: modelAnsCtrl,

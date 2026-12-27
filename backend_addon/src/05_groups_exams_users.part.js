@@ -10,17 +10,75 @@ const metaNorm = (x) => ({ id: x.id, name: String(x.name || "").trim().slice(0, 
 async function classes(env) { return memo("classes", 30000, () => fq(env, "cl", null, 500).then((L) => L.map(metaNorm).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "ar"))), true); }
 async function subjects(env) { return memo("subjects", 30000, () => fq(env, "sb", null, 500).then((L) => L.map(metaNorm).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "ar"))), true); }
 async function metaExists(env, col, id) { return !id || !!(await fget(env, col, id, ["name"])); }
-const exG = (e) => (Array.isArray(e.gids) ? e.gids.filter(Boolean) : []); // مجموعات الامتحان: فارغة = موحّد لكل المجموعات
-const exFor = (e, gs) => { const x = exG(e); return !x.length || hit(x, gs); };
-async function stuG(env, A) { const u = await memo("ug:" + A.c, 30000, () => fget(env, "usr", A.c)); return sg(u); }
-// الامتحانات التي يراها هذا المستخدم: المدير/النائب كلها، والبقية الموحّدة + امتحانات مجموعاتهم
-async function examsFor(env, A) {
-  const L = await exams(env);
-  if (ADM.includes(A.r)) return L;
-  const gs = A.r === "student" ? await stuG(env, A) : await myGroupIds(env, A);
-  return L.filter((e) => exFor(e, gs));
+const exG = (e) => Array.isArray(e.gids) && e.gids.length ? e.gids : (e.gid ? [e.gid] : []);
+const exFor = (e, gs) => {
+  if (e.gids != null && !Array.isArray(e.gids)) return false;
+  const targets = exG(e);
+  return !targets.length || targets.some(g => !!g && gs.includes(g));
+};
+async function stuG(env, A) {
+  const user = await fget(env, "usr", A.c, ["role", "locked", "gid", "gids"]);
+  if (!user || user.role !== "student" || isLocked(user)) throw new Error("Student unavailable");
+  return sg(user);
 }
-const examGet = async (env, A, id) => (await examsFor(env, A)).find((x) => x.id === id);
+// Read current grants for confidential data, independently of the directory cache.
+async function examScope(env, A) {
+  if (ADM.includes(A.r)) return null;
+  if (A.r === "student") return stuG(env, A);
+  const field = {grader:"graders", assistant:"assts", teacher:"teachers", group_admin:"admins"}[A.r];
+  if (!field) return [];
+  const mine = (await shareCurrentRead("groupsLive",()=>fq(env,"gp",null,300))).map(gNorm).filter(g => g[field].includes(A.c));
+  const flag = A.r === "grader" ? "canGrade" : A.r === "assistant" ? "canMonitor" : null;
+  if (!flag) return mine.map(g => g.id);
+  const grants = await fbatchGet(env,"asgn",mine.map(g=>g.id+"__"+A.c),undefined,true);
+  const byId = new Map(grants.map(doc=>[doc.id,doc]));
+  const allowed = mine.map(g => {
+    const grant = byId.get(g.id+"__"+A.c);
+    return !grant || ((!grant.role || grant.role === A.r) && grant[flag] !== false && grant.active !== false);
+  });
+  return mine.filter((g,i) => allowed[i]).map(g => g.id);
+}
+function inExamScope(A, ex, gs) {
+  if (gs === null) return true;
+  if (!exFor(ex, gs)) return false;
+  if (A.r === "grader" && ex.grd && ex.grd !== A.c) return false;
+  return A.r === "student" || gs.length > 0 || (A.r === "grader" && !exG(ex).length && !ex.grd);
+}
+async function examsFor(env, A, currentGroups = undefined) {
+  const [list, gs] = await Promise.all([memo("examFlight",0,()=>fq(env, "exm", null, 500)), currentGroups ?? examScope(env, A)]);
+  return list.filter(e => inExamScope(A, e, gs)).sort((a,b) => a.start - b.start);
+}
+async function examGet(env, A, id) {
+  if (!id || String(id).includes("/") || String(id).includes("__")) return null;
+  const e = await fget(env, "exm", id);
+  return e && inExamScope(A, e, await examScope(env, A)) ? e : null;
+}
+function examFinished(e, now) {
+  return e.ended === true || now > Number(e.start) + Number(e.mins) * 60000 + GRACE;
+}
+function studentExam(e, now) {
+  const {id,title,start,mins,ended,pub} = e;
+  return {id,title,start,mins,ended,pub,gids:exG(e),
+    qs:(e.qs || []).map(({n,max}) => ({n,max})),
+    qimgs:now >= e.start ? e.qimgs || [] : [],
+    aimgs:examFinished(e, now) ? e.aimgs || [] : []};
+}
+function paperInScope(A, ex, u, gs) {
+  if (!u || u.role !== "student" || !exFor(ex, sg(u))) return false;
+  if (A.r === "student") return A.c === u.id;
+  if (gs === null) return true;
+  if (A.r === "grader") {
+    if ((u.grd && u.grd !== A.c) || (ex.grd && ex.grd !== A.c)) return false;
+    if (!exG(ex).length && !sg(u).length) return u.grd === A.c;
+  }
+  return sg(u).some(g => gs.includes(g) && (!exG(ex).length || exG(ex).includes(g)));
+}
+async function studentsForExam(env, A, ex) {
+  const [users, gs] = await Promise.all([
+    fq(env, "usr", [["role","student"]], 20000, false, USEL), examScope(env, A)
+  ]);
+  return users.filter(u => paperInScope(A, ex, u, gs));
+}
 // المدرس يعدّل/يدير فقط الامتحانات الخاصة بمجموعاته (غير الموحدة)
 async function canEditEx(env, A, ex) {
   if (ADM.includes(A.r)) return true;
@@ -42,7 +100,7 @@ async function attachTo(env, gids, code, field) { // إضافة مستخدم (م
 async function exams(env) {
   return memo("exams", 10000, async () => (await fq(env, "exm", null, 500)).sort((a, b) => a.start - b.start));
 }
-const isOpen = (e, now) => !e.ended && now >= e.start && now <= e.start + e.mins * 60000 + GRACE;
+const isOpen = (e, now) => now >= Number(e.start) && now <= Number(e.start) + Number(e.mins) * 60000 + GRACE && !e.ended;
 function cleanExam(b, id) {
   const qs = (Array.isArray(b.qs) ? b.qs : []).slice(0, 60).map((q, i) => ({ n: String(q.n || "س" + (i + 1)).slice(0, 30), max: Math.max(0, Math.min(1000, Number(q.max) || 0)) }));
   return { id, gids: cleanG(b.gids), by: String(b.by || ""), title: String(b.title || "امتحان").slice(0, 120), start: Number(b.start) || Date.now(), mins: Math.max(1, Math.min(1440, Number(b.mins) || 60)), qs, ended: !!b.ended, pub: !!b.pub, qimgs: Array.isArray(b.qimgs) ? b.qimgs : [], aimgs: Array.isArray(b.aimgs) ? b.aimgs : [] };
@@ -53,7 +111,7 @@ const USEL = ["code", "name", "role", "grd", "gid", "gids", "prov", "pph", "sph"
 async function allStudents(env) { return memo("stu", 60000, () => fq(env, "usr", [["role", "student"]], 20000, false, USEL), true); }
 async function groups(env) { return memo("gps", 30000, async () => (await fq(env, "gp", null, 300)).map(gNorm), true); }
 async function myGroupIds(env, A) {
-  const g = await groups(env);
+  const g = (await shareCurrentRead("groupsLive",()=>fq(env,"gp",null,300))).map(gNorm);
   if (ADM.includes(A.r)) return g.map((x) => x.id);
   if (A.r === "teacher") return g.filter((x) => x.teachers.includes(A.c)).map((x) => x.id);
   if (A.r === "group_admin") return g.filter((x) => x.admins.includes(A.c)).map((x) => x.id);
@@ -62,10 +120,9 @@ async function myGroupIds(env, A) {
 async function usersOf(env, A, role) {
   if (role === "student") {
     if (ADM.includes(A.r)) return allStudents(env);
-    return memo("stu:" + A.c, 30000, async () => { // يُشتق من قائمة الطلاب العامة المخزّنة بدل استعلامات خاصة بكل مصحح (كانت تكرر قراءة الأسماء)
-      const ids = await myGroupIds(env, A);
-      return (await allStudents(env)).filter((u) => hit(sg(u), ids) || (A.r === "grader" && u.grd === A.c));
-    });
+    const [ids,users] = await Promise.all([examScope(env,A),
+      shareCurrentRead("roster:student",()=>fq(env,"usr",[["role","student"]],20000,false,USEL))]);
+    return users.filter(u=>hit(sg(u),ids) || (A.r==="grader" && u.grd===A.c));
   }
   return memo("usr:" + role, 30000, () => fq(env, "usr", [["role", role]], 500), true);
 }
@@ -81,19 +138,7 @@ async function syncMembershipBatch(env, entries, by) {
 }
 async function syncMemberships(env, code, before, after, by) { return syncMembershipBatch(env, [{ code, before, after }], by); }
 async function canGradeSubmission(env, A, exam, code) {
-  if (A.r !== "grader") return false;
-  const u = await fget(env, "usr", code); if (!u || u.role !== "student") return false;
-  const ex = await examGet(env, A, exam); if (!ex) return false;
-  if (u.grd === A.c) return true;
-  const stuGroups = sg(u);
-  const gs = exG(ex).length ? exG(ex).filter((g) => stuGroups.includes(g)) : stuGroups;
-  const gl = await groups(env);
-  for (const gid of gs) {
-    const g = gl.find((x) => x.id === gid); if (!g || !g.graders.includes(A.c)) continue;
-    const a = await fget(env, "asgn", gid + "__" + A.c, ["canGrade"]);
-    if (!a || a.canGrade !== false) return true;
-  }
-  return false;
+  return A.r === "grader" && await canSeeSubmission(env, A, exam, code);
 }
 async function canMonitorSubmission(env, A, code) {
   if (A.r !== "assistant") return false;

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -165,7 +165,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
                   child: Column(
                     children: [
                       DropdownButtonFormField<String>(
-                        value: _ctrl.groupFilter,
+                        initialValue: _ctrl.groupFilter,
                         items: [
                           const DropdownMenuItem(
                               value: '', child: Text('كل المجموعات')),

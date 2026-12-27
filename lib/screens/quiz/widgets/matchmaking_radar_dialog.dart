@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/utils/app_log.dart';
@@ -54,7 +54,7 @@ class MatchmakingRadarDialogState extends State<MatchmakingRadarDialog> {
             Map<String, dynamic>.from(res['challenge']));
         Navigator.pop(context, ch);
       } else if (res['expired'] == true) {
-        _timeoutCancel();
+        unawaited(_timeoutCancel());
       }
     } catch (e, st) {
       AppLog.error('matchmaking.check', e, st);

@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -18,14 +19,17 @@ import '../../providers/dream_radar_provider.dart';
 import '../../providers/student_exams_provider.dart';
 import '../../repositories/ai_repository.dart';
 import '../../services/ai_voice_service.dart';
-import '../../services/local_kb_service.dart';
+
 import '../../services/student_intent.dart';
 import '../../widgets/status_tag.dart';
 
 class AiAssistantScreen extends StatefulWidget {
-  const AiAssistantScreen({super.key});
+  const AiAssistantScreen({super.key, this.coachBuilder});
+  // SmartCoach owns exam loading and supplies the dashboard above the conversation.
+  final Widget Function(Widget quickActions)? coachBuilder;
 
-  static void clearMessages() => _AiAssistantScreenState._persistedMessages.clear();
+  static void clearMessages() =>
+      _AiAssistantScreenState._persistedMessages.clear();
 
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
@@ -33,6 +37,7 @@ class AiAssistantScreen extends StatefulWidget {
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final TextEditingController _ctrl = TextEditingController();
+  final _focus = FocusNode();
   final ScrollController _scrollCtrl = ScrollController();
   final ImagePicker _picker = ImagePicker();
   static final List<AiChatMessage> _persistedMessages = [];
@@ -49,13 +54,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   void initState() {
     super.initState();
     final auth = context.read<AuthProvider>();
-    if (auth.user?.role == 'student') {
+    if (widget.coachBuilder == null && auth.user?.role == 'student') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           context.read<StudentExamsProvider>().load(auth);
-          context
-              .read<DreamRadarProvider>()
-              .ensureLoaded(auth.user?.code ?? 'guest');
+          context.read<DreamRadarProvider>().ensureLoaded(
+            auth.user?.code ?? 'guest',
+          );
         }
       });
     }
@@ -65,6 +70,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   void dispose() {
     _streamTimer?.cancel();
     _voice.dispose();
+    _focus.dispose();
     _ctrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -134,7 +140,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     if (_voice.isListening.value) {
       await _voice.stopListening();
       if (_ctrl.text.trim().isNotEmpty) {
-        _send();
+        unawaited(_send());
       }
       return;
     }
@@ -151,7 +157,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       },
     );
     if (!ok && mounted) {
-      showAppToast(context, 'تعذر تفعيل الميكروفون أو إذن الصوت', isError: true);
+      showAppToast(
+        context,
+        'تعذر تفعيل الميكروفون أو إذن الصوت',
+        isError: true,
+      );
     }
   }
 
@@ -179,86 +189,69 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final mode = modeOverride ?? _detectMode(text, imgBytes);
     setState(() {
       if (modeOverride != null) _activeMode = modeOverride;
-      _messages.add(AiChatMessage(
-        text: text.isEmpty ? '📷 صورة للحل أو التصحيح' : text,
-        isUser: true,
-        at: DateTime.now(),
-        imageBytes: imgBytes,
-      ));
+      _messages.add(
+        AiChatMessage(
+          text: text.isEmpty ? '📷 صورة للحل أو التصحيح' : text,
+          isUser: true,
+          at: DateTime.now(),
+          imageBytes: imgBytes,
+        ),
+      );
       _pendingImageBytes = null;
       _thinking = true;
     });
     _scrollToBottom();
 
     String reply = '';
-    String? localQueryForExpand;
+
     Uint8List? genImgBytes;
-    LocalKbResult? kbRes;
+
     final intent = StudentIntentDetector.detect(text);
-    final forceOnline = text.contains('اشرح أكثر') ||
-        text.contains('توسع') ||
-        text.contains('بالذكاء') ||
-        intent.needsOnline;
-
-    if (imgBytes == null &&
-        mode == 'study' &&
-        text.length >= 4 &&
-        !forceOnline) {
-      kbRes = await LocalKbService.instance.answer(text);
-      if (kbRes.answeredLocally && (kbRes.answer ?? '').trim().isNotEmpty) {
-        reply = kbRes.answer!.trim();
-        if (kbRes.mode == 'local_answer' && kbRes.subject != null) {
-          localQueryForExpand = text;
-          reply =
-              '$reply\n\n📚 إجابة فورية من المرجع المحلي (${kbRes.subject} - صفحة ${kbRes.pageNum})';
+    try {
+      final prior = _messages.length > 1
+          ? _messages.sublist(0, _messages.length - 1)
+          : const <AiChatMessage>[];
+      final recent = prior.length > 10
+          ? prior.sublist(prior.length - 10)
+          : prior;
+      final history = recent
+          .map((m) => {'role': m.isUser ? 'user' : 'model', 'text': m.text})
+          .toList();
+      final res = await AiRepository.instance.ask({
+        'message': text.isEmpty
+            ? 'حلّ أو صحّح ما في هذه الصورة حسب منهج السادس إعدادي العراقي'
+            : text,
+        'mode': mode,
+        'history': history,
+        if (imgBytes != null) 'img': base64Encode(imgBytes),
+        // نية الطالب (اشرح/بسّط/لخّص...) ليكتب الخادم رداً بالأسلوب والطول المناسبين
+        if (intent != StudentIntent.none) 'intent': intent.name,
+        if (mounted && context.read<AuthProvider>().user?.role == 'student')
+          'dreamContext': _buildDreamContext(
+            context.read<DreamRadarProvider>(),
+          ),
+      });
+      reply = (res['reply'] ?? '').toString().trim();
+      final genB64 = (res['generatedImage'] ?? '').toString().trim();
+      if (genB64.isNotEmpty) {
+        try {
+          genImgBytes = base64Decode(genB64);
+        } catch (e, st) {
+          AppLog.error('ai_assistant.decode_image', e, st);
         }
       }
-    }
-
-    if (reply.isEmpty) {
-      try {
-        final prior = _messages.length > 1
-            ? _messages.sublist(0, _messages.length - 1)
-            : const <AiChatMessage>[];
-        final recent = prior.length > 10 ? prior.sublist(prior.length - 10) : prior;
-        final history = recent
-            .map((m) => {'role': m.isUser ? 'user' : 'model', 'text': m.text})
-            .toList();
-        final res = await AiRepository.instance.ask({
-          'message': text.isEmpty
-              ? 'حلّ أو صحّح ما في هذه الصورة حسب منهج السادس إعدادي العراقي'
-              : text,
-          'mode': mode,
-          'history': history,
-          if (imgBytes != null) 'img': base64Encode(imgBytes),
-          if (kbRes != null && kbRes.contextBlocks.isNotEmpty)
-            'localContext': kbRes.contextBlocks.join('\n---\n'),
-          // نية الطالب (اشرح/بسّط/لخّص...) ليكتب الخادم رداً بالأسلوب والطول المناسبين
-          if (intent != StudentIntent.none) 'intent': intent.name,
-          if (mounted && context.read<AuthProvider>().user?.role == 'student')
-            'dreamContext':
-                _buildDreamContext(context.read<DreamRadarProvider>()),
-        });
-        reply = (res['reply'] ?? '').toString().trim();
-        final genB64 = (res['generatedImage'] ?? '').toString().trim();
-        if (genB64.isNotEmpty) {
-          try {
-            genImgBytes = base64Decode(genB64);
-          } catch (e, st) {
-            AppLog.error('ai_assistant.decode_image', e, st);
-          }
-        }
-        if (reply.isEmpty) reply = _localFallback(text, mode, kbRes: kbRes);
-      } on ApiException catch (e) {
-        if (e.statusCode == 429) {
-          reply = e.message;
-        } else {
-          reply = _localFallback(text, mode, kbRes: kbRes);
-        }
-      } catch (e, st) {
-        AppLog.error('ai_assistant_screen', e, st);
-        reply = _localFallback(text, mode, kbRes: kbRes);
+      if (reply.isEmpty) {
+        reply = 'تعذّر الحصول على رد أونلاين. تحقق من الاتصال وأعد المحاولة.';
       }
+    } on ApiException catch (e) {
+      if (e.statusCode == 429) {
+        reply = e.message;
+      } else {
+        reply = 'تعذّر الحصول على رد أونلاين. تحقق من الاتصال وأعد المحاولة.';
+      }
+    } catch (e, st) {
+      AppLog.error('ai_assistant_screen', e, st);
+      reply = 'تعذّر الحصول على رد أونلاين. تحقق من الاتصال وأعد المحاولة.';
     }
 
     if (!mounted) return;
@@ -266,13 +259,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final words = reply.split(RegExp(r'\s+'));
     if (words.length <= 3) {
       setState(() {
-        _messages.add(AiChatMessage(
-          text: reply,
-          isUser: false,
-          at: DateTime.now(),
-          generatedImageBytes: genImgBytes,
-          localQuery: localQueryForExpand,
-        ));
+        _messages.add(
+          AiChatMessage(
+            text: reply,
+            isUser: false,
+            at: DateTime.now(),
+            generatedImageBytes: genImgBytes,
+          ),
+        );
         _thinking = false;
       });
       _scrollToBottom();
@@ -280,13 +274,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       final msgAt = DateTime.now();
       var wordCount = 1;
       setState(() {
-        _messages.add(AiChatMessage(
-          text: words.first,
-          isUser: false,
-          at: msgAt,
-          generatedImageBytes: genImgBytes,
-          localQuery: localQueryForExpand,
-        ));
+        _messages.add(
+          AiChatMessage(
+            text: words.first,
+            isUser: false,
+            at: msgAt,
+            generatedImageBytes: genImgBytes,
+          ),
+        );
         _thinking = false;
       });
       final msgIdx = _messages.length - 1;
@@ -299,11 +294,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         wordCount = (wordCount + 2).clamp(1, words.length);
         setState(() {
           _messages[msgIdx] = AiChatMessage(
-            text: wordCount >= words.length ? reply : words.take(wordCount).join(' '),
+            text: wordCount >= words.length
+                ? reply
+                : words.take(wordCount).join(' '),
             isUser: false,
             at: msgAt,
             generatedImageBytes: wordCount >= words.length ? genImgBytes : null,
-            localQuery: wordCount >= words.length ? localQueryForExpand : null,
           );
         });
         if (wordCount % 8 == 0 || wordCount >= words.length) {
@@ -315,34 +311,126 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       });
     }
     if (_autoSpeak) {
-      _voice.speak(reply);
+      unawaited(_voice.speak(reply));
     }
   }
 
-  String _localFallback(String q, String mode, {LocalKbResult? kbRes}) {
-    if (kbRes != null && kbRes.sources.isNotEmpty) {
-      final top = kbRes.sources.first;
-      final label = LocalKbService.formatSourceLabel(top.subject, top.docType);
-      final snippet = LocalKbService.extractRelevantAnswer(
-        top.rawText,
-        LocalKbService.extractKeywords(q),
-        maxLength: 680,
-      );
-      final buf = StringBuffer(
-        'تعذّر الاتصال بالإنترنت حالياً، وهذه أقرب نتيجة من المرجع المحلي ($label - صفحة ${top.pageNum}):\n\n$snippet',
-      );
-      if (top.hasSolutionNotes) {
-        buf.write('\n\n📌 تنبيه وزاري وملاحظات الحل:\n${top.solutionNotes}');
+  void _draft(String prefix) {
+    const prompts = [
+      'لخّص لي أهم النقاط الوزارية في فصل ',
+      'اختبرني بخمسة أسئلة قصيرة، سؤالاً واحداً كل مرة، في فصل ',
+    ];
+    var topic = _ctrl.text;
+    for (final prompt in prompts) {
+      if (topic.startsWith(prompt)) {
+        topic = topic.substring(prompt.length);
+        break;
       }
-      return buf.toString();
     }
-    if (mode == 'motivate' || q.contains('حفز') || q.contains('تعب')) {
-      return 'أنت قدّها يا بطل السادس! 💪\nركّز اليوم على خطوة واحدة واضحة، وكل ساعة دراسة الآن تقرّبك من معدلك وحلمك بإذن الله.';
-    }
-    if (mode == 'grade' || q.contains('صحح')) {
-      return 'اكتب إجابتك أو أرفق صورة الورقة وسأصححها لك مباشرة مع توضيح تقسيم الدرجة.';
-    }
-    return 'تأكد من اتصالك بالإنترنت وأعد إرسال سؤالك وسأشرحه لك بأسلوب مبسط وواضح.';
+    final text = prompts[prefix == 'summary' ? 0 : 1] + topic;
+    _ctrl.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _focus.requestFocus();
+  }
+
+  Widget _quickActions(BuildContext context) {
+    final colors = context.watch<ThemeProvider>().colors(context);
+    Widget action(
+      String key,
+      String title,
+      String hint,
+      IconData icon,
+      Color tint,
+    ) => Expanded(
+      child: Material(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          onTap: _thinking ? null : () => _draft(key),
+          borderRadius: BorderRadius.circular(22),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                colors.tileIcon(icon, tint),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: colors.text,
+                  ),
+                ),
+                Text(hint, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          action(
+            'summary',
+            'لخّص الفصل',
+            'نقاط وزارية مركّزة',
+            Icons.notes_rounded,
+            colors.primary,
+          ),
+          const SizedBox(width: 12),
+          action(
+            'quiz',
+            'اختبرني سريعاً',
+            '٥ أسئلة قصيرة',
+            Icons.help_outline_rounded,
+            colors.no,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chatViewport(Color background, bool coach, Widget list) {
+    if (!coach) return list;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          list,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 22,
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _scrollCtrl,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [background, background.withValues(alpha: 0)],
+                    ),
+                  ),
+                ),
+                builder: (context, edge) =>
+                    _scrollCtrl.hasClients && _scrollCtrl.offset > 0
+                    ? edge!
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _scrollToBottom() {
@@ -363,13 +451,17 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final auth = context.watch<AuthProvider>();
     final examsProv = context.watch<StudentExamsProvider>();
     final nowMs = auth.nowMs();
-    final hasOpenExam = auth.user?.role == 'student' &&
-        examsProv.exams.any((e) =>
-            e.statusAt(nowMs) == ExamStatus.open &&
-            !(examsProv.mine[e.id]?.done ?? false));
+    final hasOpenExam =
+        auth.user?.role == 'student' &&
+        examsProv.exams.any(
+          (e) =>
+              e.statusAt(nowMs) == ExamStatus.open &&
+              !(examsProv.mine[e.id]?.done ?? false),
+        );
 
+    final dashboard = widget.coachBuilder;
     if (hasOpenExam) {
-      return Center(
+      final lock = Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Card(
@@ -383,15 +475,20 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   Text(
                     'خلص امتحان وتعال 😅',
                     style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: c.text),
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: c.text,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 8),
                   Text(
                     'يتوقف المساعد الذكي مؤقتاً أثناء وجود امتحان مفتوح لم تسلّمه بعد.',
-                    style: TextStyle(fontSize: 13.5, color: c.muted, height: 1.5),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: c.muted,
+                      height: 1.5,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 14),
@@ -407,379 +504,414 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           ),
         ),
       );
+      if (dashboard != null) {
+        return ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          children: [dashboard(const SizedBox.shrink()), lock],
+        );
+      }
+      return lock;
     }
 
     final studentName = (auth.user?.name ?? '').trim();
+    final student = auth.user?.role == 'student';
+    const quota = Text('المساعد الأونلاين · سؤالان في الساعة');
 
     return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0.0, 0.45, 1.0],
-          colors: [
-            c.primarySoft.withValues(alpha: 0.32),
-            c.bg,
-            c.bg,
-          ],
-        ),
-      ),
+      color: c.bg,
       child: Column(
         children: [
-        if (_messages.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 12, 4),
-            child: Row(
-              children: [
-                _CompanionAvatar(
-                  size: 34,
-                  c: c,
-                  isThinking: _thinking,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'مساعدك الخاص في امتحاناتي',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: c.text,
+          if (student && dashboard == null) quota,
+          if (_messages.isNotEmpty && dashboard == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 12, 4),
+              child: Row(
+                children: [
+                  _CompanionAvatar(size: 34, c: c, isThinking: _thinking),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'مساعدك الخاص في امتحاناتي',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: c.text,
+                          ),
                         ),
-                      ),
-                      Text(
-                        _thinking ? 'يفكّر معك الآن…' : 'يرافقك في رحلتك الدراسية',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: c.muted,
+                        Text(
+                          _thinking
+                              ? 'يفكّر معك الآن…'
+                              : 'يرافقك في رحلتك الدراسية',
+                          style: TextStyle(fontSize: 11, color: c.muted),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip:
-                      _autoSpeak ? 'إيقاف النطق التلقائي' : 'نطق الردود تلقائياً',
-                  onPressed: () {
-                    setState(() => _autoSpeak = !_autoSpeak);
-                    if (!_autoSpeak) _voice.stopSpeaking();
-                  },
-                  icon: Icon(
-                    _autoSpeak
-                        ? Icons.volume_up_rounded
-                        : Icons.volume_off_rounded,
-                    color: _autoSpeak ? c.primary : c.muted,
-                    size: 19,
+                  IconButton(
+                    tooltip: _autoSpeak
+                        ? 'إيقاف النطق التلقائي'
+                        : 'نطق الردود تلقائياً',
+                    onPressed: () {
+                      setState(() => _autoSpeak = !_autoSpeak);
+                      if (!_autoSpeak) _voice.stopSpeaking();
+                    },
+                    icon: Icon(
+                      _autoSpeak
+                          ? Icons.volume_up_rounded
+                          : Icons.volume_off_rounded,
+                      color: _autoSpeak ? c.primary : c.muted,
+                      size: 19,
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'محادثة جديدة',
-                  onPressed: () {
-                    _streamTimer?.cancel();
-                    _voice.stopSpeaking();
-                    setState(() {
-                      _messages.clear();
-                      _thinking = false;
-                    });
-                  },
-                  icon: Icon(Icons.refresh_rounded, color: c.muted, size: 19),
-                ),
-              ],
+                  IconButton(
+                    tooltip: 'محادثة جديدة',
+                    onPressed: () {
+                      _streamTimer?.cancel();
+                      _voice.stopSpeaking();
+                      setState(() {
+                        _messages.clear();
+                        _thinking = false;
+                      });
+                    },
+                    icon: Icon(Icons.refresh_rounded, color: c.muted, size: 19),
+                  ),
+                ],
+              ),
             ),
-          ),
 
-        // مساحة الدردشة أو الشخصية الترحيبية المتحركة
-        Expanded(
-          child: _messages.isEmpty
-              ? _CompanionWelcomeView(
-                  c: c,
-                  studentName: studentName,
-                )
-              : ListView.builder(
-                  controller: _scrollCtrl,
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                  itemCount: _messages.length + (_thinking ? 1 : 0),
-                  itemBuilder: (context, i) {
-                    if (_thinking && i == _messages.length) {
-                      return Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(vertical: 6),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: c.surface,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: c.border),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+          // مساحة الدردشة أو الشخصية الترحيبية المتحركة
+          Expanded(
+            child: _messages.isEmpty && dashboard == null
+                ? _CompanionWelcomeView(c: c, studentName: studentName)
+                : _chatViewport(
+                    c.bg,
+                    dashboard != null,
+                    ListView.builder(
+                      controller: _scrollCtrl,
+                      clipBehavior: Clip.hardEdge,
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        6,
+                        16,
+                        dashboard != null && _messages.isNotEmpty ? 34 : 12,
+                      ),
+                      physics: dashboard != null
+                          ? const AlwaysScrollableScrollPhysics()
+                          : null,
+                      itemCount:
+                          _messages.length +
+                          (_thinking ? 1 : 0) +
+                          (dashboard == null ? 0 : 1),
+                      itemBuilder: (context, index) {
+                        if (dashboard != null && index == 0) {
+                          return Column(
                             children: [
-                              _CompanionAvatar(
-                                size: 24,
-                                c: c,
-                                isThinking: true,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'مساعدك يجهّز الإجابة…',
-                                style:
-                                    TextStyle(color: c.muted, fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
-                    final m = _messages[i];
-                    return Align(
-                      alignment: m.isUser
-                          ? AlignmentDirectional.centerStart
-                          : AlignmentDirectional.centerEnd,
-                      child: GestureDetector(
-                        onLongPress: () {
-                          Clipboard.setData(ClipboardData(text: m.text));
-                          showAppToast(context, 'تم نسخ النص');
-                        },
-                        child: Container(
-                          constraints: BoxConstraints(
-                            maxWidth:
-                                MediaQuery.of(context).size.width * 0.84,
-                          ),
-                          margin: const EdgeInsets.symmetric(vertical: 5),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 11),
-                          decoration: BoxDecoration(
-                            color: m.isUser ? c.primary : c.surface,
-                            borderRadius: BorderRadius.circular(18),
-                            border:
-                                m.isUser ? null : Border.all(color: c.border),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (m.imageBytes != null) ...[
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.memory(m.imageBytes!,
-                                      height: 150, fit: BoxFit.cover),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                              if (m.generatedImageBytes != null) ...[
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.memory(m.generatedImageBytes!,
-                                      width: double.infinity,
-                                      fit: BoxFit.cover),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-                              if (m.isUser)
-                                SelectableText(
-                                  m.text,
-                                  style: TextStyle(
-                                    fontSize: 14.5,
-                                    color: c.onPrimary,
-                                    height: 1.6,
+                              if (student)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: DefaultTextStyle.merge(
+                                    style: TextStyle(
+                                      color: c.muted,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    child: quota,
                                   ),
-                                )
-                              else
-                                _AiReplyCards(text: m.text, c: c),
-                              if (!m.isUser) ...[
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 10,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    if (m.localQuery != null)
-                                      InkWell(
-                                        onTap: _thinking
-                                            ? null
-                                            : () => _send(
-                                                  'اشرح أكثر: ${m.localQuery}',
-                                                  'study',
-                                                ),
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(Icons.auto_awesome_rounded,
-                                                  size: 14, color: c.gold),
-                                              const SizedBox(width: 4),
-                                              Text('اشرح أكثر عبر الذكاء',
-                                                  style: TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: c.gold)),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    InkWell(
-                                      onTap: () => _voice.speak(m.text),
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 2),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.volume_up_rounded,
-                                              size: 14, color: c.primary),
-                                          const SizedBox(width: 4),
-                                          Text('استمع',
-                                              style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: c.primary)),
-                                        ],
-                                      ),
+                                ),
+                              dashboard(_quickActions(context)),
+                            ],
+                          );
+                        }
+                        final i = dashboard == null ? index : index - 1;
+                        if (_thinking && i == _messages.length) {
+                          return Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: c.border),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _CompanionAvatar(
+                                    size: 24,
+                                    c: c,
+                                    isThinking: true,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'مساعدك يجهّز الإجابة…',
+                                    style: TextStyle(
+                                      color: c.muted,
+                                      fontSize: 13,
                                     ),
                                   ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-
-        // شريط الإدخال العائم الناعم
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_pendingImageBytes != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: c.primarySoft.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.memory(_pendingImageBytes!,
-                            width: 36, height: 36, fit: BoxFit.cover),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text('صورة جاهزة للإرسال',
-                            style: TextStyle(color: c.primary, fontSize: 12.5)),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () =>
-                            setState(() => _pendingImageBytes = null),
-                      ),
-                    ],
-                  ),
-                ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                decoration: BoxDecoration(
-                  color: c.surface.withValues(alpha: 0.94),
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(
-                    color: c.border.withValues(alpha: 0.38),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: _showImageSourcePicker,
-                      icon: Icon(
-                        Icons.add_photo_alternate_outlined,
-                        color: c.muted,
-                        size: 21,
-                      ),
-                      tooltip: 'إرفاق صورة',
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _ctrl,
-                        maxLines: 3,
-                        minLines: 1,
-                        decoration: InputDecoration(
-                          hintText: 'اسأل مساعدك الخاص…',
-                          hintStyle: TextStyle(
-                            color: c.muted.withValues(alpha: 0.8),
-                            fontSize: 14,
-                          ),
-                          filled: false,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 10),
-                        ),
-                        onSubmitted: (_) => _send(),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: _ctrl,
-                      builder: (_, val, __) {
-                        final hasInput = val.text.trim().isNotEmpty ||
-                            _pendingImageBytes != null;
-                        if (!hasInput) {
-                          return ValueListenableBuilder<bool>(
-                            valueListenable: _voice.isListening,
-                            builder: (_, listening, __) => IconButton(
-                              onPressed: _toggleMic,
-                              tooltip: listening ? 'إيقاف' : 'تحدث بالصوت',
-                              icon: Icon(
-                                listening
-                                    ? Icons.stop_circle_rounded
-                                    : Icons.mic_none_rounded,
-                                color: listening ? c.error : c.primary,
-                                size: 22,
+                                ],
                               ),
                             ),
                           );
                         }
-                        return IconButton(
-                          onPressed: _thinking ? null : () => _send(),
-                          style: IconButton.styleFrom(
-                            backgroundColor: c.primary,
-                            foregroundColor: c.onPrimary,
-                            minimumSize: const Size(38, 38),
+                        final m = _messages[i];
+                        return Align(
+                          alignment: m.isUser
+                              ? AlignmentDirectional.centerStart
+                              : AlignmentDirectional.centerEnd,
+                          child: GestureDetector(
+                            onLongPress: () {
+                              Clipboard.setData(ClipboardData(text: m.text));
+                              showAppToast(context, 'تم نسخ النص');
+                            },
+                            child: Container(
+                              constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.of(context).size.width * 0.84,
+                              ),
+                              margin: const EdgeInsets.symmetric(vertical: 5),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              decoration: BoxDecoration(
+                                color: m.isUser ? c.primary : c.surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: m.isUser
+                                    ? null
+                                    : Border.all(color: c.border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (m.imageBytes != null) ...[
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.memory(
+                                        m.imageBytes!,
+                                        height: 150,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (m.generatedImageBytes != null) ...[
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.memory(
+                                        m.generatedImageBytes!,
+                                        width: double.infinity,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  if (m.isUser)
+                                    SelectableText(
+                                      m.text,
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        color: c.onPrimary,
+                                        height: 1.6,
+                                      ),
+                                    )
+                                  else
+                                    _AiReplyCards(text: m.text, c: c),
+                                  if (!m.isUser) ...[
+                                    const SizedBox(height: 4),
+                                    Wrap(
+                                      spacing: 10,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        InkWell(
+                                          onTap: () => _voice.speak(m.text),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.volume_up_rounded,
+                                                  size: 14,
+                                                  color: c.primary,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  'استمع',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: c.primary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
                           ),
-                          icon: const Icon(Icons.arrow_upward_rounded, size: 19),
                         );
                       },
                     ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
           ),
-        ),
-      ],
+
+          // شريط الإدخال العائم الناعم
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_pendingImageBytes != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.primarySoft.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(
+                            _pendingImageBytes!,
+                            width: 36,
+                            height: 36,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'صورة جاهزة للإرسال',
+                            style: TextStyle(color: c.primary, fontSize: 12.5),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () =>
+                              setState(() => _pendingImageBytes = null),
+                        ),
+                      ],
+                    ),
+                  ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.surface.withValues(alpha: 0.94),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: c.border.withValues(alpha: 0.38)),
+                    boxShadow: c.shadows,
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: _showImageSourcePicker,
+                        icon: Icon(
+                          Icons.add_photo_alternate_outlined,
+                          color: c.muted,
+                          size: 21,
+                        ),
+                        tooltip: 'إرفاق صورة',
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _ctrl,
+                          focusNode: _focus,
+                          maxLines: 3,
+                          minLines: 1,
+                          decoration: InputDecoration(
+                            hintText: dashboard == null
+                                ? 'اسأل مساعدك الخاص…'
+                                : 'اسأل العقل الذكي…',
+                            hintStyle: TextStyle(
+                              color: c.muted.withValues(alpha: 0.8),
+                              fontSize: 14,
+                            ),
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 10,
+                            ),
+                          ),
+                          onSubmitted: (_) => _send(),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _ctrl,
+                        builder: (_, val, __) {
+                          final hasInput =
+                              val.text.trim().isNotEmpty ||
+                              _pendingImageBytes != null;
+                          if (!hasInput) {
+                            return ValueListenableBuilder<bool>(
+                              valueListenable: _voice.isListening,
+                              builder: (_, listening, __) => IconButton(
+                                onPressed: _toggleMic,
+                                tooltip: listening ? 'إيقاف' : 'تحدث بالصوت',
+                                icon: Icon(
+                                  listening
+                                      ? Icons.stop_circle_rounded
+                                      : Icons.mic_none_rounded,
+                                  color: listening ? c.error : c.primary,
+                                  size: 22,
+                                ),
+                              ),
+                            );
+                          }
+                          return IconButton(
+                            onPressed: _thinking ? null : () => _send(),
+                            style: IconButton.styleFrom(
+                              backgroundColor: c.primary,
+                              foregroundColor: c.onPrimary,
+                              minimumSize: const Size(38, 38),
+                            ),
+                            icon: const Icon(
+                              Icons.arrow_upward_rounded,
+                              size: 19,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -817,10 +949,12 @@ class _AiReplyCards extends StatelessWidget {
   }
 
   Widget _buildBlockCard(String block) {
-    final isWarning = block.contains('تنبيه وزاري') ||
+    final isWarning =
+        block.contains('تنبيه وزاري') ||
         block.contains('فخ وزاري') ||
         block.contains('خصم الدرج');
-    final isSteps = block.contains('خطوات الحل') ||
+    final isSteps =
+        block.contains('خطوات الحل') ||
         block.contains('الحل الوزاري') ||
         RegExp(r'^1[\.\)]\s', multiLine: true).hasMatch(block);
 
@@ -835,8 +969,9 @@ class _AiReplyCards extends StatelessWidget {
         ? c.gold.withValues(alpha: 0.12)
         : c.primarySoft.withValues(alpha: 0.45);
     final Color accent = isWarning ? c.gold : c.primary;
-    final IconData icon =
-        isWarning ? Icons.tips_and_updates_rounded : Icons.fact_check_rounded;
+    final IconData icon = isWarning
+        ? Icons.tips_and_updates_rounded
+        : Icons.fact_check_rounded;
     final String badge = isWarning ? 'تنبيه وزاري' : 'خطوات الحل';
 
     return Container(
@@ -867,11 +1002,7 @@ class _AiReplyCards extends StatelessWidget {
           const SizedBox(height: 5),
           SelectableText(
             block,
-            style: TextStyle(
-              fontSize: 14,
-              color: c.text,
-              height: 1.65,
-            ),
+            style: TextStyle(fontSize: 14, color: c.text, height: 1.65),
           ),
         ],
       ),
@@ -879,15 +1010,11 @@ class _AiReplyCards extends StatelessWidget {
   }
 }
 
-
 class _CompanionWelcomeView extends StatefulWidget {
   final dynamic c;
   final String studentName;
 
-  const _CompanionWelcomeView({
-    required this.c,
-    required this.studentName,
-  });
+  const _CompanionWelcomeView({required this.c, required this.studentName});
 
   @override
   State<_CompanionWelcomeView> createState() => _CompanionWelcomeViewState();
@@ -902,7 +1029,7 @@ class _CompanionWelcomeViewState extends State<_CompanionWelcomeView>
     'أنا رفيقك الهادئ في رحلتك نحو المئة ✨',
     'اسألني بأي مادة أو أرفق صورة لحلّك وسنراجعه معاً 📚',
     'خطوة صغيرة كل يوم تصنع فرقاً كبيراً في الامتحان 🌿',
-    'موجود معك أونلاين وأوفلاين وقتما تحتاجني 🤍',
+    'اسألني أونلاين عن دراستك 🤍',
   ];
 
   @override
@@ -949,11 +1076,7 @@ class _CompanionWelcomeViewState extends State<_CompanionWelcomeView>
                       1.0 + math.sin(_tapCtrl.value * math.pi) * 0.08;
                   return Transform.scale(scale: bounce, child: child);
                 },
-                child: _CompanionAvatar(
-                  size: 136,
-                  c: c,
-                  isThinking: false,
-                ),
+                child: _CompanionAvatar(size: 136, c: c, isThinking: false),
               ),
             ),
             const SizedBox(height: 18),
@@ -981,14 +1104,14 @@ class _CompanionWelcomeViewState extends State<_CompanionWelcomeView>
               duration: const Duration(milliseconds: 350),
               child: Container(
                 key: ValueKey(_whisperIndex),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 11,
+                ),
                 decoration: BoxDecoration(
                   color: c.surface.withValues(alpha: 0.72),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: c.primary.withValues(alpha: 0.22),
-                  ),
+                  border: Border.all(color: c.primary.withValues(alpha: 0.22)),
                 ),
                 child: Text(
                   _whispers[_whisperIndex],
@@ -1045,8 +1168,9 @@ class _CompanionAvatarState extends State<_CompanionAvatar>
   void didUpdateWidget(covariant _CompanionAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isThinking != widget.isThinking) {
-      _floatCtrl.duration =
-          Duration(milliseconds: widget.isThinking ? 1400 : 2800);
+      _floatCtrl.duration = Duration(
+        milliseconds: widget.isThinking ? 1400 : 2800,
+      );
       _floatCtrl.repeat(reverse: true);
     }
   }
@@ -1065,8 +1189,7 @@ class _CompanionAvatarState extends State<_CompanionAvatar>
     return AnimatedBuilder(
       animation: Listenable.merge([_floatCtrl, _blinkCtrl]),
       builder: (_, __) {
-        final floatDy =
-            math.sin(_floatCtrl.value * math.pi * 2) * (s * 0.045);
+        final floatDy = math.sin(_floatCtrl.value * math.pi * 2) * (s * 0.045);
         final glowScale = 0.94 + _floatCtrl.value * 0.1;
         // Blink smoothly near t = 0.88..0.95
         final bt = _blinkCtrl.value;
@@ -1209,7 +1332,10 @@ class _CompanionPainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-            center: Offset(cx - w * 0.13, eyeY), width: eyeW, height: eyeH),
+          center: Offset(cx - w * 0.13, eyeY),
+          width: eyeW,
+          height: eyeH,
+        ),
         Radius.circular(eyeW),
       ),
       eyePaint,
@@ -1217,7 +1343,10 @@ class _CompanionPainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         Rect.fromCenter(
-            center: Offset(cx + w * 0.13, eyeY), width: eyeW, height: eyeH),
+          center: Offset(cx + w * 0.13, eyeY),
+          width: eyeW,
+          height: eyeH,
+        ),
         Radius.circular(eyeW),
       ),
       eyePaint,
@@ -1239,12 +1368,20 @@ class _CompanionPainter extends CustomPainter {
       width: w * 0.16,
       height: h * 0.11,
     );
-    canvas.drawArc(smileRect, 0.18 * math.pi, 0.64 * math.pi, false, smilePaint);
+    canvas.drawArc(
+      smileRect,
+      0.18 * math.pi,
+      0.64 * math.pi,
+      false,
+      smilePaint,
+    );
 
     // Floating sparkle dot when thinking
     if (isThinking) {
       final sparkPaint = Paint()
-        ..color = gold.withValues(alpha: 0.5 + 0.5 * math.sin(thinkingPhase * math.pi * 2));
+        ..color = gold.withValues(
+          alpha: 0.5 + 0.5 * math.sin(thinkingPhase * math.pi * 2),
+        );
       canvas.drawCircle(Offset(w * 0.86, h * 0.24), w * 0.045, sparkPaint);
     }
   }

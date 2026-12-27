@@ -1,6 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:imtihanani/core/utils/app_log.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../widgets/status_tag.dart';
 import '../constants/app_constants.dart';
 
@@ -18,26 +21,46 @@ Future<void> openTelegramDirect(
     if (startParam != null && startParam.isNotEmpty) 'start': startParam,
     if (text != null && text.isNotEmpty) 'text': text,
   };
-  final tgUri = Uri(scheme: 'tg', host: 'resolve', queryParameters: query);
+  final tgUri = Uri(
+    scheme: 'tg',
+    host: 'resolve',
+    query: query.entries
+        .map(
+          (e) =>
+              '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value)}',
+        )
+        .join('&'),
+  );
 
+  final webUri = Uri.https('t.me', '/$cleanUser', {
+    if (text != null) 'text': text,
+    if (startParam != null) 'start': startParam,
+  });
   try {
     final launched = await launchUrl(
-      tgUri,
+      kIsWeb ? webUri : tgUri,
       mode: LaunchMode.externalApplication,
     );
     if (launched) return;
-  } catch (_) {
-    // في حال عدم توفر تطبيق تيليجرام، نعرض رسالة المعرف أدناه.
+  } catch (error, stack) {
+    AppLog.error('telegram_launcher', error, stack);
   }
 
+  if (!kIsWeb) {
+    try {
+      if (await launchUrl(webUri, mode: LaunchMode.externalApplication)) return;
+    } catch (error, stack) {
+      AppLog.error('telegram_launcher', error, stack);
+    }
+  }
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('تعذّر فتح تيليجرام مباشرة'),
-      content: const SelectableText(
-        'يرجى مراسلة المعرف أدناه:\n@${AppConstants.adminTelegramHandle}',
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      content: SelectableText(
+        'يرجى مراسلة المعرف أدناه:\n@${AppConstants.adminTelegramHandle}\n${text ?? ''}',
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
       ),
       actions: [
         TextButton(

@@ -9,18 +9,20 @@
       needMyGroups ? myGroupIds(env, A) : Promise.resolve([]),
     ]);
     let me = { code: A.c, name: A.n, role: A.r, grd: "", tg: false };
-    if (needUser) { if (!u || isLocked(u)) return bad("الحساب غير متاح", 401); me = pub(u); }
+    if (needUser) { if (!u || isLocked(u) || u.role !== A.r || (A.r==="student" && (u.sessionGeneration||"") !== (A.generation||""))) return bad("الحساب غير متاح", 401); me = pub(u); }
     const mg = me.role === "student" ? sg(me) : needMyGroups ? staffGroups : [];
     me.gname = gl.filter((x) => mg.includes(x.id)).map((x) => x.name).join("، ");
     const now = Date.now();
-    const exp = (me.role === "student" && Number(me.exp) > 0) ? Math.min(now + SESSION_MS, Number(me.exp)) : now + SESSION_MS;
-    return sessionResponse({ user: me, now, bot }, await mkToken(env, { c: A.c, r: A.r, n: A.n, e: exp, pv: A.pv })); // تجديد الجلسة عند كل فتح
+    // Authentication must survive expiry so the student can reach renewal.
+    // Protected routes still enforce hasActiveAccess in the session guard.
+    const exp = now + SESSION_MS;
+    return sessionResponse({ user: me, now, bot }, await mkToken(env, { c: A.c, r: A.r, n: A.n, e: exp, pv: A.pv, generation:A.generation })); // تجديد الجلسة عند كل فتح
   }
   if (p === "/api/exams") {
     if (isStaff && url.searchParams.get("fresh") === "1") bust("exams"); // الإدارة بعد إضافة/حذف: اقرأ من القاعدة مباشرة (كاش كل نسخة من الخادم منفصل)
-    const L = await examsFor(env, A), t = Date.now();
+    const L = await examsFor(env, A, requestExamGroups), t = Date.now();
     if (isStaff) return J({ exams: L, now: t });
-    return J({ exams: L.map((e) => ({ ...e, qimgs: t >= e.start ? e.qimgs || [] : [], aimgs: e.ended || t > e.start + e.mins * 60000 ? e.aimgs || [] : [] })), now: t });
+    return J({ exams: L.map(e => studentExam(e,t)), now: t });
   }
 
   if (p === "/api/classes") {
@@ -65,10 +67,13 @@
   }
 
   if (p === "/api/exam" && MGR.includes(A.r)) {
-    const id = body.id ? String(body.id) : "e" + Date.now().toString(36);
+    if (body.qs != null && (!Array.isArray(body.qs) || body.qs.length>60 ||
+        body.qs.some(q=>!q || typeof q!=="object" || !Number.isFinite(Number(q.max)) || Number(q.max)<0))) return bad("درجات غير صالحة");
+    const id = body.id ? String(body.id) : "e" + Date.now().toString(36) + genCode(6);
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id) || id.includes("__")) return bad("معرّف غير صالح");
     const old = body.id ? await fget(env, "exm", id) : null;
     if (old && !(await canEditEx(env, A, old))) return bad("لا تملك صلاحية على هذا الامتحان", 403);
+    if (body.gids !== undefined && !Array.isArray(body.gids)) return bad("مجموعات غير صالحة");
     const gall = (await groups(env)).map((g) => g.id);
     let gids = body.gids === undefined && old ? exG(old) : cleanG(body.gids).filter((g) => gall.includes(g));
     if (A.r === "teacher" || A.r === "group_admin") {
@@ -78,8 +83,8 @@
     const e = cleanExam({ ...body, gids, by: old ? old.by : A.c, ended: old ? old.ended : false, pub: old ? old.pub : false, qimgs: old ? old.qimgs : [], aimgs: old ? old.aimgs : [] }, id);
     await fset(env, "exm", id, e); bust("exams");
     if (!old) {
-      const topics = gids.length ? gids.slice(0, 10).map((g) => "group_" + g) : ["students"];
-      await Promise.all(topics.map((tp) => sendPushToTopic(env, tp, "📝 امتحان جديد: " + e.title, "تمت إضافة امتحان جديد، افتح التطبيق لمراجعة التفاصيل.", { type: "exam", examId: id }))).catch(() => {});
+      const topics = gids.length ? gids.map((g) => "group_" + g) : ["students"];
+      await Promise.all(topics.map((tp) => sendPushToTopic(env, tp, "📝 امتحان جديد", "تمت إضافة امتحان جديد، افتح التطبيق لمراجعة التفاصيل.", { type: "exam" }))).catch(() => {});
     }
     return J({ exam: e });
   }
@@ -118,6 +123,7 @@
     const ex = await examGet(env, A, String(body.exam)); if (!ex) return bad("غير موجود", 404);
     if (!(await canEditEx(env, A, ex))) return bad("لا تملك صلاحية على هذا الامتحان", 403);
     const id = String(body.id);
+    if (![...(ex.qimgs || []), ...(ex.aimgs || [])].includes(id)) return bad("غير موجود",404);
     await fupd(env, "exm", ex.id, { qimgs: (ex.qimgs || []).filter((x) => x !== id), aimgs: (ex.aimgs || []).filter((x) => x !== id) });
     PIC.delete(id); await fdel(env, "img", id); bust("exams"); return J({ ok: true });
   }
@@ -133,7 +139,7 @@
     if (!ADM.includes(A.r)) {
       const ex = await examGet(env, A, im.exam); const t = Date.now();
       if (!ex) return new Response("forbidden", { status: 403 });
-      if (!isStaff && (im.kind === "q" ? t < ex.start : !(ex.ended || t > ex.start + ex.mins * 60000))) return new Response("forbidden", { status: 403 });
+      if (!isStaff && !(im.kind === "q" ? t >= ex.start && (ex.qimgs || []).includes(pidv) : im.kind === "a" && examFinished(ex,t) && (ex.aimgs || []).includes(pidv))) return new Response("forbidden", { status: 403 });
     }
     return new Response(im.bytes, { headers: { "content-type": "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" } });
   }

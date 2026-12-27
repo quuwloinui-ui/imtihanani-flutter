@@ -15,6 +15,7 @@ class SubscriptionLockController extends ChangeNotifier {
   final void Function(String message, {bool isError}) onMessage;
   final AuthRepository _repository;
 
+  String renewalRef='';
   bool refreshing = false;
   bool redeeming = false;
   List<Map<String, dynamic>> requests = [];
@@ -28,6 +29,7 @@ class SubscriptionLockController extends ChangeNotifier {
     try {
       final res = await _repository.subscriptionStatus();
       if (_disposed) return;
+      renewalRef=(res['renewalRef']??'').toString();
       requests = ((res['requests'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))

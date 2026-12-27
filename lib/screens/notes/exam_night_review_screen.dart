@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/data/ministerial_questions_2027.dart';
@@ -138,7 +138,7 @@ class _ExamNightReviewScreenState extends State<ExamNightReviewScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DropdownButtonFormField<String>(
-                    value: _subject,
+                    initialValue: _subject,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'اختر المادة'),
                     items: kSevenSubjects

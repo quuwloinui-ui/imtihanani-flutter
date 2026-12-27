@@ -1,19 +1,22 @@
 name: imtihanani
-description: منصة امتحاناني لإدارة الامتحانات وتسليم الإجابات والتصحيح والنتائج بأمان.
+description: منصة امتحاناتي لإدارة الامتحانات وتسليم الإجابات والتصحيح والنتائج بأمان.
 publish_to: 'none'
-version: 21.0.8+46
+version: 22.0.0+47
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
-  flutter: '>=3.29.0'
+  sdk: '>=3.13.0 <4.0.0'
+  flutter: '>=3.47.0'
 
 dependencies:
+  material_ui: 1.14.0
+  cupertino_ui: 1.1.8
   flutter:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.3
   provider: ^6.1.2
+  flutter_svg: ^2.5.1
   dio: ^5.7.0
   dio_cookie_manager: ^3.1.1
   cookie_jar: ^4.0.8
@@ -22,7 +25,6 @@ dependencies:
   sqflite: ^2.3.3+1
   shared_preferences: ^2.3.2
   flutter_secure_storage: ^9.2.4
-  google_fonts: ^6.2.1
   image_picker: ^1.1.2
   image: ^4.2.0
   connectivity_plus: ^6.0.5
@@ -58,24 +60,42 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-400.ttf
+          weight: 400
+        - asset: assets/fonts/Cairo-500.ttf
+          weight: 500
+        - asset: assets/fonts/Cairo-600.ttf
+          weight: 600
+        - asset: assets/fonts/Cairo-700.ttf
+          weight: 700
+        - asset: assets/fonts/Cairo-800.ttf
+          weight: 800
+        - asset: assets/fonts/Cairo-900.ttf
+          weight: 900
   assets:
+    - assets/fonts/OFL.txt
     - assets/images/
-    - assets/images/grammar_charts/
-    - assets/db/imtihanani_kb.db
+    - assets/images/grammar_charts/preview/
+    - assets/images/grammar_charts/detail/
+    - path: assets/db/imtihanani_kb.db
+      platforms: [android, ios]
     - assets/data/ministerial_questions_2027.json
 
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: assets/images/icon-512.png
-  adaptive_icon_background: "#04261E"
-  adaptive_icon_foreground: assets/images/icon-512.png
+  image_path: assets/images/icon-1024.png
+  adaptive_icon_background: "#0B132B"
+  adaptive_icon_foreground: assets/images/icon-foreground.png
   remove_alpha_ios: true
 
 flutter_native_splash:
-  color: "#04261E"
-  image: assets/images/icon-512.png
+  color: "#0B132B"
+  image: assets/images/icon-foreground.png
   android_12:
-    color: "#04261E"
-    image: assets/images/icon-512.png
+    color: "#0B132B"
+    image: assets/images/icon-android12.png
   ios: true

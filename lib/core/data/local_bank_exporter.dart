@@ -1,4 +1,6 @@
 import 'dart:math';
+import 'dart:convert';
+import '../storage/prefs_storage.dart';
 
 import '../../models/quiz_model.dart';
 import 'ministerial_questions_2027.dart';
@@ -24,11 +26,13 @@ class LocalBankExporter {
 
   static bool isLocalQuizId(String id) => id.startsWith(localQuizPrefix);
 
-  static bool isCalculationQuestion(String subject, String question, String answer) {
+  static bool isCalculationQuestion(
+      String subject, String question, String answer) {
     if (subject == 'الرياضيات') return true;
     if (subject == 'الفيزياء' || subject == 'الكيمياء') {
       final combined = '$question $answer';
-      return RegExp(r'(=|\d+[\./×\*]\d+|احسب|جد\s+قيمة|ما\s+مقدار|كم\s+يبلغ|أثبت|برهن|حل\s+المعادلة)')
+      return RegExp(
+              r'(=|\d+[\./×\*]\d+|احسب|جد\s+قيمة|ما\s+مقدار|كم\s+يبلغ|أثبت|برهن|حل\s+المعادلة)')
           .hasMatch(combined);
     }
     return false;
@@ -69,8 +73,24 @@ class LocalBankExporter {
   };
 
   static const Set<String> _negationWords = {
-    'لا', 'لم', 'لن', 'ليس', 'ليست', 'ليسوا', 'غير', 'عدم', 'دون', 'بدون',
-    'ما', 'كلا', 'ابدا', 'مستحيل', 'ينعدم', 'تنعدم', 'يخلو', 'تخلو',
+    'لا',
+    'لم',
+    'لن',
+    'ليس',
+    'ليست',
+    'ليسوا',
+    'غير',
+    'عدم',
+    'دون',
+    'بدون',
+    'ما',
+    'كلا',
+    'ابدا',
+    'مستحيل',
+    'ينعدم',
+    'تنعدم',
+    'يخلو',
+    'تخلو',
   };
 
   static const List<Set<String>> _synonymGroups = [
@@ -78,8 +98,29 @@ class LocalBankExporter {
     {'تتصف', 'تتميز', 'تمتاز', 'تتسم', 'تختص'},
     {'يعبر', 'يصور', 'يصف', 'يجسد', 'يوضح', 'يبين', 'يظهر'},
     {'تعبر', 'تصور', 'تصف', 'تجسد', 'توضح', 'تبين', 'تظهر'},
-    {'يزداد', 'تزداد', 'يكثر', 'تكثر', 'يرتفع', 'ترتفع', 'يتصاعد', 'تتصاعد', 'يتضاعف'},
-    {'يقل', 'تقل', 'ينخفض', 'تنخفض', 'يتناقص', 'تتناقص', 'يهبط', 'تهبط', 'يضعف', 'تضعف'},
+    {
+      'يزداد',
+      'تزداد',
+      'يكثر',
+      'تكثر',
+      'يرتفع',
+      'ترتفع',
+      'يتصاعد',
+      'تتصاعد',
+      'يتضاعف'
+    },
+    {
+      'يقل',
+      'تقل',
+      'ينخفض',
+      'تنخفض',
+      'يتناقص',
+      'تتناقص',
+      'يهبط',
+      'تهبط',
+      'يضعف',
+      'تضعف'
+    },
     {'ينتج', 'تنتج', 'يؤدي', 'تؤدي', 'يسبب', 'تسبب', 'يولد', 'تولد'},
     {'حفظ', 'صون', 'حمايه', 'رعايه', 'وقايه'},
     {'تقليد', 'محاكاه', 'اتباع', 'محافظه', 'موروث'},
@@ -205,11 +246,12 @@ class LocalBankExporter {
 
   static List<BankQuestionModel> allBankQuestions() {
     if (_cachedAllQuestions != null) return _cachedAllQuestions!;
+    if (kMinisterialQuestions2027.isEmpty) return const [];
     final out = <BankQuestionModel>[];
     for (var i = 0; i < kMinisterialQuestions2027.length; i++) {
       final item = kMinisterialQuestions2027[i];
       out.add(BankQuestionModel(
-        id: '$localQuestionPrefix$i',
+        id: '$localQuestionPrefix${item.originalIndex ?? i}',
         subject: item.subject,
         chapter: item.chapter,
         type: 'written',
@@ -355,8 +397,7 @@ class LocalBankExporter {
     final finalCompact = finalResNorm.replaceAll(' ', '');
     if (finalCompact.isNotEmpty &&
         uCompact.isNotEmpty &&
-        (uCompact == finalCompact ||
-            finalCompact.endsWith('=$uCompact'))) {
+        (uCompact == finalCompact || finalCompact.endsWith('=$uCompact'))) {
       return (
         correct: true,
         score: maxPoints,
@@ -422,7 +463,8 @@ class LocalBankExporter {
         correct: false,
         score: 0,
         percent: pct,
-        feedback: 'انتبه للنفي أو الإثبات في الجملة (المعنى معكوس) — راجع الحل النموذجي:\n$model',
+        feedback:
+            'انتبه للنفي أو الإثبات في الجملة (المعنى معكوس) — راجع الحل النموذجي:\n$model',
       );
     }
 
@@ -431,7 +473,8 @@ class LocalBankExporter {
         correct: true,
         score: maxPoints,
         percent: pct,
-        feedback: 'إجابة صحيحة وموفّقة (نسبة التطابق ~$pct%)\nالحل النموذجي: $model',
+        feedback:
+            'إجابة صحيحة وموفّقة (نسبة التطابق ~$pct%)\nالحل النموذجي: $model',
       );
     }
 
@@ -441,7 +484,8 @@ class LocalBankExporter {
         correct: true,
         score: partial,
         percent: pct,
-        feedback: 'إجابة قريبة (نسبة التطابق ~$pct%) — أكمل باقي النقاط من الحل النموذجي:\n$model',
+        feedback:
+            'إجابة قريبة (نسبة التطابق ~$pct%) — أكمل باقي النقاط من الحل النموذجي:\n$model',
       );
     }
 
@@ -449,8 +493,29 @@ class LocalBankExporter {
       correct: false,
       score: 0,
       percent: pct,
-      feedback: 'إجابة غير مكتملة (نسبة التطابق ~$pct%) — الحل النموذجي:\n$model',
+      feedback:
+          'إجابة غير مكتملة (نسبة التطابق ~$pct%) — الحل النموذجي:\n$model',
     );
+  }
+
+  static String student = '';
+  static final _recent = <String, List<String>>{};
+  static List<String> history(String code) => _recent.putIfAbsent(code, () {
+        try {
+          return (jsonDecode(PrefsStorage.getString('recent4_$code')) as List)
+              .cast<String>()
+              .toList();
+        } catch (_) {
+          return <String>[];
+        }
+      });
+  static void remember(String code, String text) {
+    if (code.isEmpty) return;
+    final key = text.split('\n\nالإجابة المقترحة: ').first.trim();
+    final items = history(code)..remove(key);
+    items.insert(0, key);
+    if (items.length > 100) items.removeLast();
+    PrefsStorage.setString('recent4_$code', jsonEncode(items));
   }
 
   /// بناء اختبار أونلاين مخصّص حسب المادة والموضوع/المواضيع/الفصل كامل والوقت (5، 10، 15، 30 دقيقة) وعدد الأسئلة (10، 15، 30) والنمط (الأنماط الأربعة أو مختلط).
@@ -476,96 +541,109 @@ class LocalBankExporter {
     final selectedSet = chapters.toSet();
     final matched = isFullChapter
         ? List<MinisterialQaItem>.from(subjectItems)
-        : subjectItems.where((item) => selectedSet.contains(item.chapter)).toList();
-    matched.shuffle(Random(nowMs % 100000));
-    final filtered = matched.take(targetCount).toList();
-
-    final pool = subjectItems.isNotEmpty ? subjectItems : kMinisterialQuestions2027;
-    final rng = Random(nowMs % 100000);
-    const modesCycle = ['mcq', 'tf', 'fill', 'written'];
-
-    String shortOptionText(MinisterialQaItem it) {
-      final isCalc = isCalculationQuestion(it.subject, it.question, it.answer);
-      final raw = isCalc ? extractFinalResult(it.answer) : it.answer.trim();
-      final oneLine = raw.replaceAll('\n', ' ').trim();
-      return oneLine.length <= 95 ? oneLine : '${oneLine.substring(0, 92)}…';
-    }
-
-    final questions = <QuizQuestionModel>[];
-    for (var i = 0; i < filtered.length; i++) {
-      final item = filtered[i];
-      final qMode = mode == 'mixed' ? modesCycle[i % 4] : mode;
-
-      if (qMode == 'mcq') {
-        final correctOpt = shortOptionText(item);
-        final distractors = <String>[];
-        for (var j = 1; j <= pool.length && distractors.length < 3; j++) {
-          final cand = pool[(i + j * 7) % pool.length];
-          final txt = shortOptionText(cand);
-          if (txt.isNotEmpty && txt != correctOpt && !distractors.contains(txt)) {
-            distractors.add(txt);
-          }
-        }
-        while (distractors.length < 3) {
-          distractors.add('إجابة بديلة ${distractors.length + 1}');
-        }
-        final opts = [correctOpt, ...distractors];
-        final correctIdx = rng.nextInt(opts.length);
-        if (correctIdx != 0) {
-          final tmp = opts[0];
-          opts[0] = opts[correctIdx];
-          opts[correctIdx] = tmp;
-        }
-        questions.add(QuizQuestionModel(
-          type: 'mcq',
-          text: item.question,
-          options: opts,
-          correctIndex: correctIdx,
-          modelAnswer: item.answer,
-          points: 10,
-          explanation: item.answer,
-        ));
-      } else if (qMode == 'tf') {
-        final makeTrue = i % 2 == 0 || pool.length < 2;
-        final shownAns = makeTrue
-            ? shortOptionText(item)
-            : shortOptionText(pool[(i + 5) % pool.length]);
-        final actuallyTrue = shownAns == shortOptionText(item);
-        questions.add(QuizQuestionModel(
-          type: 'tf',
-          text: '${item.question}\n\nالإجابة المقترحة: $shownAns',
-          options: const ['صح', 'خطأ'],
-          correctIndex: actuallyTrue ? 0 : 1,
-          modelAnswer: item.answer,
-          points: 10,
-          explanation: item.answer,
-        ));
-      } else if (qMode == 'fill') {
-        questions.add(QuizQuestionModel(
-          type: 'fill',
-          text: item.question,
-          correctIndex: -1,
-          modelAnswer: item.answer,
-          points: 10,
-          explanation: item.answer,
-        ));
-      } else {
-        questions.add(QuizQuestionModel(
-          type: 'written',
-          text: item.question,
-          correctIndex: -1,
-          modelAnswer: item.answer,
-          points: 10,
-          explanation: item.answer,
-        ));
+        : subjectItems
+            .where((item) => selectedSet.contains(item.chapter))
+            .toList();
+    final rng = Random();
+    final recent = history(student).toSet();
+    final groups = <String, List<MinisterialQaItem>>{};
+    String group(MinisterialQaItem item) =>
+        '${item.chapter}\u0000${item.topic}';
+    String option(MinisterialQaItem i) =>
+        i.answer.trim().replaceAll(RegExp(r'\s+'), ' ');
+    String norm(String s) =>
+        s.toLowerCase().replaceAll(RegExp(r'[\u064B-\u065Fـ،.؟!\s]'), '');
+    final unique = <String, String>{};
+    final ambiguous = <String>{};
+    for (final row in subjectItems) {
+      final stem = row.question.trim();
+      final identity = group(row) + option(row);
+      if (unique.putIfAbsent(stem, () => identity) != identity) {
+        ambiguous.add(stem);
       }
+    }
+    final eligible = matched.where((i) {
+      final a = option(i);
+      return !ambiguous.contains(i.question.trim()) &&
+          !i.needsEducationalReview &&
+          i.question.trim().isNotEmpty &&
+          i.question.length <= 180 &&
+          a.isNotEmpty &&
+          a.length <= 95 &&
+          a.split(' ').length <= 16;
+    }).toList()
+      ..shuffle(rng);
+    for (final item in eligible) {
+      (groups[group(item)] ??= []).add(item);
+    }
+    final questions = <QuizQuestionModel>[];
+    final used = <String>{};
+    for (final item in [
+      ...eligible.where((x) => !recent.contains(x.question.trim())),
+      ...eligible.where((x) => recent.contains(x.question.trim()))
+    ]) {
+      if (questions.length >= targetCount) break;
+      final stem = item.question.trim();
+      if (used.contains(stem)) continue;
+      final answer = option(item);
+      final arabic = RegExp('[ء-ي]');
+      final numbers = RegExp('[0-9٠-٩]');
+      final seen = {norm(answer)};
+      final alternatives = groups[group(item)]!
+          .where((x) => x.question.trim() != stem)
+          .map(option)
+          .where((s) =>
+              arabic.hasMatch(s) == arabic.hasMatch(answer) &&
+              numbers.hasMatch(s) == numbers.hasMatch(answer) &&
+              s.length * 3 >= answer.length &&
+              answer.length * 3 >= s.length &&
+              seen.add(norm(s)))
+          .toList();
+      final words = answer.split(' ').toSet();
+      int distance(String s) =>
+          (s.length - answer.length).abs() -
+          s.split(' ').where(words.contains).length * 4;
+      alternatives.sort((a, b) => distance(a).compareTo(distance(b)));
+      var kind = mode;
+      if (mode == 'mixed') {
+        final choices = [
+          'written',
+          'fill',
+          if (alternatives.isNotEmpty) 'tf',
+          if (alternatives.length >= 3) 'mcq'
+        ]..shuffle(rng);
+        kind = choices.first;
+      }
+      var text = stem;
+      var index = -1;
+      var opts = <String>[];
+      if (kind == 'mcq') {
+        if (alternatives.length < 3) continue;
+        opts = [answer, ...alternatives.take(3)]..shuffle(rng);
+        index = opts.indexOf(answer);
+      } else if (kind == 'tf') {
+        if (alternatives.isEmpty) continue;
+        index = rng.nextInt(2);
+        final shown = index == 0 ? answer : alternatives.first;
+        text = '$stem\n\nالإجابة المقترحة: $shown';
+        opts = ['صح', 'خطأ'];
+      }
+      used.add(stem);
+      questions.add(QuizQuestionModel(
+          type: kind,
+          text: text,
+          options: opts,
+          correctIndex: index,
+          modelAnswer: item.answer,
+          explanation: item.answer,
+          points: 10));
     }
 
     final chapLabel = isFullChapter
         ? 'الفصل كامل'
         : (chapters.length == 1 ? chapters.first : '${chapters.length} مواضيع');
     return OnlineQuizModel(
-      id: '${localQuizPrefix}custom_${nowMs}_${mode}',
+      id: '${localQuizPrefix}custom_${nowMs}_$mode',
       title: 'اختبار $subject — $chapLabel ($clampedMins د)',
       subject: subject,
       start: nowMs - 60000,
@@ -599,6 +677,7 @@ class LocalBankExporter {
           questionCount: sampleCount.clamp(10, 20),
           mode: 'mixed',
         );
+        if (built.questions.isEmpty) continue;
         quizzes.add(OnlineQuizModel(
           id: '${localQuizPrefix}s${sIdx}_ch$idx',
           title: 'تحدي $subj — ${entry.key}',
@@ -626,7 +705,9 @@ class LocalBankExporter {
       if (q.type == 'mcq' || q.type == 'tf') {
         ok = ans is int && ans == q.correctIndex;
       } else {
-        ok = _evaluateWrittenSimilarity((ans ?? '').toString(), q.modelAnswer, q.points).correct;
+        ok = _evaluateWrittenSimilarity(
+                (ans ?? '').toString(), q.modelAnswer, q.points)
+            .correct;
       }
       if (ok) total += q.points;
       review.add(QuizReviewItem(

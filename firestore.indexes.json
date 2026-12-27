@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "srm",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "memberCodes", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "roomOrder", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "sub",
       "queryScope": "COLLECTION",
       "fields": [

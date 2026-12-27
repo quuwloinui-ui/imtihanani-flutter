@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
@@ -109,7 +109,7 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: subj,
+                  initialValue: subj,
                   decoration: const InputDecoration(labelText: 'المادة'),
                   items: subjects
                       .map((s) => DropdownMenuItem(value: s, child: Text(s)))
@@ -208,7 +208,8 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null && _raid == null
-                ? Center(child: Text(_error!, style: TextStyle(color: colors.muted)))
+                ? Center(
+                    child: Text(_error!, style: TextStyle(color: colors.muted)))
                 : _raid == null
                     ? Center(
                         child: Column(
@@ -242,10 +243,17 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
     final maxHp = ((r['bossMaxHp'] as num?)?.toInt() ?? 5000).clamp(1, 9999999);
     final ratio = (hp / maxHp).clamp(0.0, 1.0);
     final status = (r['status'] ?? 'active').toString();
-    final qs = (r['questions'] as List?)?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() ?? const [];
+    final qs = (r['questions'] as List?)
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList() ??
+        const [];
     final curQ = qs.isNotEmpty ? qs[_qIdx % qs.length] : null;
-    final top =
-        (r['topAttackers'] as List?)?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() ?? const [];
+    final top = (r['topAttackers'] as List?)
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList() ??
+        const [];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
@@ -311,8 +319,13 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        if (status == 'active' && curQ != null)
-          _buildQuestionCard(colors, curQ),
+        if (status == 'active' && curQ != null) ...[
+          Text(
+              'السؤال ${_qIdx % qs.length + 1} من ${qs.length} • ${r['subject'] ?? ''}'),
+          LinearProgressIndicator(value: (_qIdx % qs.length + 1) / qs.length),
+          const SizedBox(height: 8),
+          _buildQuestionCard(colors, curQ)
+        ],
         if (top.isNotEmpty) ...[
           const SizedBox(height: 12),
           Container(

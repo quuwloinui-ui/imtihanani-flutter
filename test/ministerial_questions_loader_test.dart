@@ -8,11 +8,12 @@ void main() {
     resetMinisterialQuestionsForTest();
   });
 
-  test('ensureMinisterialQuestionsLoaded loads all 10003 items from JSON asset', () async {
+  test('ensureMinisterialQuestionsLoaded loads all 9999 items from JSON asset',
+      () async {
     final items = await ensureMinisterialQuestionsLoaded();
-    expect(items.length, 10003);
+    expect(items.length, 9999);
     expect(isMinisterialQuestionsLoaded, isTrue);
-    expect(kMinisterialQuestions2027.length, 10003);
+    expect(kMinisterialQuestions2027.length, 9999);
 
     for (final item in items) {
       expect(item.subject.trim(), isNotEmpty);
@@ -27,7 +28,41 @@ void main() {
     );
   });
 
-  test('parseMinisterialJsonForTest parses JSON and supports chaptersFor/topicsFor', () {
+  test('records and exported IDs are unique; homework is marked', () async {
+    final items = await ensureMinisterialQuestionsLoaded();
+    final unique = items
+        .map((q) => (
+              q.subject,
+              q.chapter,
+              q.topic,
+              q.year,
+              q.round,
+              q.question,
+              q.answer
+            ))
+        .toSet();
+    expect(unique.length, 9999);
+    expect(items.indexed.map((e) => e.$2.originalIndex ?? e.$1).toSet().length,
+        9999);
+    expect(items.where((q) => q.needsEducationalReview).length, 13);
+    expect(
+        items.every(
+            (q) => q.needsEducationalReview == (q.answer.trim() == 'واجب')),
+        isTrue);
+  });
+
+  test('compound year and round filters use complete values', () {
+    expect(matchesMinisterialYear('2014, 2016', '2016'), isTrue);
+    expect(matchesMinisterialYear('12016', '2016'), isFalse);
+    const rounds = 'الدور الأول (الأنبار)، الدور الثالث (خارج القطر)';
+    expect(matchesMinisterialRound(rounds, 'الدور الأول'), isTrue);
+    expect(matchesMinisterialRound(rounds, 'الدور الثالث'), isTrue);
+    expect(matchesMinisterialRound(rounds, 'الدور الثاني'), isFalse);
+  });
+
+  test(
+      'parseMinisterialJsonForTest parses JSON and supports chaptersFor/topicsFor',
+      () {
     const sampleJson = '''
     [
       {

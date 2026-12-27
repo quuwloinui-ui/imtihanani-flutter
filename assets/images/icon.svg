@@ -1,18 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="emBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0D6350"/>
-      <stop offset="1" stop-color="#04261E"/>
-    </linearGradient>
-    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FCE5A2"/>
-      <stop offset="0.5" stop-color="#E5B869"/>
-      <stop offset="1" stop-color="#B77D26"/>
-    </linearGradient>
+    <radialGradient id="navy" r="69%">
+      <stop stop-color="#1b385b"/>
+      <stop offset="1" stop-color="#091625"/>
+    </radialGradient>
+    <path id="page" d="M504.5 378.5 383 286.5 154 245.9 Q144 244 136 250 Q128 256 128 267 L128 655 Q128 672 146 676 L382 717.5 504.5 810 Z"/>
+    <path id="tick" d="M359.5 520 485.5 673.5 756 358.5"/>
   </defs>
-  <rect width="512" height="512" rx="118" fill="url(#emBg)"/>
-  <rect x="26" y="26" width="460" height="460" rx="98" fill="none" stroke="url(#goldGrad)" stroke-width="4" opacity="0.45"/>
-  <path d="M256 98l128 62v96c0 88-54 148-128 176-74-28-128-88-128-176v-96l128-62z" fill="rgba(255,255,255,0.06)" stroke="url(#goldGrad)" stroke-width="10"/>
-  <path d="M198 258l40 42 84-94" fill="none" stroke="url(#goldGrad)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="352" cy="148" r="14" fill="#FCE5A2"/>
+  <rect width="1024" height="1024" fill="url(#navy)"/>
+  <g id="mark">
+    <g fill="#f7f3e4">
+      <use xlink:href="#page"/>
+      <use xlink:href="#page" transform="translate(1024 0) scale(-1 1)"/>
+    </g>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <use xlink:href="#tick" stroke="#091525" stroke-width="90"/>
+      <use xlink:href="#tick" stroke="#dca83e" stroke-width="60"/>
+    </g>
+  </g>
 </svg>

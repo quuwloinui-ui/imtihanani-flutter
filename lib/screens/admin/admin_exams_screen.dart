@@ -1,8 +1,9 @@
+import 'dart:async' show unawaited;
 import '../../core/l10n/app_strings.dart';
 import '../../core/navigation/app_nav.dart';
 import '../../repositories/exam_repository.dart';
 import '../../repositories/group_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
@@ -141,7 +142,7 @@ class _AdminExamsScreenState extends State<AdminExamsScreen> {
           ExamModel.fromJson(Map<String, dynamic>.from(res['exam']));
       showAppToast(context, 'تم إنشاء الامتحان، ارفع الأسئلة الآن');
       await AppNav.push(context, ExamImagesScreen(exam: created));
-      _load();
+      unawaited(_load());
     } catch (e) {
       if (mounted) showAppToast(context, e.toString(), isError: true);
     }
@@ -166,7 +167,7 @@ class _AdminExamsScreenState extends State<AdminExamsScreen> {
     if (ok != true) return;
     try {
       await ExamRepository.instance.end(e.id);
-      _load();
+      unawaited(_load());
     } catch (ex) {
       if (mounted) showAppToast(context, ex.toString(), isError: true);
     }
@@ -191,7 +192,7 @@ class _AdminExamsScreenState extends State<AdminExamsScreen> {
     if (ok != true) return;
     try {
       await ExamRepository.instance.remove(e.id);
-      _load();
+      unawaited(_load());
     } catch (ex) {
       if (mounted) showAppToast(context, ex.toString(), isError: true);
     }
@@ -341,7 +342,7 @@ class _AdminExamsScreenState extends State<AdminExamsScreen> {
                               onPressed: () async {
                                 await AppNav.push(
                                     context, ExamImagesScreen(exam: e));
-                                _load();
+                                unawaited(_load());
                               },
                               child: const Text('📎 الأسئلة والإجابات'),
                             ),

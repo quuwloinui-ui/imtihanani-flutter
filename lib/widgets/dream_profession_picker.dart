@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../core/theme/theme_provider.dart';
 import '../models/dream_radar_model.dart';
@@ -22,9 +22,9 @@ class DreamProfessionPickerSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => DreamProfessionPickerSheet(
+      builder: (sheetContext) => DreamProfessionPickerSheet(
         selectedId: selectedId,
-        onSelected: (prof) => Navigator.of(_).pop(prof),
+        onSelected: (prof) => Navigator.of(sheetContext).pop(prof),
       ),
     );
   }

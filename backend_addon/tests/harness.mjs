@@ -40,8 +40,12 @@ const R = (status, obj) => new Response(JSON.stringify(obj ?? {}), { status, hea
 
 export function makeDb() {
   const store = new Map(); // "col/id" -> {field: decodedValue}
+  const indexed=new Map();
   const calls = [];
-  const docRes = (k) => ({ name: "projects/test-proj/databases/(default)/documents/" + k, fields: Object.fromEntries(Object.entries(store.get(k)).map(([f, x]) => [f, enc(x)])) });
+  const versions=new Map();
+  const stamp=k=>new Date(1700000000000+(versions.get(k)||0)).toISOString();
+  const bump=k=>versions.set(k,(versions.get(k)||0)+1);
+  const docRes = (k) => ({ updateTime:stamp(k),name: "projects/test-proj/databases/(default)/documents/" + k, fields: Object.fromEntries(Object.entries(store.get(k)).map(([f, x]) => [f, enc(x)])) });
   const fields = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, x]) => [k, dec(x)]));
   async function fake(input, init = {}) {
     const url = new URL(typeof input === "string" ? input : input.url);
@@ -51,14 +55,31 @@ export function makeDb() {
     if (url.hostname === "oauth2.googleapis.com") return R(200, { access_token: "tok" });
     if (url.hostname !== "firestore.googleapis.com") return R(200, {});
     const rel = decodeURIComponent(url.pathname.split("/documents")[1] || "");
-    if (rel === ":runQuery") {
-      const sq = body.structuredQuery, col = sq.from[0].collectionId;
+    if (rel === ":runQuery"||rel===":runAggregationQuery") {
+      const sq = body.structuredQuery||body.structuredAggregationQuery.structuredQuery, col = sq.from[0].collectionId;
       const flt = !sq.where ? [] : sq.where.compositeFilter ? sq.where.compositeFilter.filters : [sq.where];
       const out = [];
-      for (const [k, d] of store) {
+      const member=flt.find(f=>f.fieldFilter.field.fieldPath==="memberCodes")?.fieldFilter;
+      const subset=col==="srm"&&member?indexed.get(dec(member.value)):null;
+      for (const [k, d] of subset||store) {
         if (!k.startsWith(col + "/")) continue;
-        if (flt.every((f) => JSON.stringify(d[f.fieldFilter.field.fieldPath] ?? null) === JSON.stringify(dec(f.fieldFilter.value)))) out.push({ document: docRes(k) });
+        if(sq.orderBy?.[0].field.fieldPath==="__name__"&&sq.startAt){
+          if(k<=decodeURIComponent(sq.startAt.values[0].referenceValue.split("/documents/")[1]))continue;
+        }else if(sq.orderBy?.[0].field.fieldPath==="roomOrder"){
+          if(!d.roomOrder||sq.startAt&&d.roomOrder>=dec(sq.startAt.values[0]))continue;
+        }else if(sq.startAt){
+          const value=d[sq.orderBy[0].field.fieldPath];
+          const start=dec(sq.startAt.values[0]);
+          if(!value||value<start||(!sq.startAt.before&&value===start)||value>dec(sq.endAt.values[0]))continue;
+        }
+        if (flt.every((f) => f.fieldFilter.op==="LESS_THAN_OR_EQUAL"?d[f.fieldFilter.field.fieldPath]<=dec(f.fieldFilter.value):f.fieldFilter.op==="ARRAY_CONTAINS"?d[f.fieldFilter.field.fieldPath]?.includes(dec(f.fieldFilter.value)):f.fieldFilter.op==="GREATER_THAN"?d[f.fieldFilter.field.fieldPath]>dec(f.fieldFilter.value):JSON.stringify(d[f.fieldFilter.field.fieldPath] ?? null) === JSON.stringify(dec(f.fieldFilter.value)))) out.push({ document: docRes(k) });
       }
+      if(rel===":runAggregationQuery")return R(200,[{result:{aggregateFields:{ahead:{integerValue:String(out.length)}}}}]);
+      const field=sq.orderBy?.[0]?.field.fieldPath;
+      if(field==="__name__")out.sort((x,y)=>(x.document.name<y.document.name?-1:1)*(sq.orderBy[0].direction==="DESCENDING"?-1:1));
+      else if(field==="roomOrder")out.sort((x,y)=>dec(x.document.fields.roomOrder)<dec(y.document.fields.roomOrder)?1:-1);
+      else if(field==="directory")out.sort((x,y)=>dec(x.document.fields.directory)<dec(y.document.fields.directory)?-1:1);
+      else if(field)out.sort((x,y)=>dec(y.document.fields[field])-dec(x.document.fields[field]));
       return R(200, out.slice(0, sq.limit || 1e9));
     }
     if (rel === ":batchGet") {
@@ -73,7 +94,8 @@ export function makeDb() {
     if (rel === ":commit") {
       for (const w of body.writes) {
         if (w.delete) continue;
-        const k = w.update.name.split("/documents/")[1];
+        const k = decodeURIComponent(w.update.name.split("/documents/")[1]);
+        if(w.currentDocument?.updateTime&&stamp(k)!==w.currentDocument.updateTime)return R(409,{});
         if (w.currentDocument && w.currentDocument.exists === false && store.has(k)) return R(409, { error: "ALREADY_EXISTS" });
       }
       for (const w of body.writes) {
@@ -93,7 +115,7 @@ export function makeDb() {
             nf[t.fieldPath] = arr;
           }
         }
-        store.set(k, { ...cur, ...nf });
+        bump(k);store.set(k, w.updateMask?{ ...cur, ...nf }:nf);
       }
       return R(200, {});
     }
@@ -103,6 +125,9 @@ export function makeDb() {
     if (method === "DELETE") { store.delete(k); return R(200, {}); }
     if (method === "POST") { const did = url.searchParams.get("documentId"); const kk = col + "/" + did; if (store.has(kk)) return R(409, {}); store.set(kk, fields(body.fields)); return R(200, {}); }
     if (method === "PATCH") {
+      const expected=url.searchParams.get("currentDocument.updateTime");
+      if((expected&&expected!==stamp(k))||(url.searchParams.get("currentDocument.exists")==="false"&&store.has(k)))return R(409,{});
+      bump(k);
       const mask = url.searchParams.getAll("updateMask.fieldPaths");
       const nf = fields(body.fields);
       if (mask.length) store.set(k, { ...(store.get(k) || {}), ...nf }); else store.set(k, nf);
@@ -110,7 +135,7 @@ export function makeDb() {
     }
     return R(200, {});
   }
-  return { store, calls, fake, seed: (col, id, obj) => store.set(col + "/" + id, { id, code: id, ...obj }) };
+  return { store,indexed, calls, fake, seed: (col, id, obj) => store.set(col + "/" + id, { id, code: id, ...obj }) };
 }
 
 export async function loadWorker() {
@@ -136,7 +161,7 @@ export async function call(worker, env, role, method, pathAndQuery, body, opts =
   const headers = { "content-type": "application/json", "CF-Connecting-IP": "1.1.1.1" };
   if (role) {
     const c = opts.code || (role === "guest" ? "guest_x" : role + "1");
-    const payload = { r: role, n: role, c, e: Date.now() + 3600000 };
+    const payload = { generation:opts.generation, r: role, n: role, c, e: Date.now() + 3600000 };
     if (role === "owner" || role === "admin") {
       const pass = role === "owner" ? env.OWNER_PASS : env.ADMIN_PASS;
       const d = crypto.createHash("sha256").update(SECRET + "|" + role + "|" + pass).digest();
@@ -147,5 +172,5 @@ export async function call(worker, env, role, method, pathAndQuery, body, opts =
   const req = new Request("https://app.test" + pathAndQuery, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const res = await worker.fetch(req, env);
   let json = null; try { json = await res.clone().json(); } catch {}
-  return { status: res.status, json };
+  return { status: res.status, json, headers:res.headers };
 }

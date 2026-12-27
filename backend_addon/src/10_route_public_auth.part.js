@@ -9,8 +9,9 @@ async function api(env, req, url) {
     if (rawLog.length > 8192) return bad("الطلب كبير", 413);
     let cb = {};
     try { const parsed = JSON.parse(rawLog || "{}"); if (bodyShapeOk(parsed)) cb = parsed; } catch (_) {}
-    const clip = (v, n) => String(v == null ? "" : v).replace(/[\r\n]+/g, " ").replace(/(Bearer\s+|tk=|password=|cookie=)\S+/gi, "$1[REDACTED]").slice(0, n);
-    console.error("client-error " + JSON.stringify({ w: clip(cb.where, 60), e: clip(cb.error, 400), s: clip(cb.stack, 1200), p: clip(cb.platform, 20), v: clip(cb.version, 20) }));
+    const platform = ["android","iOS","web","macOS","linux","windows"].includes(cb.platform) ? cb.platform : "other";
+    const kind = ["flutter","platform","notifications.init"].includes(cb.where) ? cb.where : "app";
+    console.error("client-error " + JSON.stringify({ platform, kind }));
     return J({ ok: true });
   }
   if (p === "/api/login" && req.method === "POST") { const lb = await req.json().catch(() => null); return login(env, req, bodyShapeOk(lb) ? lb : {}); }
@@ -21,6 +22,7 @@ async function api(env, req, url) {
     const body = bodyShapeOk(rawBody) ? rawBody : {};
     const idToken = String(body.idToken || "").trim();
     const accessToken = String(body.accessToken || "").trim();
+    if (idToken.length>8192 || accessToken.length>8192) return bad("طلب غير صالح",413);
     if (!idToken && !accessToken) return bad("رمز Google مفقود");
     let gj = {};
     let ok = false;
@@ -31,7 +33,7 @@ async function api(env, req, url) {
       const gr = await fetchWithTimeout("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken), {}, 10000);
       gj = await gr.json().catch(() => ({}));
       const issOk = !gj.iss || gj.iss === "https://accounts.google.com" || gj.iss === "accounts.google.com";
-      ok = gr.ok && issOk && Boolean(gj.sub) && gj.email_verified !== "false" && gj.email_verified !== false && allowedAud.includes(String(gj.aud || ""));
+      ok = gr.ok && issOk && Boolean(gj.sub) && [true,"true"].includes(gj.email_verified) && allowedAud.includes(String(gj.aud || ""));
     } else if (accessToken) {
       // رمز الوصول: نتحقق من الجمهور (aud/azp) عبر tokeninfo قبل قبوله
       const tr = await fetchWithTimeout("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(accessToken), {}, 10000);
@@ -41,43 +43,46 @@ async function api(env, req, url) {
         const gr = await fetchWithTimeout("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + accessToken } }, 10000);
         gj = await gr.json().catch(() => ({}));
         const tokenSub = String(tj.sub || tj.user_id || "");
-        ok = gr.ok && Boolean(gj.sub) && Boolean(tokenSub) && gj.email_verified !== false && gj.email_verified !== "false" && String(gj.sub) === tokenSub;
+        ok = gr.ok && Boolean(gj.sub) && Boolean(tokenSub) && [true,"true"].includes(gj.email_verified) && String(gj.sub) === tokenSub;
       }
     }
-    if (!ok) return bad("فشل التحقق من حساب Google", 401);
+    if (!ok || !/^[a-zA-Z0-9_-]{1,128}$/.test(String(gj.sub))) return bad("فشل التحقق من حساب Google", 401);
     const fullSub = String(gj.sub);
     let code = "g_" + fullSub.slice(-10).toLowerCase();
-    let u = await fget(env, "usr", code).catch(() => null);
-    if (u && u.gsub && String(u.gsub) !== fullSub) {
+    let u = await fget(env, "usr", code);
+    if (u && (u.role !== "student" || String(u.gsub || "") !== fullSub)) {
       // تصادم نادر في آخر 10 خانات من sub: معرّف طويل بديل بدل حجب المستخدم نهائياً.
       code = "gx_" + lc(fullSub).slice(0, 60);
-      u = await fget(env, "usr", code).catch(() => null);
-      if (u && u.gsub && String(u.gsub) !== fullSub) return bad("تعارض في معرّف حساب Google", 403);
+      u = await fget(env, "usr", code);
+      if (u && (u.role !== "student" || String(u.gsub || "") !== fullSub)) return bad("تعارض في معرّف حساب Google", 403);
     }
     if (!u) {
       const now = Date.now();
       const gh = await googleSubHash(fullSub);
-      const guard = await fget(env, "trial_guard", gh).catch(() => null);
+      const guard = await fget(env, "trial_guard", gh);
       const trialEnd = guard ? Number(guard.trialEnd || 0) : now + TRIAL_MS;
       const subEnd = guard ? Number(guard.subEnd || 0) : 0;
       const locked = guard ? Boolean(guard.locked) : false;
       const exp = Math.max(trialEnd, subEnd);
       u = {
-        id: code, code, gsub: fullSub, name: String(gj.name || gj.email || "طالب Google").slice(0, 60),
+        id: code, code, sessionGeneration: crypto.randomUUID(), gsub: fullSub, name: String(gj.name || gj.email || "طالب Google").slice(0, 60),
         email: String(gj.email || ""), role: "student", gids: [], locked,
         prov: String(body.prov || "").slice(0, 40),
         trialEnd, subEnd, exp, at: now,
       };
-      await fset(env, "usr", code, u);
+      if (!await fcreate(env, "usr", code, u)) {
+        u = await fget(env,"usr",code);
+        if (!u || u.role!=="student" || u.gsub!==fullSub) return bad("أعد محاولة تسجيل الدخول",409);
+      }
       bust("stu");
-    } else if (!u.gsub || (body.prov && !u.prov)) {
+    } else if (body.prov && !u.prov) {
       const upd = {};
-      if (!u.gsub) { u.gsub = fullSub; upd.gsub = fullSub; }
+
       if (body.prov && !u.prov) { u.prov = String(body.prov || "").slice(0, 40); upd.prov = u.prov; }
       if (Object.keys(upd).length) await fupd(env, "usr", code, upd);
     }
     if (isLocked(u)) return bad("الحساب موقوف مؤقتاً", 403);
-    const tok = await mkToken(env, { r: "student", n: u.name, c: code, e: Date.now() + SESSION_MS });
+    const tok = await mkToken(env, { r: "student", n: u.name, c: code, generation:u.sessionGeneration, e: Date.now() + SESSION_MS });
     return sessionResponse({ user: pub(u), now: Date.now(), bot: env.BOT_USERNAME || "" }, tok);
   }
   if (p === "/api/login/guest" && req.method === "POST") {

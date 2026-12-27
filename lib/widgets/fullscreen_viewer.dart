@@ -1,7 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_constants.dart';
 import '../core/theme/app_theme.dart';
@@ -21,6 +22,7 @@ class FullscreenViewer extends StatefulWidget {
   final int initialIndex;
   final bool editable;
   final DrawTool initialTool;
+  final double strokeWidth;
   final Color initialInkColor;
   final VoidCallback? onStrokesChanged;
   final void Function(List<DrawStroke> list, String snapshot)? onPushUndo;
@@ -31,6 +33,7 @@ class FullscreenViewer extends StatefulWidget {
     required this.items,
     this.initialIndex = 0,
     this.editable = false,
+    this.strokeWidth = 3,
     this.initialTool = DrawTool.hand,
     this.initialInkColor = const Color(0xFFE11D48),
     this.onStrokesChanged,
@@ -51,17 +54,56 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
   final TransformationController _transformCtrl = TransformationController();
   double _currentScale = 1.0;
   DrawStroke? _activeStroke;
-  final Map<String, ({double ratio})> _ratios = {};
+  final _viewport = GlobalKey();
+  final _contacts = <int>{};
+  List<DrawStroke>? _before;
+  Future<({Uint8List bytes, double ratio})>? _page;
+  late double _width;
+  Offset? _doubleTap;
+
+  Future<({Uint8List bytes, double ratio})> _readPage(String path) async {
+    final bytes = await AuthImageCache.load(path);
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        return (bytes: bytes, ratio: descriptor.width / descriptor.height);
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
+    }
+  }
+
+  void _finishStroke(List<DrawStroke> strokes, {bool cancel = false}) {
+    final before = _before;
+    _before = null;
+    _activeStroke = null;
+    if (before == null || before.length == strokes.length) return;
+    if (cancel) {
+      strokes
+        ..clear()
+        ..addAll(before);
+    } else {
+      widget.onPushUndo
+          ?.call(strokes, jsonEncode(before.map((s) => s.toJson()).toList()));
+      widget.onStrokesChanged?.call();
+    }
+    setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, math.max(0, widget.items.length - 1));
-    _tool = widget.editable ? DrawTool.pen : widget.initialTool;
+    _width = widget.strokeWidth;
+    _tool = widget.editable ? widget.initialTool : DrawTool.hand;
     _inkColor = widget.initialInkColor;
     _transformCtrl.addListener(() {
       final s = _transformCtrl.value.getMaxScaleOnAxis();
       if ((s - _currentScale).abs() > 0.05) {
+        _doubleTap = null;
         setState(() => _currentScale = s);
       }
     });
@@ -78,15 +120,28 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
     if (s <= 1.01) {
       _transformCtrl.value = Matrix4.identity();
     } else {
-      _transformCtrl.value = Matrix4.identity()..scale(s);
+      final size = _viewport.currentContext?.size;
+      if (size == null) return;
+      final focal = _doubleTap ?? size.center(Offset.zero);
+      final point = _transformCtrl.toScene(focal);
+      final x = (focal.dx - point.dx * s).clamp(size.width * (1 - s), 0.0);
+      final y = (focal.dy - point.dy * s).clamp(size.height * (1 - s), 0.0);
+      _transformCtrl.value = Matrix4.identity()
+        ..setEntry(0, 0, s)
+        ..setEntry(1, 1, s)
+        ..setTranslationRaw(x, y, 0);
     }
+    _doubleTap = null;
     setState(() => _currentScale = s);
   }
 
   void _goTo(int i) {
+    if (_contacts.isNotEmpty || i == _index) return;
     if (i < 0 || i >= widget.items.length) return;
     _transformCtrl.value = Matrix4.identity();
     setState(() {
+      _page = null;
+      _quarterTurns = 0;
       _index = i;
       _currentScale = 1.0;
     });
@@ -102,8 +157,11 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
           .any((c) => AppTheme.colorToHex(c) == themeProv.inkHex))
         themeProv.inkColor,
     ];
-    final isZoomed = _currentScale > 1.05;
-    final showChrome = !_hideControls && !isZoomed;
+    final showChrome = !_hideControls;
+    final compact = MediaQuery.sizeOf(context).height < 460;
+    final drawing = widget.editable && _tool != DrawTool.hand;
+    final bottom = MediaQuery.paddingOf(context).bottom +
+        (widget.items.length > 1 ? 118.0 : 12.0);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -114,21 +172,37 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
             // المحتوى الرئيسي
             Positioned.fill(
               child: GestureDetector(
-                onTap: () => setState(() => _hideControls = !_hideControls),
-                onDoubleTap: () => _setScale(_currentScale > 1.2 ? 1.0 : 2.5),
-                child: InteractiveViewer(
-                  transformationController: _transformCtrl,
-                  minScale: 1.0,
-                  maxScale: 8.0,
-                  panEnabled: _tool == DrawTool.hand || !widget.editable,
-                  scaleEnabled: _tool == DrawTool.hand || !widget.editable,
-                  child: Center(
-                    child: RotatedBox(
-                      quarterTurns: _quarterTurns,
-                      child: _buildPageContent(item),
-                    ),
-                  ),
-                ),
+                onTap: drawing
+                    ? null
+                    : () => setState(() => _hideControls = !_hideControls),
+                onDoubleTapDown:
+                    drawing ? null : (d) => _doubleTap = d.localPosition,
+                onDoubleTap: drawing
+                    ? null
+                    : () => _setScale(_currentScale > 1.2 ? 1.0 : 2.5),
+                child: Listener(
+                    onPointerDown: (e) {
+                      _contacts.add(e.pointer);
+                      if (_contacts.length > 1 && item.strokes != null) {
+                        _finishStroke(item.strokes!, cancel: true);
+                      }
+                    },
+                    onPointerUp: (e) => _contacts.remove(e.pointer),
+                    onPointerCancel: (e) => _contacts.remove(e.pointer),
+                    child: InteractiveViewer(
+                      key: _viewport,
+                      transformationController: _transformCtrl,
+                      minScale: 1.0,
+                      maxScale: 8.0,
+                      panEnabled: _tool == DrawTool.hand || !widget.editable,
+                      scaleEnabled: true,
+                      child: Center(
+                        child: RotatedBox(
+                          quarterTurns: _quarterTurns,
+                          child: _buildPageContent(item),
+                        ),
+                      ),
+                    )),
               ),
             ),
 
@@ -160,7 +234,7 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
                           border: Border.all(color: Colors.white38),
                         ),
                         child: Text(
-                          'صفحة ${_index + 1}',
+                          'صفحة ${_index + 1} · ${(_currentScale * 100).round()}%',
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
@@ -183,15 +257,20 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
             if (showChrome)
               Positioned(
                 left: 14,
-                bottom: (widget.editable ? 190 : 138) +
-                    MediaQuery.of(context).padding.bottom,
-                child: Column(
+                bottom: bottom + (widget.editable ? 54 : 0),
+                child: Flex(
+                  direction: compact ? Axis.horizontal : Axis.vertical,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
                   children: [
                     _CircleBtn(
                       icon: Icons.add_rounded,
                       onTap: () => _setScale(_currentScale * 1.5),
                     ),
-                    const SizedBox(height: 10),
+                    _CircleBtn(
+                      icon: Icons.fit_screen_rounded,
+                      onTap: () => _setScale(1),
+                    ),
                     _CircleBtn(
                       icon: Icons.remove_rounded,
                       onTap: () => _setScale(_currentScale / 1.5),
@@ -205,61 +284,66 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
               Positioned(
                 left: 10,
                 right: 10,
-                bottom: 118 + MediaQuery.of(context).padding.bottom,
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    _ToolPill(
-                      label: '✋ تحريك',
-                      active: _tool == DrawTool.hand,
-                      onTap: () => setState(() => _tool = DrawTool.hand),
-                    ),
-                    _ToolPill(
-                      label: '✏️ قلم',
-                      active: _tool == DrawTool.pen,
-                      onTap: () => setState(() => _tool = DrawTool.pen),
-                    ),
-                    _ToolPill(
-                      label: '🧽 ممحاة',
-                      active: _tool == DrawTool.eraser,
-                      onTap: () => setState(() => _tool = DrawTool.eraser),
-                    ),
-                    ...inkPresets.map((col) {
-                      final active = _tool == DrawTool.pen &&
-                          _inkColor.toARGB32() == col.toARGB32();
-                      return GestureDetector(
-                        onTap: () => setState(() {
-                          _inkColor = col;
-                          _tool = DrawTool.pen;
-                        }),
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: col,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: active
-                                  ? const Color(0xFFF5B301)
-                                  : Colors.white54,
-                              width: active ? 3 : 2,
-                            ),
-                          ),
+                bottom: bottom,
+                child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      spacing: 6,
+                      children: [
+                        _ToolPill(
+                          label: '✋ تحريك',
+                          active: _tool == DrawTool.hand,
+                          onTap: () => setState(() => _tool = DrawTool.hand),
                         ),
-                      );
-                    }),
-                    _ToolPill(
-                      label: '↩ تراجع',
-                      active: false,
-                      onTap: () {
-                        widget.onUndo?.call();
-                        setState(() {});
-                      },
-                    ),
-                  ],
-                ),
+                        _ToolPill(
+                          label: '✏️ قلم',
+                          active: _tool == DrawTool.pen,
+                          onTap: () => setState(() => _tool = DrawTool.pen),
+                        ),
+                        _ToolPill(
+                          label: '🧽 ممحاة',
+                          active: _tool == DrawTool.eraser,
+                          onTap: () => setState(() => _tool = DrawTool.eraser),
+                        ),
+                        _ToolPill(
+                            label: 'سُمك ${_width.toStringAsFixed(1)}',
+                            active: false,
+                            onTap: () => setState(() =>
+                                _width = _width >= 6 ? 1.5 : _width + 1.5)),
+                        ...inkPresets.map((col) {
+                          final active = _tool == DrawTool.pen &&
+                              _inkColor.toARGB32() == col.toARGB32();
+                          return GestureDetector(
+                            onTap: () => setState(() {
+                              _inkColor = col;
+                              _tool = DrawTool.pen;
+                            }),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: col,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: active
+                                      ? const Color(0xFFF5B301)
+                                      : Colors.white54,
+                                  width: active ? 3 : 2,
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        _ToolPill(
+                          label: '↩ تراجع',
+                          active: false,
+                          onTap: () {
+                            widget.onUndo?.call();
+                            setState(() {});
+                          },
+                        ),
+                      ],
+                    )),
               ),
 
             // شريط الصور المصغرة بالأسفل
@@ -343,22 +427,20 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
     }
 
     return FutureBuilder(
-      future: AuthImageCache.load(item.apiPath),
+      key: ValueKey(item.apiPath),
+      future: _page ??= _readPage(item.apiPath),
       builder: (context, snap) {
+        if (snap.hasError) {
+          return Center(
+              child: FilledButton(
+                  onPressed: () => setState(() => _page = null),
+                  child: const Text('إعادة تحميل الورقة')));
+        }
         if (!snap.hasData) {
           return const Center(
               child: CircularProgressIndicator(color: Colors.white));
         }
-        final bytes = snap.data!;
-        if (!_ratios.containsKey(item.apiPath)) {
-          ui.decodeImageFromList(bytes, (img) {
-            if (mounted) {
-              setState(() =>
-                  _ratios[item.apiPath] = (ratio: img.width / img.height));
-            }
-          });
-        }
-        final ratio = _ratios[item.apiPath]?.ratio ?? 0.75;
+        final (:bytes, :ratio) = snap.data!;
         final canDraw = widget.editable && _tool != DrawTool.hand;
 
         return AspectRatio(
@@ -366,13 +448,12 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final size = Size(constraints.maxWidth, constraints.maxHeight);
-              return GestureDetector(
-                onPanStart: canDraw
+              return Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: canDraw
                     ? (d) {
-                        widget.onPushUndo?.call(
-                          strokes,
-                          jsonEncode(strokes.map((e) => e.toJson()).toList()),
-                        );
+                        if (_contacts.isNotEmpty) return;
+                        _before = List.of(strokes);
                         final nx = (d.localPosition.dx / size.width * 1000)
                             .roundToDouble();
                         final ny = (d.localPosition.dy / size.width * 1000)
@@ -380,20 +461,23 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
                         if (_tool == DrawTool.pen) {
                           _activeStroke = DrawStroke(
                             colorHex: AppTheme.colorToHex(_inkColor),
-                            width: math.max(
-                                1.2, 3.0 / math.max(1, _currentScale * 0.7)),
+                            width: _width,
                             points: [nx, ny],
                           );
                           strokes.add(_activeStroke!);
                           setState(() {});
-                          widget.onStrokesChanged?.call();
                         } else {
                           _eraseAt(strokes, nx, ny);
                         }
                       }
                     : null,
-                onPanUpdate: canDraw
+                onPointerMove: canDraw
                     ? (d) {
+                        if (_before == null ||
+                            _contacts.length != 1 ||
+                            !size.contains(d.localPosition)) {
+                          return;
+                        }
                         final nx = (d.localPosition.dx / size.width * 1000)
                             .roundToDouble();
                         final ny = (d.localPosition.dy / size.width * 1000)
@@ -406,18 +490,19 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
                               minStep) {
                             l.addAll([nx, ny]);
                             setState(() {});
-                            widget.onStrokesChanged?.call();
                           }
                         } else if (_tool == DrawTool.eraser) {
                           _eraseAt(strokes, nx, ny);
                         }
                       }
                     : null,
-                onPanEnd: canDraw ? (_) => _activeStroke = null : null,
+                onPointerUp: (_) => _finishStroke(strokes),
+                onPointerCancel: (_) => _finishStroke(strokes, cancel: true),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Image.memory(bytes, fit: BoxFit.fill),
+                    RepaintBoundary(
+                        child: Image.memory(bytes, fit: BoxFit.fill)),
                     CustomPaint(painter: StrokePainter(strokes)),
                   ],
                 ),
@@ -442,7 +527,6 @@ class _FullscreenViewerState extends State<FullscreenViewer> {
     }
     if (strokes.length != n) {
       setState(() {});
-      widget.onStrokesChanged?.call();
     }
   }
 }

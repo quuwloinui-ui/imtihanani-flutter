@@ -19,6 +19,13 @@ Future<String> copyToPersistentStorage(String sourcePath, String key) async {
   return target.path;
 }
 
+Future<void> discardUpload(String key) async {
+  if (!RegExp(r'^[a-z0-9]{12}$').hasMatch(key)) return;
+  final dir = await getApplicationDocumentsDirectory();
+  final file = File('${dir.path}/upload_queue/$key.jpg');
+  if (await file.exists()) await file.delete();
+}
+
 Future<void> configurePersistentCookies(Dio dio) async {
   final dir = await getApplicationDocumentsDirectory();
   final cookieDir = Directory('${dir.path}/cookies');

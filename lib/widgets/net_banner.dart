@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../core/theme/theme_provider.dart';
 import '../providers/upload_queue_provider.dart';
 
@@ -15,6 +17,7 @@ class NetBanner extends StatefulWidget {
 class _NetBannerState extends State<NetBanner> {
   StreamSubscription<List<ConnectivityResult>>? _sub;
   bool _offline = false;
+  bool _receivedEvent = false;
   bool _showBackOnline = false;
   Timer? _hideTimer;
 
@@ -26,14 +29,21 @@ class _NetBannerState extends State<NetBanner> {
   }
 
   Future<void> _checkInitial() async {
-    final res = await Connectivity().checkConnectivity();
-    if (mounted) _onChanged(res, initial: true);
+    try {
+      final res = await Connectivity().checkConnectivity();
+      if (mounted && !_receivedEvent) _onChanged(res, initial: true);
+    } on Exception {
+      // The stream remains subscribed even when the initial query fails.
+      return;
+    }
   }
 
   void _onChanged(List<ConnectivityResult> results, {bool initial = false}) {
     if (!mounted) return;
     final isOff =
         results.isEmpty || results.every((r) => r == ConnectivityResult.none);
+    if (!initial) _receivedEvent = true;
+    context.read<UploadQueueProvider>().setOnline(!isOff);
     if (isOff == _offline) return;
     _hideTimer?.cancel();
 
@@ -49,7 +59,6 @@ class _NetBannerState extends State<NetBanner> {
         _showBackOnline = !initial && wasOffline;
       });
       if (_showBackOnline) {
-        context.read<UploadQueueProvider>().retryAllFailedOnOnline();
         _hideTimer = Timer(const Duration(milliseconds: 2500), () {
           if (mounted) setState(() => _showBackOnline = false);
         });

@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'dart:async';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
@@ -45,15 +46,41 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
   void initState() {
     super.initState();
     _load();
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final window = _conquest?['window'];
+      if (window == null) return;
+      final remaining = (window[window['open'] ? 'end' : 'next'] as int) - _now;
+      if (!_loading &&
+          !_busy &&
+          (remaining <= 0 || _clock.tick % 30 == 0) &&
+          _clock.tick % 5 == 0) {
+        _load();
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  late final Timer _clock;
+  int _offset = 0;
+  int get _now => DateTime.now().millisecondsSinceEpoch + _offset;
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    if (_conquest == null) setState(() => _loading = true);
     try {
       final res = await QuizRepository.instance.conquestMap();
       if (!mounted) return;
       setState(() {
         _conquest = res['conquest'] as Map<String, dynamic>?;
+        _offset = (_conquest?['window']?['now'] ??
+                DateTime.now().millisecondsSinceEpoch) -
+            DateTime.now().millisecondsSinceEpoch;
         _loading = false;
         _error = null;
       });
@@ -96,9 +123,11 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
                 Text('السيطرة الحالية: $controllerProv',
                     style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 10),
-                if (controllerProv != myProv)
+                if (controllerProv != myProv &&
+                    _conquest?['window']?['open'] == true &&
+                    myProv.isNotEmpty)
                   DropdownButtonFormField<String>(
-                    value: pickedSubj,
+                    initialValue: pickedSubj,
                     decoration:
                         const InputDecoration(labelText: 'مادة الغزو العلمي'),
                     items: const [
@@ -122,11 +151,14 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
               TextButton(
                   onPressed: () => Navigator.pop(ctx, false),
                   child: const Text('إغلاق')),
-              if (controllerProv != myProv)
+              if (controllerProv != myProv &&
+                  _conquest?['window']?['open'] == true &&
+                  myProv.isNotEmpty)
                 ElevatedButton.icon(
                   onPressed: () => Navigator.pop(ctx, true),
                   icon: const Icon(Icons.flash_on_rounded, size: 18),
-                  label: const Text('إعلان غزو علمي ⚔️'),
+                  label: Text(
+                      prov == myProv ? 'استرجاع محافظتي' : 'إعلان غزو علمي ⚔️'),
                 ),
             ],
           ),
@@ -156,8 +188,11 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
 
   Future<void> _openBattleDialog(
       AppThemeColors colors, Map<String, dynamic> inv, bool isManager) async {
-    final qs =
-        (inv['questions'] as List?)?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() ?? const [];
+    final qs = (inv['questions'] as List?)
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList() ??
+        const [];
     final Map<String, dynamic> answers = {};
     final alreadyFought = inv['alreadyFought'] == true;
 
@@ -195,9 +230,13 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
                       fontSize: 14),
                 ),
                 const SizedBox(height: 12),
-                if (alreadyFought)
+                if (qs.isEmpty)
+                  const Text(
+                      'يمكنك متابعة النتيجة. المشاركة مقتصرة على طلاب المحافظتين.')
+                else if (alreadyFought)
                   Text('لقد قاتلت في هذه المعركة بالفعل ✅',
-                      style: TextStyle(color: colors.success, fontWeight: FontWeight.w700))
+                      style: TextStyle(
+                          color: colors.success, fontWeight: FontWeight.w700))
                 else ...[
                   ...qs.map((q) {
                     final qid = q['id'].toString();
@@ -356,7 +395,8 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null && _conquest == null
-                ? Center(child: Text(_error!, style: TextStyle(color: colors.muted)))
+                ? Center(
+                    child: Text(_error!, style: TextStyle(color: colors.muted)))
                 : _buildBody(colors, isManager),
       ),
     );
@@ -364,16 +404,42 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
 
   Widget _buildBody(AppThemeColors colors, bool isManager) {
     final c = _conquest ?? const {};
-    final territories =
-        (c['territories'] as List?)?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() ?? const [];
+    final territories = (c['territories'] as List?)
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList() ??
+        const [];
     final dom = (c['dominanceLeaderboard'] as List?)
-            ?.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() ??
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList() ??
         const [];
     final top = dom.isNotEmpty ? dom.first : null;
+    final w = c['window'];
+    final open = w?['open'] == true;
+    final left = Duration(
+        milliseconds: ((w?[open ? 'end' : 'next'] ?? _now) - _now)
+            .clamp(0, 10800000)
+            .toInt());
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
+        Card(
+            child: Column(children: [
+          ListTile(
+              leading: Icon(open ? Icons.bolt : Icons.schedule,
+                  color: colors.primary),
+              title: Text(
+                  open ? 'الغارة جارية • شارك مع محافظتك' : 'الغارة المقبلة'),
+              subtitle: const Text('كل 3 ساعات • 30 دقيقة بتوقيت بغداد'),
+              trailing: Text(left.toString().split('.').first,
+                  textDirection: TextDirection.ltr)),
+          LinearProgressIndicator(
+              value: 1 -
+                  left.inSeconds /
+                      (open ? 1800 : 9000).clamp(left.inSeconds, 10800)),
+        ])),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -419,7 +485,7 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('خريطة العراق الحية (اضغط على أي محافظة)',
+              Text('خريطة العراق • كبّر بإصبعين واضغط للمشاركة',
                   style: TextStyle(
                       color: colors.text,
                       fontWeight: FontWeight.w800,
@@ -432,30 +498,35 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
                   child: LayoutBuilder(
                     builder: (ctx, box) {
                       final size = Size(box.maxWidth, box.maxHeight);
-                      return GestureDetector(
-                        onTapUp: (details) {
-                          final hitProv = _hitTestProv(details.localPosition, size);
-                          if (hitProv != null) {
-                            final ter = territories.cast<Map<String, dynamic>?>().firstWhere(
-                                  (t) => t?['prov'] == hitProv,
-                                  orElse: () => null,
-                                );
-                            if (ter != null) {
-                              _openTerritorySheet(colors, ter, isManager);
-                            }
-                          }
-                        },
-                        child: CustomPaint(
-                          size: size,
-                          painter: _IraqMapPainter(
-                            territories: territories,
-                            colorForProv: _colorForProv,
-                            textColor: colors.text,
-                            dangerColor: colors.danger,
-                            surfaceColor: colors.surface,
-                          ),
-                        ),
-                      );
+                      return InteractiveViewer(
+                          maxScale: 4,
+                          child: GestureDetector(
+                            onTapUp: (details) {
+                              final hitProv =
+                                  _hitTestProv(details.localPosition, size);
+                              if (hitProv != null) {
+                                final ter = territories
+                                    .cast<Map<String, dynamic>?>()
+                                    .firstWhere(
+                                      (t) => t?['prov'] == hitProv,
+                                      orElse: () => null,
+                                    );
+                                if (ter != null) {
+                                  _openTerritorySheet(colors, ter, isManager);
+                                }
+                              }
+                            },
+                            child: CustomPaint(
+                              size: size,
+                              painter: _IraqMapPainter(
+                                territories: territories,
+                                colorForProv: _colorForProv,
+                                textColor: colors.text,
+                                dangerColor: colors.danger,
+                                surfaceColor: colors.surface,
+                              ),
+                            ),
+                          ));
                     },
                   ),
                 ),
@@ -477,14 +548,19 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
               onTap: () => _openTerritorySheet(colors, ter, isManager),
               borderRadius: BorderRadius.circular(12),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: atk ? colors.danger : accent),
                 ),
                 child: Text(
-                  atk ? '$prov 🚨' : occ ? '$prov ← $ctrl ⚔️' : prov,
+                  atk
+                      ? '$prov 🚨'
+                      : occ
+                          ? '$prov ← $ctrl ⚔️'
+                          : prov,
                   style: TextStyle(
                       color: atk ? colors.danger : colors.text,
                       fontWeight: FontWeight.w700,
@@ -500,71 +576,132 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
 
   static const Map<String, List<Offset>> _iraqPolygons = {
     'دهوك': [
-      Offset(0.26, 0.04), Offset(0.42, 0.03), Offset(0.44, 0.11),
-      Offset(0.30, 0.13), Offset(0.24, 0.09),
+      Offset(0.26, 0.04),
+      Offset(0.42, 0.03),
+      Offset(0.44, 0.11),
+      Offset(0.30, 0.13),
+      Offset(0.24, 0.09),
     ],
     'أربيل': [
-      Offset(0.42, 0.03), Offset(0.57, 0.06), Offset(0.58, 0.18),
-      Offset(0.48, 0.21), Offset(0.44, 0.11),
+      Offset(0.42, 0.03),
+      Offset(0.57, 0.06),
+      Offset(0.58, 0.18),
+      Offset(0.48, 0.21),
+      Offset(0.44, 0.11),
     ],
     'السليمانية': [
-      Offset(0.57, 0.06), Offset(0.69, 0.14), Offset(0.72, 0.27),
-      Offset(0.60, 0.29), Offset(0.58, 0.18),
+      Offset(0.57, 0.06),
+      Offset(0.69, 0.14),
+      Offset(0.72, 0.27),
+      Offset(0.60, 0.29),
+      Offset(0.58, 0.18),
     ],
     'نينوى': [
-      Offset(0.17, 0.13), Offset(0.30, 0.13), Offset(0.44, 0.11),
-      Offset(0.48, 0.21), Offset(0.40, 0.29), Offset(0.22, 0.30), Offset(0.14, 0.23),
+      Offset(0.17, 0.13),
+      Offset(0.30, 0.13),
+      Offset(0.44, 0.11),
+      Offset(0.48, 0.21),
+      Offset(0.40, 0.29),
+      Offset(0.22, 0.30),
+      Offset(0.14, 0.23),
     ],
     'كركوك': [
-      Offset(0.48, 0.21), Offset(0.58, 0.18), Offset(0.60, 0.29),
-      Offset(0.52, 0.33), Offset(0.44, 0.28),
+      Offset(0.48, 0.21),
+      Offset(0.58, 0.18),
+      Offset(0.60, 0.29),
+      Offset(0.52, 0.33),
+      Offset(0.44, 0.28),
     ],
     'صلاح الدين': [
-      Offset(0.40, 0.29), Offset(0.52, 0.33), Offset(0.56, 0.44),
-      Offset(0.44, 0.46), Offset(0.37, 0.38),
+      Offset(0.40, 0.29),
+      Offset(0.52, 0.33),
+      Offset(0.56, 0.44),
+      Offset(0.44, 0.46),
+      Offset(0.37, 0.38),
     ],
     'ديالى': [
-      Offset(0.60, 0.29), Offset(0.72, 0.27), Offset(0.74, 0.44),
-      Offset(0.63, 0.50), Offset(0.56, 0.44), Offset(0.52, 0.33),
+      Offset(0.60, 0.29),
+      Offset(0.72, 0.27),
+      Offset(0.74, 0.44),
+      Offset(0.63, 0.50),
+      Offset(0.56, 0.44),
+      Offset(0.52, 0.33),
     ],
     'الأنبار': [
-      Offset(0.14, 0.23), Offset(0.22, 0.30), Offset(0.40, 0.29),
-      Offset(0.37, 0.38), Offset(0.44, 0.46), Offset(0.46, 0.57),
-      Offset(0.34, 0.64), Offset(0.06, 0.52), Offset(0.04, 0.39),
+      Offset(0.14, 0.23),
+      Offset(0.22, 0.30),
+      Offset(0.40, 0.29),
+      Offset(0.37, 0.38),
+      Offset(0.44, 0.46),
+      Offset(0.46, 0.57),
+      Offset(0.34, 0.64),
+      Offset(0.06, 0.52),
+      Offset(0.04, 0.39),
     ],
     'بغداد': [
-      Offset(0.44, 0.46), Offset(0.56, 0.44), Offset(0.58, 0.54), Offset(0.46, 0.55),
+      Offset(0.44, 0.46),
+      Offset(0.56, 0.44),
+      Offset(0.58, 0.54),
+      Offset(0.46, 0.55),
     ],
     'واسط': [
-      Offset(0.58, 0.54), Offset(0.63, 0.50), Offset(0.76, 0.56),
-      Offset(0.74, 0.69), Offset(0.60, 0.66),
+      Offset(0.58, 0.54),
+      Offset(0.63, 0.50),
+      Offset(0.76, 0.56),
+      Offset(0.74, 0.69),
+      Offset(0.60, 0.66),
     ],
     'بابل': [
-      Offset(0.46, 0.55), Offset(0.58, 0.54), Offset(0.60, 0.66), Offset(0.49, 0.66),
+      Offset(0.46, 0.55),
+      Offset(0.58, 0.54),
+      Offset(0.60, 0.66),
+      Offset(0.49, 0.66),
     ],
     'كربلاء': [
-      Offset(0.34, 0.64), Offset(0.46, 0.55), Offset(0.49, 0.66), Offset(0.39, 0.69),
+      Offset(0.34, 0.64),
+      Offset(0.46, 0.55),
+      Offset(0.49, 0.66),
+      Offset(0.39, 0.69),
     ],
     'النجف': [
-      Offset(0.34, 0.64), Offset(0.39, 0.69), Offset(0.50, 0.72),
-      Offset(0.46, 0.87), Offset(0.28, 0.78),
+      Offset(0.34, 0.64),
+      Offset(0.39, 0.69),
+      Offset(0.50, 0.72),
+      Offset(0.46, 0.87),
+      Offset(0.28, 0.78),
     ],
     'القادسية': [
-      Offset(0.49, 0.66), Offset(0.60, 0.66), Offset(0.63, 0.76), Offset(0.50, 0.76),
+      Offset(0.49, 0.66),
+      Offset(0.60, 0.66),
+      Offset(0.63, 0.76),
+      Offset(0.50, 0.76),
     ],
     'ميسان': [
-      Offset(0.74, 0.69), Offset(0.85, 0.66), Offset(0.88, 0.81), Offset(0.75, 0.82),
+      Offset(0.74, 0.69),
+      Offset(0.85, 0.66),
+      Offset(0.88, 0.81),
+      Offset(0.75, 0.82),
     ],
     'ذي قار': [
-      Offset(0.60, 0.66), Offset(0.74, 0.69), Offset(0.75, 0.82), Offset(0.62, 0.85),
+      Offset(0.60, 0.66),
+      Offset(0.74, 0.69),
+      Offset(0.75, 0.82),
+      Offset(0.62, 0.85),
     ],
     'المثنى': [
-      Offset(0.46, 0.87), Offset(0.50, 0.76), Offset(0.63, 0.76),
-      Offset(0.62, 0.85), Offset(0.72, 0.94), Offset(0.54, 0.96),
+      Offset(0.46, 0.87),
+      Offset(0.50, 0.76),
+      Offset(0.63, 0.76),
+      Offset(0.62, 0.85),
+      Offset(0.72, 0.94),
+      Offset(0.54, 0.96),
     ],
     'البصرة': [
-      Offset(0.75, 0.82), Offset(0.88, 0.81), Offset(0.94, 0.94),
-      Offset(0.78, 0.97), Offset(0.72, 0.94),
+      Offset(0.75, 0.82),
+      Offset(0.88, 0.81),
+      Offset(0.94, 0.94),
+      Offset(0.78, 0.97),
+      Offset(0.72, 0.94),
     ],
   };
 
@@ -639,7 +776,11 @@ class _IraqMapPainter extends CustomPainter {
       cx = (cx / pts.length) * size.width;
       cy = (cy / pts.length) * size.height;
 
-      final label = underAttack ? '$prov 🚨' : occupied ? '$prov ⚔️' : prov;
+      final label = underAttack
+          ? '$prov 🚨'
+          : occupied
+              ? '$prov ⚔️'
+              : prov;
       final tp = TextPainter(
         text: TextSpan(
           text: label,

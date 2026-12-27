@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+
 import '../core/constants/app_constants.dart';
 import '../core/storage/prefs_storage.dart';
 import '../core/utils/app_log.dart';
@@ -10,7 +12,15 @@ import '../models/submission_model.dart';
 class DreamRadarProvider extends ChangeNotifier {
   static const Map<String, List<String>> _subjectKeywords = {
     'التربية الإسلامية': ['اسلامية', 'إسلامية', 'الاسلامية', 'الإسلامية'],
-    'اللغة العربية': ['عربي', 'العربي', 'عربية', 'العربية', 'قواعد', 'ادب', 'أدب'],
+    'اللغة العربية': [
+      'عربي',
+      'العربي',
+      'عربية',
+      'العربية',
+      'قواعد',
+      'ادب',
+      'أدب',
+    ],
     'اللغة الإنكليزية': ['انكليزي', 'إنكليزي', 'انجليزي', 'إنجليزي', 'english'],
     'الرياضيات': ['رياضيات', 'الرياضيات'],
     'الفيزياء': ['فيزياء', 'الفيزياء'],
@@ -51,6 +61,17 @@ class DreamRadarProvider extends ChangeNotifier {
 
   static const String pendingProfessionKey = 'dream_v1_pending_profession';
 
+  bool _disposed = false;
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   String _userCode = 'guest';
   String _collegeId = 'med_mosul';
   String _professionId = 'prof_doctor';
@@ -89,6 +110,14 @@ class DreamRadarProvider extends ChangeNotifier {
   Future<void> ensureLoaded(String userCode) async {
     final normalized = userCode.trim().isEmpty ? 'guest' : userCode.trim();
     if (_loaded && _userCode == normalized) return;
+    if (_userCode != normalized) {
+      _professionId = 'prof_doctor';
+      _collegeId = 'med_mosul';
+      _customTarget = null;
+      _examScoresBySubject.clear();
+      _manualOverrides.clear();
+      _completedTasks.clear();
+    }
     _userCode = normalized;
     _loaded = true;
 
@@ -98,6 +127,7 @@ class DreamRadarProvider extends ChangeNotifier {
       _professionId = pendingProf;
       await PrefsStorage.setString(_key('profession'), pendingProf);
       await PrefsStorage.setString(pendingProfessionKey, '');
+      if (_disposed || _userCode != normalized) return;
       final linked = selectedProfession.linkedCollegeId;
       if (PrefsStorage.getString(_key('college')).isEmpty) {
         _collegeId = linked;
@@ -107,13 +137,16 @@ class DreamRadarProvider extends ChangeNotifier {
       _professionId = savedProf;
     }
 
+    if (_disposed || _userCode != normalized) return;
     final savedCollege = PrefsStorage.getString(_key('college'));
     if (savedCollege.isNotEmpty) {
       _collegeId = savedCollege;
     }
 
     final savedCustom = PrefsStorage.getString(_key('custom_target'));
-    _customTarget = savedCustom.isNotEmpty ? double.tryParse(savedCustom) : null;
+    _customTarget = savedCustom.isNotEmpty
+        ? double.tryParse(savedCustom)
+        : null;
 
     _manualOverrides.clear();
     final rawOverrides = PrefsStorage.getString(_key('overrides'));
@@ -145,7 +178,7 @@ class DreamRadarProvider extends ChangeNotifier {
       }
     }
 
-    notifyListeners();
+    _notify();
   }
 
   void syncFromExams(List<ExamModel> exams, Map<String, SubmissionModel> mine) {
@@ -159,12 +192,16 @@ class DreamRadarProvider extends ChangeNotifier {
       nextMap.putIfAbsent(subject, () => []).add(pct);
     }
 
-    final changed = !mapEquals(_examScoresBySubject, nextMap);
+    final changed =
+        nextMap.length != _examScoresBySubject.length ||
+        nextMap.entries.any(
+          (entry) => !listEquals(entry.value, _examScoresBySubject[entry.key]),
+        );
     if (changed) {
       _examScoresBySubject
         ..clear()
         ..addAll(nextMap);
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -237,7 +274,8 @@ class DreamRadarProvider extends ChangeNotifier {
       final deficit = (target - entry.score).clamp(0.0, 100.0);
       if (deficit <= 0.3 && out.isNotEmpty) continue;
       final impact = deficit / count;
-      final focus = _subjectMinisterialFocus[entry.subject] ??
+      final focus =
+          _subjectMinisterialFocus[entry.subject] ??
           const {
             'chapter': 'الفصول الأساسية في المنهج الوزاري',
             'tip': 'ركّز على الأسئلة الوزارية المكررة في الملازم.',
@@ -288,44 +326,54 @@ class DreamRadarProvider extends ChangeNotifier {
   }
 
   Future<void> selectProfession(String id, {bool syncCollege = true}) async {
+    final owner = _userCode;
     _professionId = id;
     await PrefsStorage.setString(_key('profession'), id);
+    if (_disposed || owner != _userCode) return;
     if (syncCollege) {
       final linked = selectedProfession.linkedCollegeId;
       _collegeId = linked;
       _customTarget = null;
       await PrefsStorage.setString(_key('college'), linked);
+      if (_disposed || owner != _userCode) return;
       await PrefsStorage.setString(_key('custom_target'), '');
     }
-    notifyListeners();
+    _notify();
   }
 
   Future<void> selectCollege(String id) async {
+    final owner = _userCode;
     _collegeId = id;
     _customTarget = null;
     await PrefsStorage.setString(_key('college'), id);
+    if (_disposed || owner != _userCode) return;
     await PrefsStorage.setString(_key('custom_target'), '');
-    notifyListeners();
+    _notify();
   }
 
   Future<void> setCustomTarget(double target) async {
     final clamped = target.clamp(50.0, 100.0);
     _customTarget = clamped;
     await PrefsStorage.setString(
-        _key('custom_target'), clamped.toStringAsFixed(1));
-    notifyListeners();
+      _key('custom_target'),
+      clamped.toStringAsFixed(1),
+    );
+    _notify();
   }
 
   Future<void> setSubjectScore(String subject, double score) async {
     _manualOverrides[subject] = score.clamp(0.0, 100.0);
-    await PrefsStorage.setString(_key('overrides'), jsonEncode(_manualOverrides));
-    notifyListeners();
+    await PrefsStorage.setString(
+      _key('overrides'),
+      jsonEncode(_manualOverrides),
+    );
+    _notify();
   }
 
   Future<void> resetOverridesToRealExams() async {
     _manualOverrides.clear();
     await PrefsStorage.setString(_key('overrides'), '');
-    notifyListeners();
+    _notify();
   }
 
   Future<void> toggleTask(String taskId) async {
@@ -335,7 +383,9 @@ class DreamRadarProvider extends ChangeNotifier {
       _completedTasks.add(taskId);
     }
     await PrefsStorage.setString(
-        _key('tasks'), jsonEncode(_completedTasks.toList()));
-    notifyListeners();
+      _key('tasks'),
+      jsonEncode(_completedTasks.toList()),
+    );
+    _notify();
   }
 }

@@ -29,47 +29,58 @@ const isExpired = (u) => !!u && u.role === "student" && !hasActiveAccess(u);
 const isLocked = (u) => !!u && !!u.locked;
 
 // ---------- حد محاولات الدخول الدائم (Firestore) ----------
-// يعمل عبر كل نسخ الـ Worker ولا يُمسح بإعادة التشغيل. عند عطل قاعدة البيانات لا نمنع أحداً (نكتفي بالذاكرة).
+// Firestore is authoritative. A conditional reservation precedes credential checks.
 const RL_WIN = 600000; // 10 دقائق
 async function rlId(k) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(k));
   return "rl_" + [...new Uint8Array(d)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-async function rlBlocked(env, lims) { // lims: [{ k, max }]
+const cooldown = new Map();
+async function rlBlocked(env, lims) {
   for (const l of lims) {
-    if (blocked(l.k, l.max)) return true;
-    try { const r = await fget(env, "rl", await rlId(l.k)); l.seen = !!r; if (r && Number(r.n) >= l.max && Number(r.t) > Date.now()) return true; } catch (e) { /* ignore */ }
+    const id = await rlId(l.k);
+    if (cooldown.get(id)>Date.now()) return true;
+    l.slot = crypto.randomUUID();
+    for (let i = 0; ; i++) {
+      const doc = await versionedDoc(env, "rl", id);
+      const now = Date.now();
+      const current = doc.value && doc.value.t > now ? doc.value : null;
+      const n = Number(current?.n || 0);
+      if (n >= l.max) return true;
+      if (i >= 8) throw new Error("rate contention");
+      if (await doc.save({n:n+1,t:now+RL_WIN,last:l.slot})) {
+        if (n+1 === l.max) l.full = id;
+        break;
+      }
+    }
   }
   return false;
 }
-async function rlFail(env, lims) {
-  const now = Date.now();
-  for (const l of lims) {
-    fail(l.k);
-    try {
-      const id = await rlId(l.k);
-      const cur = await fget(env, "rl", id).catch(() => null);
-      if (!cur || Number(cur.t || 0) <= now) {
-        await fset(env, "rl", id, { n: 1, t: now + RL_WIN });
-      } else {
-        await finc(env, "rl", id, "n", 1, { t: now + RL_WIN });
-      }
-    } catch (e) { /* ignore */ }
+// Failed attempts keep their reservation. A successful login may clear only
+// the snapshot it owns, never an intervening attempt from another isolate.
+async function rlFail(_env, lims) {
+  // Cool down bursts locally without replacing the Firestore reservation.
+  for (const l of lims) if (l.full) {
+    if(cooldown.size>=4096)cooldown.delete(cooldown.keys().next().value);
+    cooldown.set(l.full,Date.now()+1000);
   }
 }
-async function rlClear(env, lims) { // عند نجاح الدخول نصفّر عدّاد (IP|الكود) فقط
-  const l = lims[0]; FAILS.delete(l.k);
-  if (l.seen) { try { await fdel(env, "rl", await rlId(l.k)); } catch (e) { /* ignore */ } }
+async function rlClear(env, lims) {
+  for (const l of lims) {
+    const doc = await versionedDoc(env, "rl", await rlId(l.k));
+    if (doc.value?.last === l.slot) await doc.save({n:0,t:0});
+  }
 }
 
 async function login(env, req, b) {
   const ip = req.headers.get("CF-Connecting-IP") || "x";
   const code = lc(b.c);
   const pw = String(b.n || "");
-  if (!code || !pw) return bad("أدخل الكود والاسم");
-  // قيد صارم على المحاولات الخاطئة فقط: 3 محاولات خاطئة كل 10 دقائق لكل جهاز/IP (الدخول الصحيح لا يُقيّد)
-  const lims = [{ k: failKey(req, code), max: 3 }, { k: "adm_ip|" + ip, max: 3 }, { k: "code|" + code, max: (code === "owner" || code === "admin") ? 60 : 6 }];
-  if (await rlBlocked(env, lims)) return bad("تجاوزت الحد المسموح للمحاولات الخاطئة (3 محاولات كل 10 دقائق). حاول بعد 10 دقائق.", 429);
+  if (typeof b.c !== "string" || typeof b.n !== "string" || code.length>96 || pw.length>256 || !code || !pw) return bad("أدخل الكود والاسم");
+  // The app persists d in secure storage. Separate legacy clients from identified devices.
+  const device = typeof b.d === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(b.d) ? b.d : "";
+  const lims = [{ k: JSON.stringify(["staff-login", ip, device]), max: 4 }];
+  if (await rlBlocked(env, lims)) return bad("تجاوزت 4 محاولات خاطئة على هذا الجهاز. حاول بعد 10 دقائق.", 429);
   /** @type {any} */
   let user = null;
   const secrets = { owner: env.OWNER_PASS, admin: env.ADMIN_PASS };
@@ -117,7 +128,7 @@ const pub = (u) => {
     prov: u.prov || "", pph: u.pph || "", sph: u.sph || "",
     tg: !!u.tgid, locked: isLocked(u), exp: Number(u.exp) || 0,
     trialEnd: tEnd, subEnd: sEnd, subActive: active, subStatus: st,
-    subRemainingMs: active ? Math.max(0, endMs - now) : 0, monthlyCode: u.monthlyCode || "",
+    subRemainingMs: active ? Math.max(0, endMs - now) : 0,
     avatar: u.avatar || "", profileCompleted: u.profileCompleted === true,
   };
 };

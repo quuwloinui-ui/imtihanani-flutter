@@ -1,8 +1,11 @@
 import '../l10n/app_strings.dart';
+
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+
 import '../config/app_config.dart';
 import '../utils/io_helper.dart';
 import 'api_gateway.dart';
@@ -30,15 +33,20 @@ class ApiClient implements ApiGateway {
   final Map<String, Future<Map<String, dynamic>>> _inFlightPosts = {};
   final Map<String, ({Map<String, dynamic> data, DateTime exp})> _getCache = {};
   int _cacheEpoch = 0;
+  int _sessionEpoch = 0;
+
+  void _checkSession(int epoch) {
+    if (epoch != _sessionEpoch) {
+      throw ApiException(AppStrings.sessionExpired, 401);
+    }
+  }
 
   static bool _isCacheableGet(String path) {
     if (path.contains('fresh=1')) return false;
     final clean = path.split('?').first;
-    return clean == 'quizzes' ||
-        clean == 'friends' ||
+    return clean == 'friends' ||
         clean == 'challenges' ||
         clean == 'news' ||
-        clean == 'exams' ||
         clean == 'bank/qa' ||
         clean == 'quiz/leaderboard' ||
         clean == 'quiz/monthly-leaderboard' ||
@@ -47,7 +55,8 @@ class ApiClient implements ApiGateway {
   }
 
   /// آمن عند الاستدعاء المتزامن من أكثر من مكان (يُنفَّذ مرة واحدة فقط)
-  Future<void> init() => _initFuture ??= _doInit().catchError((Object e, StackTrace st) {
+  Future<void> init() =>
+      _initFuture ??= _doInit().catchError((Object e, StackTrace st) {
         _initFuture = null;
         Error.throwWithStackTrace(e, st);
       });
@@ -87,7 +96,9 @@ class ApiClient implements ApiGateway {
     _unauthorizedInFlight = false;
     _cacheEpoch++;
     _getCache.clear();
+    _sessionEpoch++;
     _inFlightGets.clear();
+    _inFlightPosts.clear();
     await clearPersistentCookies();
   }
 
@@ -114,15 +125,21 @@ class ApiClient implements ApiGateway {
       }
       return res;
     });
-    _inFlightGets[inFlightKey] = fut;
-    fut.whenComplete(() => _inFlightGets.remove(inFlightKey));
-    return fut;
+    final tracked = fut.whenComplete(() {
+      _inFlightGets.remove(inFlightKey);
+    });
+    _inFlightGets[inFlightKey] = tracked;
+
+    return tracked;
   }
 
   Future<Map<String, dynamic>> _doGet(String path) async {
+    final session = _sessionEpoch;
     await init();
+    _checkSession(session);
     for (int attempt = 0; attempt < 3; attempt++) {
       try {
+        _checkSession(session);
         final res = await dio.get(path);
         final status = res.statusCode ?? 500;
         if ((status == 429 || status >= 500) && attempt < 2) {
@@ -131,6 +148,7 @@ class ApiClient implements ApiGateway {
           );
           continue;
         }
+        _checkSession(session);
         return _handleResponse(path, res);
       } on DioException catch (e) {
         if (attempt < 2 &&
@@ -150,29 +168,36 @@ class ApiClient implements ApiGateway {
 
   /// عمليات الكتابة POST لا يُعاد إرسالها تلقائياً لمنع التكرار
   @override
-  Future<Map<String, dynamic>> post(String path,
-      [Map<String, dynamic>? body]) {
+  Future<Map<String, dynamic>> post(String path, [Map<String, dynamic>? body]) {
     _cacheEpoch++;
     _getCache.clear();
     String key;
     try {
       key = '$path|${jsonEncode(body ?? const <String, dynamic>{})}';
     } catch (_) {
-      key = path;
+      return Future.error(ApiException('بيانات الطلب غير صالحة'));
     }
     final existing = _inFlightPosts[key];
     if (existing != null) return existing;
     final fut = _doPost(path, body);
-    _inFlightPosts[key] = fut;
-    fut.whenComplete(() => _inFlightPosts.remove(key));
-    return fut;
+    late final Future<Map<String, dynamic>> tracked;
+    tracked = fut.whenComplete(() {
+      if (identical(_inFlightPosts[key], tracked)) _inFlightPosts.remove(key);
+    });
+    _inFlightPosts[key] = tracked;
+    return tracked;
   }
 
-  Future<Map<String, dynamic>> _doPost(String path,
-      [Map<String, dynamic>? body]) async {
+  Future<Map<String, dynamic>> _doPost(
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final session = _sessionEpoch;
     await init();
+    _checkSession(session);
     try {
       final res = await dio.post(path, data: body ?? <String, dynamic>{});
+      _checkSession(session);
       return _handleResponse(path, res);
     } on DioException {
       throw ApiException(AppStrings.connectionError);
@@ -187,7 +212,9 @@ class ApiClient implements ApiGateway {
   }) async {
     _cacheEpoch++;
     _getCache.clear();
+    final session = _sessionEpoch;
     await init();
+    _checkSession(session);
     try {
       final res = await dio.post(
         path,
@@ -199,6 +226,7 @@ class ApiClient implements ApiGateway {
           },
         ),
       );
+      _checkSession(session);
       return _handleResponse(path, res);
     } on DioException {
       throw ApiException('تعذّر رفع الملف. تحقق من الإنترنت.');
@@ -207,14 +235,20 @@ class ApiClient implements ApiGateway {
 
   @override
   Future<Uint8List> getBytes(String path) async {
+    final session = _sessionEpoch;
     await init();
+    _checkSession(session);
     for (int attempt = 0; attempt < 2; attempt++) {
       try {
+        _checkSession(session);
         final res = await dio.get<List<int>>(
           path,
           options: Options(responseType: ResponseType.bytes),
         );
-        if (res.statusCode == 401 && !path.startsWith('login') && !path.startsWith('client-log')) {
+        _checkSession(session);
+        if (res.statusCode == 401 &&
+            !path.startsWith('login') &&
+            !path.startsWith('client-log')) {
           _triggerUnauthorized();
           throw ApiException(AppStrings.sessionExpired, 401);
         }
@@ -247,7 +281,9 @@ class ApiClient implements ApiGateway {
         ? data
         : (data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{});
 
-    if (status == 401 && !path.startsWith('login') && !path.startsWith('client-log')) {
+    if (status == 401 &&
+        !path.startsWith('login') &&
+        !path.startsWith('client-log')) {
       _triggerUnauthorized();
       throw ApiException(AppStrings.sessionExpired, 401);
     }

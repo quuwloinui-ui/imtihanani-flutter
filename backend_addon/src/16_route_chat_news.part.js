@@ -52,9 +52,9 @@
     const id = pid(); await fset(env, "msg", id, { room, n: A.n, r: A.r, c: A.c, t, at: Date.now(), img: img || undefined }); bust("chat:" + room);
     if (A.r === "student" && /^d_/.test(room)) { // عدّاد رسائل الطالب لإظهار شارة «رسائل جديدة» عند المصحح/المدير
       try { await fcommit(env, [(root) => ({ update: { name: root + "rmu/" + eid(room), fields: encF({ at: Date.now() }) }, updateMask: { fieldPaths: ["at"] }, updateTransforms: [{ fieldPath: "su", increment: { integerValue: "1" } }] })]); bust("unr"); } catch (e) { /* اختياري */ }
-      await sendPushToStaff(env, "💬 رسالة جديدة من طالب", A.n + ": " + (t ? t.slice(0, 100) : "📷 صورة جديدة"), { type: "chat", room }).catch(() => {});
+      await sendPushToStaff(env, "💬 رسالة جديدة من طالب", "افتح التطبيق لقراءة الرسالة.", { type: "chat", room }).catch(() => {});
     } else if (STAFF.includes(A.r) && /^d_/.test(room)) {
-      await sendPushToStudent(env, room.slice(2), "💬 رسالة جديدة من " + A.n, t ? t.slice(0, 120) : "📷 أرسل صورة جديدة", { type: "chat", room }).catch(() => {});
+      await sendPushToStudent(env, room.slice(2), "💬 رسالة جديدة", "افتح التطبيق لقراءة الرسالة.", { type: "chat", room }).catch(() => {});
     } else if (STAFF.includes(A.r) && /^g_/.test(room)) {
       await sendPushToTopic(env, "group_" + room.slice(2), "💬 رسالة جديدة في المجموعة", "افتح التطبيق لقراءة الرسالة الجديدة.", { type: "chat", room }).catch(() => {});
     }
@@ -120,7 +120,7 @@
   }
   if (p === "/api/news") {
     try { const L = await memo("news", 15000, () => fq(env, "nw", null, 30, true)); const v = L.length + ":" + (L.length ? L[0].id : ""); if (url.searchParams.get("v") === v) return J({ same: true, v }); return J({ v, news: L.map((x) => ({ id: x.id, t: x.t, at: x.at, by: x.by })) }); }
-    catch (e) { return J({ news: [], err: String(e.message).slice(0, 200) }); }
+    catch (e) { return bad("تعذّر تحميل الأخبار",503); }
   }
   if (p === "/api/news/add" && ADM.includes(A.r)) {
     const t = String(body.t || "").trim().slice(0, 1500); if (!t) return bad("اكتب نص التبليغ");

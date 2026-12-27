@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import '../tribes/tribe_screen.dart';
+
+import 'package:material_ui/material_ui.dart';
+
 import '../../../core/data/local_bank_exporter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
@@ -8,6 +11,9 @@ import '../online_quizzes_controller.dart';
 import '../battle_royale_screen.dart';
 import '../tournament_bracket_screen.dart';
 import '../boss_raid_screen.dart';
+import '../millionaire_screen.dart';
+import 'season_panel.dart';
+import '../../../repositories/quiz_repository.dart';
 import '../blitz_100s_screen.dart';
 import '../conquest_map_screen.dart';
 import 'challenge_setup_sheet.dart';
@@ -50,50 +56,42 @@ class OnlineQuizzesTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (controller.tabIndex) {
-        0 => _random(context),
-        1 => _friends(context),
-        2 => _quizzes(context),
-        _ => _monthly(),
-      };
+    0 => _random(context),
+    1 => _friends(context),
+    2 => _quizzes(context),
+    _ => SeasonPanel(onRanking: controller.updateRanking, student: !isManager),
+  };
 
-  Widget _random(BuildContext context) =>
-      ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: OutlinedButton.icon(
-            onPressed: () => controller.selectTab(3),
-            icon: const Icon(Icons.leaderboard_outlined),
-            label: const Text('أفضل 50'),
-          ),
+  Widget _random(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+    children: [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: OutlinedButton.icon(
+          onPressed: () => controller.selectTab(3),
+          icon: const Icon(Icons.leaderboard_outlined),
+          label: const Text('أفضل 20'),
         ),
-        Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: colors.primary.withValues(alpha: 0.45)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: colors.primarySoft,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(Icons.local_fire_department_rounded,
-                    color: colors.primary, size: 26),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
+      ),
+      Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: colors.panel(featured: true),
+        child: Row(
+          children: [
+            colors.tileIcon(
+              Icons.local_fire_department_outlined,
+              colors.primary,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
                           'الباتل رويال الوزاري · حتى 500 طالب',
                           style: TextStyle(
                             color: colors.text,
@@ -101,161 +99,219 @@ class OnlineQuizzesTabs extends StatelessWidget {
                             fontSize: 14.5,
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Icon(
-                          isManager ? Icons.verified_user_rounded : Icons.lock_outline_rounded,
-                          size: 14,
-                          color: isManager ? colors.primary : colors.muted,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
+                      ),
+                      const SizedBox(width: 6),
+                      Icon(
+                        isManager
+                            ? Icons.verified_user_rounded
+                            : Icons.lock_outline_rounded,
+                        size: 14,
+                        color: isManager ? colors.primary : colors.muted,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'تصفيات بإدارة القائد + اختيار الفصل وحرب المحافظات',
+                    style: TextStyle(color: colors.muted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const BattleRoyaleScreen()),
+              ),
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                shape: const StadiumBorder(),
+              ),
+              child: const Text(
+                'ادخل',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      ),
+      Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: colors.border, width: .5),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.primarySoft,
+              ),
+              child: Icon(Icons.radar_rounded, size: 30, color: colors.primary),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'مبارزة عشوائية 1 ضد 1',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: colors.text,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'نافس طالباً من محافظات العراق على أسئلة المنهج. اختر المادة وعدد الأسئلة وسيتم ربطك تلقائياً.',
+              style: TextStyle(fontSize: 13, color: colors.muted, height: 1.5),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton.icon(
+              onPressed: onStartRandom,
+              icon: const Icon(Icons.play_arrow_rounded, size: 20),
+              label: const Text(
+                'ابحث عن منافس',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              ),
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      InkWell(
+        onTap: onSelfTest,
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.border, width: .5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colors.bg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.psychology_outlined,
+                  color: colors.primary,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      'تصفيات بإدارة القائد + اختيار الفصل وحرب المحافظات',
-                      style: TextStyle(color: colors.muted, fontSize: 12),
+                      'تدريب فردي',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: colors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'اختبر نفسك في أسئلة المنهج قبل المبارزات',
+                      style: TextStyle(fontSize: 12, color: colors.muted),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const BattleRoyaleScreen()),
-                ),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text('ادخل',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 15,
+                color: colors.muted,
               ),
             ],
           ),
         ),
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: colors.border),
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colors.primarySoft,
-                ),
-                child: Icon(Icons.radar_rounded,
-                    size: 30, color: colors.primary),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'مبارزة عشوائية 1 ضد 1',
-                style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: colors.text),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'نافس طالباً من محافظات العراق على أسئلة المنهج. اختر المادة وعدد الأسئلة وسيتم ربطك تلقائياً.',
-                style: TextStyle(
-                    fontSize: 13, color: colors.muted, height: 1.5),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 18),
-              ElevatedButton.icon(
-                onPressed: onStartRandom,
-                icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                label: const Text('ابحث عن منافس',
-                    style:
-                        TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(double.infinity, 48),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        InkWell(
-          onTap: onSelfTest,
-          borderRadius: BorderRadius.circular(18),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: colors.border),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: colors.bg,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(Icons.psychology_outlined,
-                      color: colors.primary, size: 24),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('تدريب فردي',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14.5,
-                              color: colors.text)),
-                      const SizedBox(height: 2),
-                      Text('اختبر نفسك في أسئلة المنهج قبل المبارزات',
-                          style: TextStyle(fontSize: 12, color: colors.muted)),
-                    ],
-                  ),
-                ),
-                Icon(Icons.arrow_forward_ios_rounded,
-                    size: 15, color: colors.muted),
-              ],
-            ),
-          ),
-        ),
-      ]);
+      ),
+    ],
+  );
 
   Widget _friends(BuildContext context) {
     final meLow = myCode.toLowerCase();
     final incoming = controller.challenges
-        .where((c) =>
-            c.toCode.toLowerCase() == meLow &&
-            c.toScore == null &&
-            c.winnerCode.isEmpty &&
-            c.status != 'declined' &&
-            c.status != 'forfeited' &&
-            c.status != 'cancelled' &&
-            !c.isExpiredAt(nowMs))
+        .where(
+          (c) =>
+              c.toCode.toLowerCase() == meLow &&
+              c.toScore == null &&
+              c.winnerCode.isEmpty &&
+              c.status != 'declined' &&
+              c.status != 'forfeited' &&
+              c.status != 'cancelled' &&
+              !c.isExpiredAt(nowMs),
+        )
         .toList();
     final recentDuels = controller.challenges
-        .where((c) =>
-            c.toCode != 'RANDOM' &&
-            (c.fromCode.toLowerCase() == meLow ||
-                c.toCode.toLowerCase() == meLow) &&
-            !incoming.any((inc) => inc.id == c.id) &&
-            (c.winnerCode.isNotEmpty ||
-                c.status == 'completed' ||
-                c.status == 'accepted' ||
-                (c.status == 'pending' && !c.isExpiredAt(nowMs))))
+        .where(
+          (c) =>
+              c.toCode != 'RANDOM' &&
+              (c.fromCode.toLowerCase() == meLow ||
+                  c.toCode.toLowerCase() == meLow) &&
+              !incoming.any((inc) => inc.id == c.id) &&
+              (c.winnerCode.isNotEmpty ||
+                  c.status == 'completed' ||
+                  c.status == 'accepted' ||
+                  (c.status == 'pending' && !c.isExpiredAt(nowMs))),
+        )
         .take(5)
         .toList();
     final friendReqs = controller.incomingFriendRequests;
+    Future<void> action(String path, String code) async {
+      try {
+        if (path == 'friends/remove' &&
+            await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('إلغاء الصداقة؟'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('تراجع'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('إلغاء الصداقة'),
+                      ),
+                    ],
+                  ),
+                ) !=
+                true) {
+          return;
+        }
+        await QuizRepository.instance.api.post(path, {'code': code});
+        if (!context.mounted) return;
+        if (path == 'study/friend') {
+          controller.selectTab(3);
+          return;
+        }
+        await controller.load();
+      } catch (e) {
+        if (context.mounted) showAppToast(context, e.toString(), isError: true);
+      }
+    }
+
     final outgoingReqs = controller.outgoingFriendRequests;
     Future<void> handleFriendResp(String fromCode, bool accept) async {
       try {
@@ -263,7 +319,9 @@ class OnlineQuizzesTabs extends StatelessWidget {
         if (context.mounted) {
           showAppToast(
             context,
-            accept ? 'تم قبول الصداقة! يمكنكما التحدي الآن 🤝' : 'تم رفض طلب الصداقة',
+            accept
+                ? 'تم قبول الصداقة! يمكنكما التحدي الآن 🤝'
+                : 'تم رفض طلب الصداقة',
           );
         }
       } catch (e) {
@@ -279,7 +337,7 @@ class OnlineQuizzesTabs extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: colors.border),
+            border: Border.all(color: colors.border, width: .5),
           ),
           child: Row(
             children: [
@@ -317,16 +375,20 @@ class OnlineQuizzesTabs extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.person_add_alt_1_rounded,
-                        color: colors.primary, size: 19),
+                    Icon(
+                      Icons.person_add_alt_1_rounded,
+                      color: colors.primary,
+                      size: 19,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'لديك ${friendReqs.length} طلب صداقة وارد',
                         style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13.5,
-                            color: colors.text),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                          color: colors.text,
+                        ),
                       ),
                     ),
                     TextButton(
@@ -335,38 +397,52 @@ class OnlineQuizzesTabs extends StatelessWidget {
                     ),
                   ],
                 ),
-                ...friendReqs.take(2).map((r) => Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${(r['fromName'] ?? r['fromCode'] ?? '').toString()} (${(r['fromCode'] ?? '').toString().toUpperCase()})',
-                              style: TextStyle(
+                ...friendReqs
+                    .take(2)
+                    .map(
+                      (r) => Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${(r['fromName'] ?? r['fromCode'] ?? '').toString()} (${(r['fromCode'] ?? '').toString().toUpperCase()})',
+                                style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 12.5,
-                                  color: colors.text),
-                              overflow: TextOverflow.ellipsis,
+                                  color: colors.text,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'موافقة',
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(Icons.check_circle_rounded,
-                                color: colors.ok),
-                            onPressed: () => handleFriendResp(
-                                (r['fromCode'] ?? '').toString(), true),
-                          ),
-                          IconButton(
-                            tooltip: 'رفض',
-                            visualDensity: VisualDensity.compact,
-                            icon: Icon(Icons.cancel_rounded, color: colors.error),
-                            onPressed: () => handleFriendResp(
-                                (r['fromCode'] ?? '').toString(), false),
-                          ),
-                        ],
+                            IconButton(
+                              tooltip: 'موافقة',
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.check_circle_rounded,
+                                color: colors.ok,
+                              ),
+                              onPressed: () => handleFriendResp(
+                                (r['fromCode'] ?? '').toString(),
+                                true,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'رفض',
+                              visualDensity: VisualDensity.compact,
+                              icon: Icon(
+                                Icons.cancel_rounded,
+                                color: colors.error,
+                              ),
+                              onPressed: () => handleFriendResp(
+                                (r['fromCode'] ?? '').toString(),
+                                false,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    )),
+                    ),
               ],
             ),
           ),
@@ -377,8 +453,8 @@ class OnlineQuizzesTabs extends StatelessWidget {
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
                 color: colors.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: colors.border),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: colors.border, width: .5),
               ),
               child: Text(
                 'لا توجد طلبات صداقة واردة أو مرسلة حالياً',
@@ -388,102 +464,135 @@ class OnlineQuizzesTabs extends StatelessWidget {
             )
           else ...[
             if (friendReqs.isNotEmpty) ...[
-              Text('طلبات واردة (${friendReqs.length})',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                      color: colors.text)),
+              Text(
+                'طلبات واردة (${friendReqs.length})',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: colors.text,
+                ),
+              ),
               const SizedBox(height: 8),
-              ...friendReqs.map((r) => Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: colors.primarySoft,
-                        child: Icon(Icons.person_add_alt_1_rounded,
-                            color: colors.primary, size: 20),
-                      ),
-                      title: Text(
-                          (r['fromName'] ?? r['fromCode'] ?? '').toString(),
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(
-                          (r['fromCode'] ?? '').toString().toUpperCase(),
-                          style: TextStyle(fontSize: 12, color: colors.muted)),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'موافقة',
-                            icon: Icon(Icons.check_circle_rounded,
-                                color: colors.ok),
-                            onPressed: () => handleFriendResp(
-                                (r['fromCode'] ?? '').toString(), true),
-                          ),
-                          IconButton(
-                            tooltip: 'رفض',
-                            icon: Icon(Icons.cancel_rounded, color: colors.error),
-                            onPressed: () => handleFriendResp(
-                                (r['fromCode'] ?? '').toString(), false),
-                          ),
-                        ],
+              ...friendReqs.map(
+                (r) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colors.border, width: .5),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: colors.primarySoft,
+                      child: Icon(
+                        Icons.person_add_alt_1_rounded,
+                        color: colors.primary,
+                        size: 20,
                       ),
                     ),
-                  )),
+                    title: Text(
+                      (r['fromName'] ?? r['fromCode'] ?? '').toString(),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      (r['fromCode'] ?? '').toString().toUpperCase(),
+                      style: TextStyle(fontSize: 12, color: colors.muted),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'موافقة',
+                          icon: Icon(
+                            Icons.check_circle_rounded,
+                            color: colors.ok,
+                          ),
+                          onPressed: () => handleFriendResp(
+                            (r['fromCode'] ?? '').toString(),
+                            true,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'رفض',
+                          icon: Icon(Icons.cancel_rounded, color: colors.error),
+                          onPressed: () => handleFriendResp(
+                            (r['fromCode'] ?? '').toString(),
+                            false,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
             if (outgoingReqs.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Text('طلبات مرسلة بانتظار الموافقة (${outgoingReqs.length})',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                      color: colors.text)),
+              Text(
+                'طلبات مرسلة بانتظار الموافقة (${outgoingReqs.length})',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: colors.text,
+                ),
+              ),
               const SizedBox(height: 8),
-              ...outgoingReqs.map((r) => Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: colors.bg,
-                        child: Icon(Icons.hourglass_top_rounded,
-                            color: colors.muted, size: 20),
+              ...outgoingReqs.map(
+                (r) => Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colors.border, width: .5),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: colors.bg,
+                      child: Icon(
+                        Icons.hourglass_top_rounded,
+                        color: colors.muted,
+                        size: 20,
                       ),
-                      title: Text(
-                          (r['toName'] ?? r['toCode'] ?? '').toString(),
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: Text(
-                          (r['toCode'] ?? '').toString().toUpperCase(),
-                          style: TextStyle(fontSize: 12, color: colors.muted)),
-                      trailing: const StatusTag('بانتظار القبول', tone: TagTone.orange),
                     ),
-                  )),
+                    title: Text(
+                      (r['toName'] ?? r['toCode'] ?? '').toString(),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      (r['toCode'] ?? '').toString().toUpperCase(),
+                      style: TextStyle(fontSize: 12, color: colors.muted),
+                    ),
+                    trailing: TextButton(
+                      onPressed: () => action('friends/cancel', r['toCode']),
+                      child: const Text('إلغاء الطلب'),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ],
           const SizedBox(height: 12),
         ],
         if (incoming.isNotEmpty) ...[
-          Text('دعوات واردة',
-              style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14,
-                  color: colors.text)),
+          Text(
+            'دعوات واردة',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+              color: colors.text,
+            ),
+          ),
           const SizedBox(height: 8),
           ...incoming.map((c) {
-            final qCnt =
-                c.questionCount > 0 ? c.questionCount : c.questions.length;
+            final qCnt = c.questionCount > 0
+                ? c.questionCount
+                : c.questions.length;
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: colors.surface,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(24),
                 border: Border.all(color: colors.primary, width: 1.4),
               ),
               child: Column(
@@ -497,8 +606,9 @@ class OnlineQuizzesTabs extends StatelessWidget {
                         child: Text(
                           c.fromName.isNotEmpty ? c.fromName[0] : '؟',
                           style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: colors.primary),
+                            fontWeight: FontWeight.w800,
+                            color: colors.primary,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -506,16 +616,21 @@ class OnlineQuizzesTabs extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('${c.fromName} يتحداك',
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14.5)),
+                            Text(
+                              '${c.fromName} يتحداك',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                              ),
+                            ),
                             Text(
                               qCnt > 0
                                   ? '${c.quizTitle} · $qCnt سؤال · ${c.mins} د'
                                   : c.quizTitle,
                               style: TextStyle(
-                                  fontSize: 12, color: colors.muted),
+                                fontSize: 12,
+                                color: colors.muted,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -530,16 +645,21 @@ class OnlineQuizzesTabs extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(children: [
-                    Expanded(
+                  Row(
+                    children: [
+                      Expanded(
                         child: ElevatedButton(
-                            onPressed: () => onRespondChallenge(c, true),
-                            child: const Text('قبول التحدي'))),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
+                          onPressed: () => onRespondChallenge(c, true),
+                          child: const Text('قبول التحدي'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
                         onPressed: () => onRespondChallenge(c, false),
-                        child: const Text('رفض')),
-                  ]),
+                        child: const Text('رفض'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             );
@@ -550,59 +670,81 @@ class OnlineQuizzesTabs extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: colors.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: colors.border),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.border, width: .5),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('إضافة صديق',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14.5,
-                      color: colors.text)),
+              Text(
+                'إضافة صديق',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14.5,
+                  color: colors.text,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text('أدخل كود صديقك لإضافته وتحديه في أي وقت.',
-                  style: TextStyle(fontSize: 12, color: colors.muted)),
+              Text(
+                'أدخل كود صديقك لإضافته وتحديه في أي وقت.',
+                style: TextStyle(fontSize: 12, color: colors.muted),
+              ),
               const SizedBox(height: 10),
-              Row(children: [
-                Expanded(
+              Row(
+                children: [
+                  Expanded(
                     child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: TextField(
-                            controller: friendCodeController,
-                            decoration: InputDecoration(
-                                hintText: 'g_123456',
-                                filled: true,
-                                fillColor: colors.bg,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 11))))),
-                const SizedBox(width: 8),
-                ElevatedButton(
-                    onPressed: onAddFriend, child: const Text('إضافة')),
-              ]),
+                      textDirection: TextDirection.ltr,
+                      child: TextField(
+                        controller: friendCodeController,
+                        decoration: InputDecoration(
+                          hintText: 'g_123456',
+                          filled: true,
+                          fillColor: colors.bg,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: onAddFriend,
+                    child: const Text('إضافة'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
         const SizedBox(height: 14),
-        Text('الأصدقاء (${controller.friends.length})',
-            style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 14.5,
-                color: colors.text)),
+        Text(
+          'الأصدقاء (${controller.friends.length})',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 14.5,
+            color: colors.text,
+          ),
+        ),
         const SizedBox(height: 8),
         if (controller.friends.isEmpty)
           Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.border),
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.border, width: .5),
+            ),
+            child: Center(
+              child: Text(
+                'لا يوجد أصدقاء مضافون بعد',
+                style: TextStyle(color: colors.muted),
               ),
-              child: Center(
-                  child: Text('لا يوجد أصدقاء مضافون بعد',
-                      style: TextStyle(color: colors.muted))))
+            ),
+          )
         else
           ...controller.friends.map((f) {
             final code = (f['code'] ?? '').toString();
@@ -614,45 +756,74 @@ class OnlineQuizzesTabs extends StatelessWidget {
               decoration: BoxDecoration(
                 color: colors.surface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.border),
+                border: Border.all(color: colors.border, width: .5),
               ),
               child: Row(
                 children: [
                   CircleAvatar(
-                      radius: 20,
-                      backgroundColor: colors.primarySoft,
-                      child: Text(name.isNotEmpty ? name[0] : '؟',
-                          style: TextStyle(
-                              color: colors.primary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800))),
+                    radius: 20,
+                    backgroundColor: colors.primarySoft,
+                    child: Text(
+                      name.isNotEmpty ? name[0] : '؟',
+                      style: TextStyle(
+                        color: colors.primary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(name,
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                                color: colors.text)),
+                        Text(
+                          name,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: colors.text,
+                          ),
+                        ),
                         if (prov.isNotEmpty)
-                          Text(prov,
-                              style: TextStyle(
-                                  fontSize: 11.5, color: colors.muted)),
+                          Text(
+                            prov,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: colors.muted,
+                            ),
+                          ),
                       ],
                     ),
+                  ),
+                  PopupMenuButton<String>(
+                    onSelected: (path) => action(path, code),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'study/friend',
+                        child: Text('منافسة ساعات الدراسة'),
+                      ),
+                      PopupMenuItem(
+                        value: 'friends/remove',
+                        child: Text('إلغاء الصداقة'),
+                      ),
+                    ],
                   ),
                   ElevatedButton(
                     onPressed: () => onChallengeFriend(code, name),
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 9),
+                        horizontal: 14,
+                        vertical: 9,
+                      ),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
-                    child: const Text('تحدّي',
-                        style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: const Text(
+                      'تحدّي',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
@@ -660,11 +831,14 @@ class OnlineQuizzesTabs extends StatelessWidget {
           }),
         if (recentDuels.isNotEmpty) ...[
           const SizedBox(height: 14),
-          Text('آخر المبارزات',
-              style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14.5,
-                  color: colors.text)),
+          Text(
+            'آخر المبارزات',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+              color: colors.text,
+            ),
+          ),
           const SizedBox(height: 8),
           ...recentDuels.map((c) {
             final amFrom = c.fromCode.toLowerCase() == meLow;
@@ -679,14 +853,16 @@ class OnlineQuizzesTabs extends StatelessWidget {
                 : (won ? 'فوز' : (draw ? 'تعادل' : 'خسارة'));
             final badgeTone = !done
                 ? TagTone.orange
-                : (won ? TagTone.green : (draw ? TagTone.primary : TagTone.red));
+                : (won
+                      ? TagTone.green
+                      : (draw ? TagTone.primary : TagTone.red));
             return Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: colors.surface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.border),
+                border: Border.all(color: colors.border, width: .5),
               ),
               child: Row(
                 children: [
@@ -694,11 +870,14 @@ class OnlineQuizzesTabs extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('ضد $rival',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13.5,
-                                color: colors.text)),
+                        Text(
+                          'ضد $rival',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            color: colors.text,
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           myScore != null || rivalScore != null
@@ -725,253 +904,329 @@ class OnlineQuizzesTabs extends StatelessWidget {
     final serverOnly = controller.quizzes
         .where((q) => !LocalBankExporter.isLocalQuizId(q.id))
         .toList();
-    final shownQuizzes =
-        serverOnly.isNotEmpty ? serverOnly : controller.quizzes.take(12).toList();
+    final shownQuizzes = serverOnly.isNotEmpty
+        ? serverOnly
+        : controller.quizzes.take(12).toList();
 
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [
-      Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: colors.primary.withValues(alpha: 0.45)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: colors.primarySoft,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(Icons.account_tree_rounded, color: colors.primary, size: 25),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'مخطط البطولات الكبرى (فردي · ثنائي · رباعي)',
-                    style: TextStyle(color: colors.text, fontWeight: FontWeight.w800, fontSize: 14),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'شاهد شجرة المجموعات وربع ونصف النهائي والفرق المشطوبة بتوقيتات المدير',
-                    style: TextStyle(color: colors.muted, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const TournamentBracketScreen()),
-              ),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text('الشجرة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-            ),
-          ],
-        ),
-      ),
-      Row(
-        children: [
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.danger.withValues(alpha: 0.45)),
-              ),
-              child: InkWell(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const BossRaidScreen()),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('غارات الفصول ⚔️',
-                        style: TextStyle(color: colors.text, fontWeight: FontWeight.w800, fontSize: 13.5)),
-                    const SizedBox(height: 2),
-                    Text('إسقاط زعيم الفصل بالمنهج',
-                        style: TextStyle(color: colors.muted, fontSize: 11.5)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.warning.withValues(alpha: 0.45)),
-              ),
-              child: InkWell(
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const Blitz100sScreen()),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('تحدي 100 ثانية ⚡',
-                        style: TextStyle(color: colors.text, fontWeight: FontWeight.w800, fontSize: 13.5)),
-                    const SizedBox(height: 2),
-                    Text('+3ث للصح و -5ث للخطأ',
-                        style: TextStyle(color: colors.muted, fontSize: 11.5)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: colors.primary.withValues(alpha: 0.45)),
-        ),
-        child: InkWell(
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const ConquestMapScreen()),
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+      children: [
+        if (!isManager) const TribeEntry(),
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.primary.withValues(alpha: 0.45)),
           ),
           child: Row(
             children: [
-              Icon(Icons.map_rounded, color: colors.primary, size: 28),
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: colors.primarySoft,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  Icons.account_tree_rounded,
+                  color: colors.primary,
+                  size: 25,
+                ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('غزو خريطة العراق — احتلال المحافظات 🗺️⚔️',
-                        style: TextStyle(color: colors.text, fontWeight: FontWeight.w800, fontSize: 13.5)),
-                    const SizedBox(height: 2),
-                    Text('هاجم المحافظات علمياً أو دافع عن محافظتك وسيطر على الخريطة',
-                        style: TextStyle(color: colors.muted, fontSize: 11.5)),
+                    Text(
+                      'مخطط البطولات الكبرى (فردي · ثنائي · رباعي)',
+                      style: TextStyle(
+                        color: colors.text,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'شاهد شجرة المجموعات وربع ونصف النهائي والفرق المشطوبة بتوقيتات المدير',
+                      style: TextStyle(color: colors.muted, fontSize: 12),
+                    ),
                   ],
                 ),
               ),
-              Icon(Icons.arrow_forward_ios_rounded, color: colors.muted, size: 16),
+              const SizedBox(width: 8),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const TournamentBracketScreen(),
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'الشجرة',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                ),
+              ),
             ],
           ),
         ),
-      ),
-      // بطاقة اختبار مخصّص مختصرة وبسيطة تفتح نافذة الإعداد عند الطلب
-      Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: colors.border),
-        ),
-        child: Row(
+        Row(
           children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: colors.primarySoft,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(Icons.tune_rounded, color: colors.primary),
-            ),
-            const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('اختبار مخصّص سريع',
-                      style: TextStyle(
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: colors.danger.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: InkWell(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BossRaidScreen()),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'غارات الفصول ⚔️',
+                        style: TextStyle(
+                          color: colors.text,
                           fontWeight: FontWeight.w800,
-                          fontSize: 14.5,
-                          color: colors.text)),
-                  const SizedBox(height: 2),
-                  Text('اختر المادة والموضوع و10–20 سؤالاً',
-                      style: TextStyle(fontSize: 12, color: colors.muted)),
-                ],
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'إسقاط زعيم الفصل بالمنهج',
+                        style: TextStyle(color: colors.muted, fontSize: 11.5),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            ElevatedButton(
-              onPressed: () async {
-                final picked = await showChallengeSetupSheet(
-                  context: context,
-                  colors: colors,
-                  serverQuizzes: const [],
-                  opponentName: 'نفسك (اختبار سريع)',
-                  isRandom: false,
-                );
-                if (picked != null) {
-                  await onPlayQuiz(picked);
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: colors.warning.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: InkWell(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const Blitz100sScreen()),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'تحدي 100 ثانية ⚡',
+                        style: TextStyle(
+                          color: colors.text,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '+5 للصحيح و -5 للخطأ',
+                        style: TextStyle(color: colors.muted, fontSize: 11.5),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: const Text('إعداد'),
             ),
           ],
         ),
-      ),
-      const SizedBox(height: 12),
-      OutlinedButton.icon(
-        onPressed: () => controller.selectTab(3),
-        icon: const Icon(Icons.leaderboard_outlined),
-        label: const Text('أفضل 50'),
-      ),
-      const SizedBox(height: 12),
-      if (isManager) ...[
-        ElevatedButton.icon(
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.primary.withValues(alpha: 0.45)),
+          ),
+          child: InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ConquestMapScreen()),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.map_rounded, color: colors.primary, size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'غزو خريطة العراق — احتلال المحافظات 🗺️⚔️',
+                        style: TextStyle(
+                          color: colors.text,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'هاجم المحافظات علمياً أو دافع عن محافظتك وسيطر على الخريطة',
+                        style: TextStyle(color: colors.muted, fontSize: 11.5),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: colors.muted,
+                  size: 16,
+                ),
+              ],
+            ),
+          ),
+        ),
+        // بطاقة اختبار مخصّص مختصرة وبسيطة تفتح نافذة الإعداد عند الطلب
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: colors.border, width: .5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colors.primarySoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.tune_rounded, color: colors.primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'اختبار مخصّص سريع',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: colors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'اختر المادة والموضوع و10–20 سؤالاً',
+                      style: TextStyle(fontSize: 12, color: colors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final picked = await showChallengeSetupSheet(
+                    context: context,
+                    colors: colors,
+                    serverQuizzes: const [],
+                    opponentName: 'نفسك (اختبار سريع)',
+                    isRandom: false,
+                  );
+                  if (picked != null) {
+                    await onPlayQuiz(picked);
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('إعداد'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const MillionScreen())),
+          icon: const Icon(Icons.emoji_events),
+          label: const Text('طريق المليون'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => controller.selectTab(3),
+          icon: const Icon(Icons.leaderboard_outlined),
+          label: const Text('أفضل 20'),
+        ),
+        const SizedBox(height: 12),
+        if (isManager) ...[
+          ElevatedButton.icon(
             onPressed: onCreateQuiz,
             icon: const Icon(Icons.add_circle_outline_rounded),
-            label: const Text('إنشاء بطولة أونلاين جديدة')),
-        const SizedBox(height: 12)
-      ],
-      if (shownQuizzes.isEmpty)
-        Container(
+            label: const Text('إنشاء بطولة أونلاين جديدة'),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (shownQuizzes.isEmpty)
+          Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: colors.surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: colors.border),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: colors.border, width: .5),
             ),
             child: Center(
-                child: Text('لا توجد بطولات حالياً',
-                    style: TextStyle(color: colors.muted))))
-      else
-        ...shownQuizzes.map((quiz) {
-          final status = quiz.statusAt(nowMs);
-          final open = status == 'open';
-          return Container(
+              child: Text(
+                'لا توجد بطولات حالياً',
+                style: TextStyle(color: colors.muted),
+              ),
+            ),
+          )
+        else
+          ...shownQuizzes.map((quiz) {
+            final status = quiz.statusAt(nowMs);
+            final open = status == 'open';
+            return Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: colors.surface,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                    color: open
-                        ? colors.ok.withValues(alpha: 0.45)
-                        : colors.border),
+                  color: open
+                      ? colors.ok.withValues(alpha: 0.45)
+                      : colors.border,
+                ),
               ),
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(children: [
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
                       Container(
                         width: 38,
                         height: 38,
@@ -979,182 +1234,89 @@ class OnlineQuizzesTabs extends StatelessWidget {
                           color: open ? colors.okBg : colors.primarySoft,
                           borderRadius: BorderRadius.circular(11),
                         ),
-                        child: Icon(Icons.emoji_events_outlined,
-                            color: open ? colors.ok : colors.primary, size: 20),
+                        child: Icon(
+                          Icons.emoji_events_outlined,
+                          color: open ? colors.ok : colors.primary,
+                          size: 20,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                          child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(quiz.title,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              quiz.title,
                               style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14.5,
-                                  color: colors.text)),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${quiz.questions.length} سؤال · ${quiz.mins} دقيقة · ${Formatters.formatDateTime(quiz.start)}',
-                            style: TextStyle(fontSize: 11.5, color: colors.muted),
-                          ),
-                        ],
-                      )),
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                                color: colors.text,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${quiz.questions.length} سؤال · ${quiz.mins} دقيقة · ${Formatters.formatDateTime(quiz.start)}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: colors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       StatusTag(
-                          open
-                              ? 'مباشرة'
-                              : (status == 'up' ? 'قريباً' : 'منتهية'),
-                          tone: open
-                              ? TagTone.green
-                              : (status == 'up'
+                        open
+                            ? 'مباشرة'
+                            : (status == 'up' ? 'قريباً' : 'منتهية'),
+                        tone: open
+                            ? TagTone.green
+                            : (status == 'up'
                                   ? TagTone.orange
-                                  : TagTone.neutral))
-                    ]),
-                    const SizedBox(height: 12),
-                    Row(children: [
+                                  : TagTone.neutral),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
                       if (open && quiz.myScore == null)
                         Expanded(
-                            child: ElevatedButton(
-                                onPressed: () => onPlayQuiz(quiz),
-                                child: const Text('دخول البطولة')))
+                          child: ElevatedButton(
+                            onPressed: () => onPlayQuiz(quiz),
+                            child: const Text('دخول البطولة'),
+                          ),
+                        )
                       else if (quiz.myScore != null)
                         Expanded(
-                            child: StatusTag('درجتك: ${quiz.myScore}',
-                                tone: TagTone.green)),
+                          child: StatusTag(
+                            'درجتك: ${quiz.myScore}',
+                            tone: TagTone.green,
+                          ),
+                        ),
                       const SizedBox(width: 8),
                       OutlinedButton(
-                          onPressed: () => onShowLeaderboard(quiz),
-                          child: const Text('المتصدرون')),
+                        onPressed: () => onShowLeaderboard(quiz),
+                        child: const Text('المتصدرون'),
+                      ),
                       if (isManager && onDeleteQuiz != null) ...[
                         const SizedBox(width: 4),
                         IconButton(
                           tooltip: 'حذف البطولة',
                           onPressed: () => onDeleteQuiz!(quiz),
-                          icon: Icon(Icons.delete_outline_rounded,
-                              color: colors.error),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            color: colors.error,
+                          ),
                         ),
-                      ]
-                    ]),
-                  ]));
-        }),
-    ]);
-  }
-
-  Widget _monthly() {
-    if (controller.loadingMonthlyLeaderboard) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (controller.monthlyLeaderboardError != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(controller.monthlyLeaderboardError!,
-                textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            ElevatedButton(
-                onPressed: onRetryMonthly,
-                child: const Text('تحميل الترتيب الشهري')),
-          ],
-        ),
-      );
-    }
-    final leaderboard = controller.monthlyLeaderboard;
-    if (leaderboard == null) {
-      return Center(
-          child: ElevatedButton(
-              onPressed: onRetryMonthly,
-              child: const Text('تحميل الترتيب الشهري')));
-    }
-    final top50 =
-        ((leaderboard['top50'] as List?) ?? []).whereType<Map>().toList();
-    final rank = leaderboard['myRank'];
-    final score = leaderboard['myScore'] ?? 0;
-    final total = leaderboard['totalPlayers'] ?? 0;
-
-    return ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-        children: [
-          Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: colors.border),
-              ),
-              child: Column(children: [
-                Text(
-                    rank != null
-                        ? (rank <= 50
-                            ? 'ترتيبك الشهري: #$rank'
-                            : 'ترتيبك: $rank من $total متسابق')
-                        : 'لم تشارك في بطولات هذا الشهر بعد',
-                    style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: colors.text),
-                    textAlign: TextAlign.center),
-                const SizedBox(height: 4),
-                Text('مجموع نقاطك: $score نقطة',
-                    style: TextStyle(fontSize: 13, color: colors.muted))
-              ])),
-          const SizedBox(height: 12),
-          Text('أفضل 50 متسابقاً هذا الشهر',
-              style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14.5,
-                  color: colors.text)),
-          const SizedBox(height: 8),
-          if (top50.isEmpty)
-            Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: colors.border),
-                ),
-                child: Center(
-                    child: Text('لا توجد نتائج مسجلة هذا الشهر بعد',
-                        style: TextStyle(color: colors.muted))))
-          else
-            ...top50.map((row) {
-              final item = Map<String, dynamic>.from(row);
-              final itemRank = (item['rank'] as num?)?.toInt() ?? 0;
-              final me = item['me'] == true;
-              final prov = '${item['prov'] ?? ''}';
-              return Container(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  decoration: BoxDecoration(
-                    color: me ? colors.primarySoft : colors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                        color: me ? colors.primary : colors.border),
+                      ],
+                    ],
                   ),
-                  child: ListTile(
-                      leading: CircleAvatar(
-                          radius: 17,
-                          backgroundColor: itemRank <= 3
-                              ? colors.warnBg
-                              : colors.bg,
-                          child: Text('$itemRank',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
-                                  color: colors.text))),
-                      title: Text('${item['name'] ?? ''}',
-                          style: TextStyle(
-                              fontWeight:
-                                  me ? FontWeight.w800 : FontWeight.w600)),
-                      subtitle: prov.isNotEmpty
-                          ? Text(prov,
-                              style:
-                                  TextStyle(fontSize: 12, color: colors.muted))
-                          : null,
-                      trailing: Text('${item['score']} ن',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: colors.primary))));
-            }),
-        ]);
+                ],
+              ),
+            );
+          }),
+      ],
+    );
   }
 }
 

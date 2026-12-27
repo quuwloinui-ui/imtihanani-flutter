@@ -73,7 +73,7 @@ async function fget(env, col, id, fields) {
   return toDoc(await r.json());
 }
 /** جلب عدة مستندات بطلب واحد (:batchGet) لتفادي مشكلة N+1 */
-async function fbatchGet(env, col, ids, fields) {
+async function fbatchGet(env, col, ids, fields, strict=false) {
   const uniq = [...new Set((ids || []).filter(Boolean))];
   if (!uniq.length) return [];
   const t = await getToken(env);
@@ -94,7 +94,7 @@ async function fbatchGet(env, col, ids, fields) {
     } catch (_) { /* non-fatal */ }
     for (let j = 0; j < chunk.length; j += 10) {
       const subChunk = chunk.slice(j, j + 10);
-      const fallback = await Promise.all(subChunk.map((id) => fget(env, col, id, fields).catch(() => null)));
+      const fallback = await Promise.all(subChunk.map((id) => strict ? fget(env,col,id,fields) : fget(env, col, id, fields).catch(() => null)));
       for (const d of fallback) if (d) out.push(d);
     }
   }
@@ -114,6 +114,7 @@ async function fupd(env, col, id, obj) {
 async function fdel(env, col, id) { const r = await F(env, "DELETE", "/" + col + "/" + eid(id)); if (!r.ok && r.status !== 404) throw new Error("db del " + r.status + " " + (await r.text()).slice(0, 120)); }
 async function fcreate(env, col, id, obj) {
   const r = await F(env, "POST", "/" + col + "?documentId=" + eid(id), { fields: encF(obj) });
+  if (!r.ok && r.status!==409) throw new Error("db create "+r.status);
   return r.ok;
 }
 /** @param {any} env @param {string} col @param {any[]} [where] @param {number} [limit] @param {any} [desc] @param {any} [sel] @returns {Promise<Doc[]>} */
@@ -155,23 +156,19 @@ async function fcommit(env, writes) {
   if (!r.ok) throw new Error("db commit " + r.status + " " + (await r.text()).slice(0, 120));
 }
 const wSet = (col, id, obj) => (root) => ({ update: { name: root + col + "/" + eid(id), fields: encF(obj) } });
-async function fappend(env, col, id, fields, arr, vals) {
-  await fcommit(env, [(root) => ({ update: { name: root + col + "/" + eid(id), fields: encF(fields) }, updateMask: { fieldPaths: Object.keys(fields) }, updateTransforms: [{ fieldPath: arr, appendMissingElements: { values: vals.map(enc) } }] })]);
-}
-
 // إضافة صفحة مع منع التكرار بشكل ذري: وثيقة dup تُنشأ بشرط عدم وجودها في نفس العملية (commit) التي تضيف الصفحة.
 // إن كانت موجودة سابقاً تفشل العملية كلها فلا تُضاف الصفحة (حتى لو وصل الطلبان إلى نسختين مختلفتين من الخادم).
-async function fappendOnce(env, id, fields, vals, dupKey) {
+async function fappendOnce(env, id, fields, vals, dupKey, condition) {
   const t = await getToken(env);
   const root = "projects/" + t.project + "/databases/(default)/documents/";
   const w = [
     { update: { name: root + "dup/" + eid(dupKey), fields: encF({ t: Date.now() }) }, currentDocument: { exists: false } },
-    { update: { name: root + "sub/" + eid(id), fields: encF(fields) }, updateMask: { fieldPaths: Object.keys(fields) }, updateTransforms: [{ fieldPath: "pages", appendMissingElements: { values: vals.map(enc) } }] },
+    { currentDocument:condition, update: { name: root + "sub/" + eid(id), fields: encF(fields) }, updateMask: { fieldPaths: Object.keys(fields) }, updateTransforms: [{ fieldPath: "pages", appendMissingElements: { values: vals.map(enc) } }] },
   ];
   const r = await fetch(BASE(t) + ":commit", { method: "POST", headers: { authorization: "Bearer " + t.token, "content-type": "application/json" }, body: JSON.stringify({ writes: w }) });
   if (r.ok) return true;
   const tx = await r.text();
-  if (r.status === 409 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(tx)) return false;
+  if (r.status===409 || r.status===412 || /ALREADY_EXISTS|FAILED_PRECONDITION/.test(tx)) return false;
   throw new Error("db commit " + r.status + " " + tx.slice(0, 120));
 }
 
@@ -179,6 +176,8 @@ async function fappendOnce(env, id, fields, vals, dupKey) {
 const MAXB = 700000; // أقصى حجم للصورة بعد الضغط (بايت)
 // R2 إن رُبط باسم R2 في إعدادات Pages، وإلا Firestore (يكفي للتجارب الصغيرة فقط)
 async function putPage(env, exam, code, k, buf) {
+  // Concurrent attempts must never overwrite or clean up the winning object.
+  k += "_" + crypto.randomUUID();
   if (env.R2) {
     const key = "p/" + exam + "/" + code + "/" + k + ".jpg";
     await env.R2.put(key, buf, { httpMetadata: { contentType: "image/jpeg" } });
@@ -189,3 +188,24 @@ async function putPage(env, exam, code, k, buf) {
   return "f/" + id;
 }
 
+
+// Conditional writes prevent concurrent clients from overwriting a room or a quota.
+async function versionedDoc(env,col,id) {
+  const path = "/" + col + "/" + eid(id);
+  const res = await F(env,"GET",path);
+  if (!res.ok && res.status !== 404) throw new Error("db read " + res.status);
+  const raw = res.ok ? await res.json() : null;
+  const condition = raw?.updateTime ? "updateTime=" + encodeURIComponent(raw.updateTime)
+    : "exists=" + !!raw;
+  return { condition: raw?.updateTime ? {updateTime:raw.updateTime} : {exists:!!raw}, value: toDoc(raw), save: async value => {
+    const write = await F(env,"PATCH",path+"?currentDocument."+condition,{fields:encF(value)});
+    if (write.ok) return true;
+    if (write.status===409 || write.status===412 || (write.status===400 && (await write.text()).includes("FAILED_PRECONDITION"))) return false;
+    throw new Error("db write " + write.status);
+  }};
+}
+
+async function discardPage(env,ref) {
+  if (ref.startsWith("p/") && env.R2) await env.R2.delete(ref).catch(()=>{});
+  if (ref.startsWith("f/")) await fdel(env,"pgi",ref.slice(2)).catch(()=>{});
+}

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/data/local_bank_exporter.dart';
@@ -226,7 +226,7 @@ class _MinisterialSimulatorScreenState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   DropdownButtonFormField<String>(
-                    value: _subject,
+                    initialValue: _subject,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'المادة'),
                     items: LocalBankExporter.allSevenSubjects
@@ -243,7 +243,7 @@ class _MinisterialSimulatorScreenState
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
-                    value: _chapter,
+                    initialValue: _chapter,
                     isExpanded: true,
                     decoration: const InputDecoration(labelText: 'الفصل / المنهج'),
                     items: chapters

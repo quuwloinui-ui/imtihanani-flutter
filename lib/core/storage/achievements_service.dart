@@ -1,6 +1,8 @@
+import 'package:imtihanani/core/utils/app_log.dart';
+
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'prefs_storage.dart';
 
@@ -128,9 +130,12 @@ class AchievementsService {
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
         return decoded.map(
-            (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
+          (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+        );
       }
-    } catch (_) { /* non-fatal fallback */ }
+    } catch (error, stack) {
+      AppLog.error('achievements_service', error, stack);
+    }
     return {};
   }
 
@@ -142,7 +147,9 @@ class AchievementsService {
       if (decoded is List) {
         return decoded.map((e) => e.toString()).toSet();
       }
-    } catch (_) { /* non-fatal fallback */ }
+    } catch (error, stack) {
+      AppLog.error('achievements_service', error, stack);
+    }
     return {};
   }
 
@@ -163,8 +170,7 @@ class AchievementsService {
       }
     }
     if (newlyUnlocked.isNotEmpty) {
-      await PrefsStorage.setString(
-          _unlockedKey, jsonEncode(unlocked.toList()));
+      await PrefsStorage.setString(_unlockedKey, jsonEncode(unlocked.toList()));
     }
     return newlyUnlocked;
   }

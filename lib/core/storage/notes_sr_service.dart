@@ -1,3 +1,5 @@
+import 'package:imtihanani/core/utils/app_log.dart';
+
 import 'dart:convert';
 
 import '../data/subject_notes_2027.dart';
@@ -15,16 +17,16 @@ class NoteReviewState {
   });
 
   Map<String, dynamic> toJson() => {
-        'noteId': noteId,
-        'level': level,
-        'nextDueMs': nextDueMs,
-      };
+    'noteId': noteId,
+    'level': level,
+    'nextDueMs': nextDueMs,
+  };
 
   factory NoteReviewState.fromJson(Map<String, dynamic> m) => NoteReviewState(
-        noteId: (m['noteId'] ?? '').toString(),
-        level: (m['level'] ?? 'medium').toString(),
-        nextDueMs: (m['nextDueMs'] as num?)?.toInt() ?? 0,
-      );
+    noteId: (m['noteId'] ?? '').toString(),
+    level: (m['level'] ?? 'medium').toString(),
+    nextDueMs: (m['nextDueMs'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class NotesSpacedRepetitionService {
@@ -39,13 +41,16 @@ class NotesSpacedRepetitionService {
         final out = <String, NoteReviewState>{};
         decoded.forEach((k, v) {
           if (v is Map) {
-            out[k.toString()] =
-                NoteReviewState.fromJson(Map<String, dynamic>.from(v));
+            out[k.toString()] = NoteReviewState.fromJson(
+              Map<String, dynamic>.from(v),
+            );
           }
         });
         return out;
       }
-    } catch (_) { /* non-fatal fallback */ }
+    } catch (error, stack) {
+      AppLog.error('notes_sr_service', error, stack);
+    }
     return {};
   }
 
@@ -53,22 +58,24 @@ class NotesSpacedRepetitionService {
 
   static Future<void> rateNote(String noteId, String level) {
     final op = _writeLock.then((_) async {
-    await PrefsStorage.init();
-    final map = loadMap();
-    final days = switch (level) {
-      'hard' => 1,
-      'medium' => 3,
-      _ => 7,
-    };
-    final nextDue = DateTime.now().add(Duration(days: days)).millisecondsSinceEpoch;
-    map[noteId] = NoteReviewState(
-      noteId: noteId,
-      level: level,
-      nextDueMs: nextDue,
-    );
-    final jsonMap = <String, dynamic>{};
-    map.forEach((k, v) => jsonMap[k] = v.toJson());
-    await PrefsStorage.setString(_storageKey, jsonEncode(jsonMap));
+      await PrefsStorage.init();
+      final map = loadMap();
+      final days = switch (level) {
+        'hard' => 1,
+        'medium' => 3,
+        _ => 7,
+      };
+      final nextDue = DateTime.now()
+          .add(Duration(days: days))
+          .millisecondsSinceEpoch;
+      map[noteId] = NoteReviewState(
+        noteId: noteId,
+        level: level,
+        nextDueMs: nextDue,
+      );
+      final jsonMap = <String, dynamic>{};
+      map.forEach((k, v) => jsonMap[k] = v.toJson());
+      await PrefsStorage.setString(_storageKey, jsonEncode(jsonMap));
     });
     _writeLock = op.then((_) {}, onError: (_) {});
     return op;

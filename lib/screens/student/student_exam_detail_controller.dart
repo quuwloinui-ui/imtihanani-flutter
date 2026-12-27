@@ -91,12 +91,17 @@ class StudentExamDetailController extends ChangeNotifier {
       if (_disposed) return;
       _applySubResponse(res);
       if (exam.pub) {
-        _repository.ranking(exam.id).then((r) {
-          if (!_disposed) {
-            rank = RankResult.fromJson(r);
-            _notify();
-          }
-        }).catchError((_) {});
+        unawaited(
+          _repository
+              .ranking(exam.id)
+              .then((r) {
+                if (!_disposed) {
+                  rank = RankResult.fromJson(r);
+                  _notify();
+                }
+              })
+              .catchError((_) {}),
+        );
       }
       loading = false;
       _notify();
@@ -146,8 +151,9 @@ class StudentExamDetailController extends ChangeNotifier {
     final st = exam.statusAt(nowMs);
     if (sub.graded && st != ExamStatus.open) return;
 
-    final delays =
-        st == ExamStatus.open ? [20, 30, 45, 60, 90] : [30, 45, 60, 90];
+    final delays = st == ExamStatus.open
+        ? [20, 30, 45, 60, 90]
+        : [30, 45, 60, 90];
     final sec = delays[_pollIdle.clamp(0, delays.length - 1)];
     _pollTimer = Timer(Duration(seconds: sec), () => pollOnce());
   }
@@ -174,9 +180,19 @@ class StudentExamDetailController extends ChangeNotifier {
 
   Future<void> enqueueFiles(List<XFile> files) async {
     if (files.isEmpty) return;
-    final dups = await uploadQueueProvider.enqueueFiles(exam.id, files);
-    if (!_disposed && dups > 0) {
-      onMessage('تم تجاهل $dups صورة مكررة', isError: true);
+    try {
+      final dups = await uploadQueueProvider.enqueueFiles(exam.id, files);
+      if (!_disposed && dups > 0) {
+        onMessage('تم تجاهل $dups صورة مكررة', isError: true);
+      }
+    } catch (e, st) {
+      AppLog.error('submission.enqueue', e, st);
+      if (!_disposed) {
+        onMessage(
+          'تعذّر حفظ الصورة، تحقق من المساحة وأعد اختيارها',
+          isError: true,
+        );
+      }
     }
   }
 
@@ -195,7 +211,11 @@ class StudentExamDetailController extends ChangeNotifier {
   }
 
   Future<void> finishSubmission() async {
-    if (finishing || sub.done) return;
+    if (_disposed || finishing || sub.done) return;
+    if (uploadQueueProvider.isBusy) {
+      onMessage('انتظر انتهاء رفع الصور', isError: true);
+      return;
+    }
     finishing = true;
     _notify();
     try {

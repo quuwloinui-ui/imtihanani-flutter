@@ -1,8 +1,9 @@
+import 'dart:async' show unawaited;
 import '../../core/l10n/app_strings.dart';
 import '../../core/navigation/app_nav.dart';
 import '../../repositories/group_repository.dart';
 import '../../repositories/user_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
@@ -112,7 +113,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
       _metaNameCtrl.clear();
       _metaCodeCtrl.clear();
       if (mounted) showAppToast(context, 'تمت الإضافة');
-      _load();
+      unawaited(_load());
     } catch (e) {
       if (mounted) showAppToast(context, e.toString(), isError: true);
     }
@@ -122,7 +123,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     try {
       await GroupRepository.instance.deleteMeta(type == 'cl', {'id': id});
       if (mounted) showAppToast(context, AppStrings.deleted);
-      _load();
+      unawaited(_load());
     } catch (e) {
       if (mounted) showAppToast(context, e.toString(), isError: true);
     }
@@ -173,7 +174,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: _metaType,
+                          initialValue: _metaType,
                           items: const [
                             DropdownMenuItem(
                                 value: 'cl', child: Text('صف دراسي')),
@@ -255,7 +256,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                         graders: _graders,
                         assts: _assts,
                       ));
-                  _load();
+                  unawaited(_load());
                 },
                 child: const Text('+ مجموعة جديدة'),
               ),
@@ -302,7 +303,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                           graders: _graders,
                           assts: _assts,
                         ));
-                    _load();
+                    unawaited(_load());
                   },
                   title: Text(g.name,
                       style: const TextStyle(fontWeight: FontWeight.w700)),

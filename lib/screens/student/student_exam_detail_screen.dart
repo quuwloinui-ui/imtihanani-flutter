@@ -1,5 +1,5 @@
 import 'package:confetti/confetti.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -136,7 +136,7 @@ class _StudentExamDetailScreenState extends State<StudentExamDetailScreen>
                         TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<int>(
-                  value: selectedQ,
+                  initialValue: selectedQ,
                   items: [
                     const DropdownMenuItem(
                         value: -1, child: Text(AppStrings.overallGrade)),

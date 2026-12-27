@@ -1,8 +1,9 @@
+import 'dart:async' show unawaited;
 import '../../core/l10n/app_strings.dart';
 import '../../core/navigation/app_nav.dart';
 import '../../repositories/group_repository.dart';
 import '../../repositories/user_repository.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
@@ -112,7 +113,7 @@ class _TeamScreenState extends State<TeamScreen> {
       _pwCtrl.clear();
       setState(() => _createdCode = code);
       showAppToast(context, 'تمت الإضافة');
-      _load();
+      unawaited(_load());
     } catch (e) {
       if (mounted) showAppToast(context, e.toString(), isError: true);
     }
@@ -154,7 +155,7 @@ class _TeamScreenState extends State<TeamScreen> {
                         const InputDecoration(labelText: AppStrings.name)),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: _role,
+                  initialValue: _role,
                   decoration: const InputDecoration(labelText: 'الدور'),
                   items: [
                     const DropdownMenuItem(
@@ -234,7 +235,7 @@ class _TeamScreenState extends State<TeamScreen> {
                       onTap: () async {
                         await AppNav.push(context,
                             UserDetailScreen(user: u, groups: _groups));
-                        _load();
+                        unawaited(_load());
                       },
                       title: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeApp, loadWorker } from "./harness.mjs";
+import { makeApp, loadWorker, mkToken } from "./harness.mjs";
 
 test("Observability: /api/* responses include x-request-id and server-timing headers", async () => {
   const { env } = makeApp();
@@ -21,13 +21,14 @@ test("Idempotency-Key: duplicate POST returns cached response with x-idempotent-
   const { env } = makeApp();
   const worker = await loadWorker();
   const key = "idem-test-key-12345678";
+  const cookie = "__Host-session="+mkToken({r:"student",c:"student1",e:Date.now()+60000});
   const mkReq = () =>
-    new Request("https://app.test/api/login/guest", {
+    new Request("https://app.test/api/prefs", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         "CF-Connecting-IP": "1.1.1.1",
-        "idempotency-key": key,
+        cookie, "idempotency-key": key,
       },
       body: "{}",
     });
@@ -41,7 +42,8 @@ test("Idempotency-Key: duplicate POST returns cached response with x-idempotent-
   assert.equal(r2.status, 200);
   assert.equal(r2.headers.get("x-idempotent-replay"), "true");
   const d2 = await r2.json();
-  assert.equal(d2.user.code, d1.user.code);
+  assert.deepEqual(d2,d1);
+  assert.equal(d2.ok,true);
 });
 
 test("Observability: /api/health returns latency, cache stats, and circuit breaker snapshot", async () => {

@@ -1,6 +1,6 @@
 import '../repositories/media_repository.dart';
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../core/theme/theme_provider.dart';
 import '../models/exam_model.dart';
@@ -93,13 +93,19 @@ Widget examStatusTag(ExamStatus st) {
 
 /// ذاكرة تخزين مؤقتة للصور المحمّلة بالكوكي لتجنب إعادة التحميل
 class AuthImageCache {
+  static int _session = 0;
+  static bool _protected(String path) => const {'pic', 'img', 'cpic'}.contains(path.split('?').first);
   static final Map<String, Uint8List> _cache = {};
 
   static Uint8List? get(String path) => _cache[path];
 
   static Future<Uint8List> load(String path) async {
     if (_cache.containsKey(path)) return _cache[path]!;
+    final session = _session;
     final bytes = await MediaRepository.instance.load(path);
+    if (session != _session) throw StateError('انتهت جلسة الصورة');
+    // Each access to an exam, answer sheet or message must be reauthorized.
+    if (_protected(path)) return bytes;
     if (_cache.length > 80) {
       _cache.remove(_cache.keys.first);
     }
@@ -112,6 +118,7 @@ class AuthImageCache {
   }
 
   static void clear() {
+    _session++;
     _cache.clear();
   }
 }
@@ -156,9 +163,10 @@ class _AuthImageState extends State<AuthImage> {
   }
 
   Future<void> _load() async {
-    final cached = AuthImageCache.get(widget.apiPath);
+    final path = widget.apiPath;
+    final cached = AuthImageCache.get(path);
     if (cached != null) {
-      if (mounted) {
+      if (mounted && widget.apiPath == path) {
         setState(() {
           _bytes = cached;
           _loading = false;
@@ -172,8 +180,8 @@ class _AuthImageState extends State<AuthImage> {
       _error = false;
     });
     try {
-      final data = await AuthImageCache.load(widget.apiPath);
-      if (mounted) {
+      final data = await AuthImageCache.load(path);
+      if (mounted && widget.apiPath == path) {
         setState(() {
           _bytes = data;
           _loading = false;
@@ -181,7 +189,7 @@ class _AuthImageState extends State<AuthImage> {
       }
     } catch (e, st) {
       AppLog.error('status_tag', e, st);
-      if (mounted) {
+      if (mounted && widget.apiPath == path) {
         setState(() {
           _loading = false;
           _error = true;

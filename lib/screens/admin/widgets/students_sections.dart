@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/l10n/app_strings.dart';
@@ -166,7 +166,7 @@ class AddExistingStudentSection extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: controller.targetGroupId,
+            initialValue: controller.targetGroupId,
             decoration: const InputDecoration(labelText: 'أضفه إلى'),
             items: [
               const DropdownMenuItem(value: '', child: Text('اختر المجموعة')),

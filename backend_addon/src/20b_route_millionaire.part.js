@@ -8,10 +8,10 @@
       const bank = await fq(env, "qbk", [], 50000);
       return [
         ...bank.filter((q) => q.type === "mcq" && Array.isArray(q.opts) && q.opts.length >= 4).map((q) => ({ subject: q.subject, chapter: q.chapter || "عام", topic: "", gids: q.gids, q: q.t, a: q.opts[q.ans], wrong: q.opts.filter((_, i) => i !== Number(q.ans)) })),
-        ...mini.map((q) => ({ subject: q.subject, chapter: q.chapter, topic: q.topic, q: q.question, a: String(q.answer || "").trim() })).filter((q) => q.a && q.a.length <= 90),
+        ...mini.filter(x=>!x.needsEducationalReview).map((q) => ({ subject: q.subject, chapter: q.chapter, topic: q.topic, q: q.question, a: String(q.answer || "").trim() })).filter((q) => q.a && q.a.length <= 90),
       ];
     });
-    const gs = A.r === "student" ? await stuG(env, A) : null;
+    const gs = A.r === "student" ? (requestExamGroups ?? await stuG(env, A)) : null;
     const mine = async () => (await pool()).filter((q) => !gs || !q.gids || !q.gids.length || q.gids.some((g) => gs.includes(g)));
     const pick = (o) => (q) => (!o.subject || q.subject === o.subject) && (!o.chapter || q.chapter === o.chapter) && (!o.topic || q.topic === o.topic);
     const mix = (a) => { const x = a.slice(); for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
@@ -24,12 +24,9 @@
       return J({ items: Object.entries(count).map(([name, n]) => ({ name, n })) });
     }
     if (p === "/api/millionaire/leaderboard") {
-      const top = await memo("mil_lb", 120000, async () => {
-        const rows = await fq(env, "mil_win", null, 500);
-        rows.sort((a, b) => b.wins - a.wins || a.secs - b.secs);
-        return rows.slice(0, 100).map((r) => ({ name: r.name, subject: r.subject, wins: r.wins, secs: r.secs }));
-      }, true);
-      return J({ rows: top });
+      const rows = await seasonTop(env,"mil_win_"+seasonKeys().month,"wins");
+      rows.sort((a, b) => b.wins - a.wins || a.secs - b.secs);
+      return J({ rows: rows.slice(0, 20).map((r) => ({ name: r.name, subject: r.subject, wins: r.wins, secs: r.secs })) });
     }
     if (req.method !== "POST") return bad("طريقة الطلب غير مسموحة", 405);
     if (!ipRate("mil|" + A.c, 60, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
@@ -45,7 +42,7 @@
         seen.add(q.q);
         let wrong = q.wrong;
         if (!wrong) { // مشتتات من إجابات أسئلة قريبة: نفس الموضوع ثم الفصل، بلغة وطول متقاربين
-          const near = all.filter((x) => x.subject === q.subject && latin(x.a) === latin(q.a) && norm(x.a) !== norm(q.a))
+          const near = all.filter((x) => x.subject === q.subject && x.chapter===q.chapter && x.topic===q.topic && x.q!==q.q && latin(x.a) === latin(q.a) && norm(x.a) !== norm(q.a))
             .map((x) => ({ a: x.a, s: (x.topic === q.topic ? 3 : 0) + (x.chapter === q.chapter ? 2 : 0) + 2 * Math.min(x.a.length, q.a.length) / Math.max(x.a.length, q.a.length) }))
             .sort((x, y) => y.s - x.s).slice(0, 14);
           const inline = (q.q.match(/\(([^()]*\/[^()]*)\)/) || ["", ""])[1].split("/");
@@ -94,10 +91,10 @@
       if (correct) { s.level++; s.hidden = []; if (s.level === 15) { s.done = true; s.won = PRIZES[14]; } }
       else { s.done = true; s.won = s.level >= 10 ? PRIZES[9] : s.level >= 5 ? PRIZES[4] : 0; }
       await fset(env, "mil", id, s);
-      if (s.level === 15) {
-        const old = await fget(env, "mil_win", A.c), secs = Math.round((Date.now() - s.at) / 1000);
-        await fset(env, "mil_win", A.c, { name: A.n, subject: s.subject, wins: Number(old?.wins || 0) + 1, secs: old ? Math.min(old.secs, secs) : secs });
-        bust("mil_lb");
+      await recordRound(env,A,1,+correct,correct?10:0);
+    if (s.level === 15) {
+        const old = await fget(env, "mil_win_"+seasonKeys().month, A.c), secs = Math.round((Date.now() - s.at) / 1000);
+        await fset(env, "mil_win_"+seasonKeys().month, A.c, { name: A.n, subject: s.subject, wins: Number(old?.wins || 0) + 1, secs: old ? Math.min(old.secs, secs) : secs });
       }
       return J({ ...view(s), correct, answer: q.ans });
     } finally { QLOCK.delete("mil:" + id); }

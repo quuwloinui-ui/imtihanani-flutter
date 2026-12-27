@@ -11,13 +11,14 @@ build/
 .vscode/
 
 # Android signing & local env
-android/key.properties
+key.properties
 android/local.properties
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
 *.jks
 *.keystore
 *.p12
+*.p8
 .env
 .env.*
 
@@ -29,3 +30,6 @@ backend_addon/node_modules/
 # OS / Misc
 .DS_Store
 Thumbs.db
+
+ios/Flutter/GoogleSignIn.xcconfig
+/pages-dist/

@@ -1,10 +1,15 @@
+import 'dart:async' show unawaited;
+
 import '../repositories/auth_repository.dart';
+import '../repositories/quiz_repository.dart';
 import '../repositories/exam_repository.dart';
 import '../screens/ai/ai_assistant_screen.dart';
 import '../screens/quiz/online_quizzes_controller.dart';
 import '../widgets/status_tag.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+
 import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
 import '../core/storage/prefs_storage.dart';
@@ -17,7 +22,7 @@ class AuthProvider extends ChangeNotifier {
   final AuthRepository _repo;
 
   AuthProvider({AuthRepository? repository})
-      : _repo = repository ?? AuthRepository.instance;
+    : _repo = repository ?? AuthRepository.instance;
 
   UserModel? _user;
   int _timeOffsetMs = 0;
@@ -59,21 +64,29 @@ class AuthProvider extends ChangeNotifier {
       await _repo.initSession();
       final res = await _repo.boot();
       if (res['user'] is Map) {
-        if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
-    _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+        _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
         if (res['now'] is num) {
           updateServerTime((res['now'] as num).toInt());
         }
         _botUsername = (res['bot'] ?? '').toString();
-        themeProvider.syncFromServer();
-        NotificationService.instance.bindUser(_user!.code, role: _user!.role, gids: _user!.gids);
+        unawaited(themeProvider.syncFromServer());
+        unawaited(
+          NotificationService.instance.bindUser(
+            _user!.code,
+            role: _user!.role,
+            gids: _user!.gids,
+            province: _user!.prov,
+          ),
+        );
       } else {
         _user = null;
+        QuizRepository.instance.clearPreload();
         await NotificationService.instance.unbindUser();
       }
     } on ApiException catch (e) {
       if (e.statusCode == 401 || e.statusCode == 403) {
         _user = null;
+        QuizRepository.instance.clearPreload();
         await NotificationService.instance.unbindUser();
       } else {
         _user = null;
@@ -90,7 +103,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> login(
-      String code, String nameOrPassword, ThemeProvider themeProvider) async {
+    String code,
+    String nameOrPassword,
+    ThemeProvider themeProvider,
+  ) async {
     final dv = PrefsStorage.getDeviceId();
     final res = await _repo.login({
       'c': code.trim(),
@@ -105,12 +121,21 @@ class AuthProvider extends ChangeNotifier {
     _botUsername = (res['bot'] ?? '').toString();
     _bootError = null;
     _notify();
-    themeProvider.syncFromServer();
-    NotificationService.instance.bindUser(_user!.code, role: _user!.role, gids: _user!.gids);
+    unawaited(themeProvider.syncFromServer());
+    unawaited(
+      NotificationService.instance.bindUser(
+        _user!.code,
+        role: _user!.role,
+        gids: _user!.gids,
+        province: _user!.prov,
+      ),
+    );
   }
 
-  Future<void> loginWithGoogle(ThemeProvider themeProvider,
-      {String? prov}) async {
+  Future<void> loginWithGoogle(
+    ThemeProvider themeProvider, {
+    String? prov,
+  }) async {
     const webClientId =
         '443004357905-s0aa5tdmpbsp7f5iuagi4tnkj0m28gjv.apps.googleusercontent.com';
     final resolvedServerClientId = AppConfig.googleServerClientId.isNotEmpty
@@ -146,8 +171,15 @@ class AuthProvider extends ChangeNotifier {
     _botUsername = (res['bot'] ?? '').toString();
     _bootError = null;
     _notify();
-    themeProvider.syncFromServer();
-    NotificationService.instance.bindUser(_user!.code, role: _user!.role, gids: _user!.gids);
+    unawaited(themeProvider.syncFromServer());
+    unawaited(
+      NotificationService.instance.bindUser(
+        _user!.code,
+        role: _user!.role,
+        gids: _user!.gids,
+        province: _user!.prov,
+      ),
+    );
   }
 
   Future<void> loginAsGuest(ThemeProvider themeProvider) async {
@@ -167,12 +199,24 @@ class AuthProvider extends ChangeNotifier {
     required String name,
     required String prov,
     String avatar = '',
+    String? sph,
+    String? pph,
   }) async {
-    final res = await _repo.updateProfile(name: name, prov: prov, avatar: avatar);
+    final res = await _repo.updateProfile(
+      name: name,
+      prov: prov,
+      avatar: avatar,
+      sph: sph,
+      pph: pph,
+    );
     if (res['user'] is Map) {
-      if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
-    _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+      _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
       _notify();
+      await NotificationService.instance.syncTopics(
+        _user!.role,
+        _user!.gids,
+        province: _user!.prov,
+      );
     }
   }
 
@@ -180,13 +224,18 @@ class AuthProvider extends ChangeNotifier {
     try {
       final res = await _repo.boot();
       if (res['user'] is Map) {
-        if (res['user'] is! Map) throw ApiException('استجابة غير صالحة من الخادم');
-    _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+        _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
         if (res['now'] is num) {
           updateServerTime((res['now'] as num).toInt());
         }
         _notify();
-        NotificationService.instance.syncTopics(_user!.role, _user!.gids);
+        unawaited(
+          NotificationService.instance.syncTopics(
+            _user!.role,
+            _user!.gids,
+            province: _user!.prov,
+          ),
+        );
       }
     } catch (e, st) {
       AppLog.error('auth_provider', e, st);
@@ -194,6 +243,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout(ThemeProvider themeProvider) async {
+    QuizRepository.instance.clearPreload();
     await NotificationService.instance.unbindUser();
     try {
       await _repo.logout();
@@ -215,8 +265,24 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> deleteAccount(ThemeProvider themeProvider) async {
+    QuizRepository.instance.clearPreload();
     await NotificationService.instance.unbindUser();
-    await _repo.deleteAccount();
+    try {
+      await _repo.deleteAccount();
+    } catch (_) {
+      final current = _user;
+      if (!_disposed && current != null) {
+        unawaited(
+          NotificationService.instance.bindUser(
+            current.code,
+            role: current.role,
+            gids: current.gids,
+            province: current.prov,
+          ),
+        );
+      }
+      rethrow;
+    }
     await _repo.clearSession();
     await PrefsStorage.clearUserSessionPrefs();
     ExamRepository.instance.invalidateExams();
@@ -239,15 +305,19 @@ class AuthProvider extends ChangeNotifier {
     AuthImageCache.clear();
     // الجلسة قد تكون منتهية (401) فـ /api/push/unregister قد يرفض،
     // لكن إلغاء اشتراك المواضيع محلياً يظل ضرورياً، والخادم ينظّف ملكية الرمز عند تسجيل دخول مستخدم جديد.
+    QuizRepository.instance.clearPreload();
     await NotificationService.instance.unbindUser();
     themeProvider.clearOnLogout();
     _user = null;
     _botUsername = '';
     _timeOffsetMs = 0;
-    _notify();
-    await Future.wait([
-      _repo.clearSession(),
-      PrefsStorage.clearUserSessionPrefs(),
-    ]);
+    try {
+      await Future.wait([
+        _repo.clearSession(),
+        PrefsStorage.clearUserSessionPrefs(),
+      ]);
+    } finally {
+      _notify();
+    }
   }
 }

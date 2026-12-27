@@ -81,6 +81,7 @@ function sanitizeChallengeQuestions(rawQs) {
           : []);
     const ans = opts.length ? Math.max(0, Math.min(opts.length - 1, Math.floor(Number(item.ans) || 0))) : 0;
     const modelAnswer = String(item.modelAnswer || item.exp || "").trim().slice(0, 2000);
+    if((type==="written"||type==="fill")&&(t.length>180||modelAnswer.length>95||modelAnswer.split(/\s+/).length>16))continue;
     const exp = String(item.exp || modelAnswer).trim().slice(0, 2000);
     const pts = Math.max(1, Math.min(100, Math.floor(Number(item.pts) || 10)));
     const ch = item.ch ? String(item.ch).trim().slice(0, 120) : undefined;
@@ -272,8 +273,7 @@ function getGeminiModelChain(env, isHeavyReasoning) {
 // سجل منظّم لفشل Gemini يظهر في Cloudflare Workers Logs بالكلمة المفتاحية gemini-error (دون بيانات شخصية).
 function geminiLogFailure(model, status, json, err) {
   try {
-    const msg = err ? String(err && err.message || err) : String((json && json.error && json.error.message) || "");
-    console.error("gemini-error " + JSON.stringify({ m: String(model || ""), st: Number(status) || 0, e: msg.slice(0, 200) }));
+    console.error("gemini-error " + JSON.stringify({ m: String(model || ""), st: Number(status) || 0, e: status===503 ? "overloaded" : "upstream" }));
   } catch (_) { /* التسجيل لا يجوز أن يكسر الطلب */ }
 }
 
@@ -681,7 +681,7 @@ function sanitizeRoyaleQuestions(raw) {
       const kind = _detectWrittenKind(q, t);
       if (!kind) continue;
       const modelAnswer = String(q.modelAnswer || q.exp || "").trim().slice(0, 600);
-      if (!modelAnswer || !_fitsThreeLines(modelAnswer) || !_fitsThreeLines(t)) continue;
+      if (!modelAnswer || modelAnswer.length>95 || modelAnswer.split(/\s+/).length>16 || !_fitsThreeLines(modelAnswer) || !_fitsThreeLines(t)) continue;
       out.push({
         id: String(q.id || ("ry_w_" + (out.length + 1))).slice(0, 40),
         type: "written",
@@ -703,7 +703,7 @@ function sanitizeRoyaleQuestions(raw) {
           ? q.opts.map((o) => String(o || "").trim().slice(0, 200)).filter(Boolean).slice(0, 4)
           : []);
     const ans = Number(q.ans);
-    if (opts.length < 2 || !Number.isInteger(ans) || ans < 0 || ans >= opts.length) continue;
+    if (new Set(opts).size!==opts.length || opts.length < 2 || !Number.isInteger(ans) || ans < 0 || ans >= opts.length) continue;
     out.push({
       id: String(q.id || ("ry_q_" + (out.length + 1))).slice(0, 40),
       type,
@@ -900,6 +900,8 @@ function publicRoyaleView(room, myCode) {
     answeredCurrentRound: me ? Number(me.answeredRound ?? -1) >= rIdx : false,
     eliminatedAtRound: me ? me.eliminatedAtRound ?? null : null,
     question: safeQuestion,
+    nextPreview:room.status==="live"&&me?.alive&&Number(me.answeredRound??-1)===rIdx&&aliveN>1&&qs[rIdx+1]?
+      {id:qs[rIdx+1].id,t:qs[rIdx+1].t,opts:qs[rIdx+1].opts}:null,
     topGovernorates: govScores.slice(0, 6),
     survivorsPreview: alivePlayers
       .slice()
@@ -1225,7 +1227,7 @@ function publicTournamentView(trn, myCode, viewerRole = "student") {
       const headline = isChamp
         ? `🏆 ${targetTeam.name} (${targetTeam.prov || "العراق"}) أبطال ${trn.title}!`
         : `⚔️ ${targetTeam.name} (${targetTeam.prov || "العراق"}) أقصوا ${defeated.length} منافسين في ${trn.title}`;
-      const shareText = `${headline}\n🎯 الحلم: الطريق إلى ${dreamText}\n🏅 ${scopeTxt} · منصة امتحاناني`;
+      const shareText = `${headline}\n🎯 الحلم: الطريق إلى ${dreamText}\n🏅 ${scopeTxt} · منصة امتحاناتي`;
       return {
         teamId: targetTeam.id,
         teamName: targetTeam.name,
@@ -1332,7 +1334,7 @@ function gradeTournamentQuestion(q, rawAns) {
     if (ratio >= 0.35) return { correct: false, half: true, pts: 50 };
     return { correct: false, pts: 0 };
   }
-  const picked = Number(rawAns);
+  const picked = rawAns==null||rawAns===""?NaN:Number(rawAns);
   const ok = Number.isInteger(picked) && picked === Number(q.ans);
   return { correct: ok, pts: ok ? 100 : 0 };
 }
@@ -1399,6 +1401,10 @@ function defaultConquestState() {
   return { id: "iraq_map", territories, activeInvasions: [], history: [] };
 }
 
+function conquestWindow(now=Date.now()){
+  const start=Math.floor(now/10800000)*10800000,end=start+1800000;
+  return {start,end,next:start+10800000,open:now<end,now};
+}
 function advanceConquestState(state, nowMs = Date.now()) {
   if (!state || typeof state !== "object") return { state: defaultConquestState(), changed: true };
   let changed = false;
@@ -1415,6 +1421,9 @@ function advanceConquestState(state, nowMs = Date.now()) {
       inv.status = "completed";
       inv.captured = captured;
       inv.resolvedAt = nowMs;
+      if(dScore>aScore && state.territories[inv.targetProv]){
+        Object.assign(state.territories[inv.targetProv],{controllerProv:inv.targetProv,controllerTeamName:"حامية "+inv.targetProv,lastChangedAt:nowMs});
+      }
       if (captured && state.territories[inv.targetProv]) {
         state.territories[inv.targetProv].controllerProv = inv.attackerProv;
         state.territories[inv.targetProv].controllerTeamName = inv.attackerName || ("أبطال " + inv.attackerProv);
@@ -1422,7 +1431,7 @@ function advanceConquestState(state, nowMs = Date.now()) {
         state.territories[inv.targetProv].lastChangedAt = nowMs;
       }
       state.history.unshift({
-        invasionId: inv.id,
+        start:inv.start||0,invasionId: inv.id,
         attackerProv: inv.attackerProv,
         targetProv: inv.targetProv,
         subject: inv.subject,
@@ -1467,7 +1476,7 @@ function publicConquestView(state, myCode, myProv = "") {
             defenderScore: Number(inv.defenderScore || 0),
             endsAt: Number(inv.endsAt || 0),
             alreadyFought: Array.isArray(inv.fighters) && inv.fighters.some((f) => sameCode(f.code, myCode)),
-            questions: (Array.isArray(inv.qs) ? inv.qs : []).map((q) => ({
+            questions: ![inv.targetProv,inv.attackerProv].includes(myProv)?[]:(Array.isArray(inv.qs) ? inv.qs : []).map((q) => ({
               id: q.id,
               type: q.type || "mcq",
               kind: q.kind || q.type || "mcq",
@@ -1489,7 +1498,7 @@ function publicConquestView(state, myCode, myProv = "") {
     .sort((a, b) => b.controlled - a.controlled);
 
   return {
-    myProv: myProv || "",
+    window:conquestWindow(),myProv: myProv || "",
     territories,
     activeInvasionCount: activeInvasions.length,
     dominanceLeaderboard,
@@ -1497,3 +1506,58 @@ function publicConquestView(state, myCode, myProv = "") {
   };
 }
 
+
+// Keep defaults and persisted questions on the same validated shape.
+function defaultRoyaleQuestions() {
+  return sanitizeRoyaleQuestions(DEFAULT_ROYALE_QUESTIONS).map(q=>{
+    if(q.type!=="mcq")return q;
+    const opts=shuffleIds(q.opts);
+    return {...q,opts,ans:opts.indexOf(q.opts[q.ans])};
+  });
+}
+
+async function visibleQuizzes(list, A, env, read, currentUser = undefined) {
+  if (!["student","guest"].includes(A.r)) return list;
+  const scoped = q => q.gid || (q.gids != null && (!Array.isArray(q.gids) || q.gids.length));
+  if (!list.some(scoped)) return list;
+  const u = A.r === "student" ? (currentUser ?? await read(env,"usr",A.c)) : null;
+  const groups = u && Array.isArray(u.gids) && u.gids.length ? u.gids : u?.gid ? [u.gid] : [];
+  return list.filter(q => !scoped(q) || (Array.isArray(q.gids) && q.gids.length
+    ? q.gids.some(g => g && groups.includes(g)) : q.gid && groups.includes(q.gid)));
+}
+
+// Only structured actions cross student boundaries. Direct support stays in d_<own code>.
+function roomIndex(room){
+  const memberCodes=[...new Set((room.members||[]).map(m=>String(m.code||"").toLowerCase()).filter(Boolean))];
+  const roomOrder=(room.status==="finished"?"0":"1")+String(Math.max(0,Math.trunc(Number(room.createdAt)||0))).padStart(15,"0")+"_"+room.id;
+  const availableUntil=room.mode==="random1v1"&&room.status==="waiting"?Number(room.createdAt)+300000:0;
+  // Include legacy requests for deletion only. Do not grant pending users room access.
+  const participantCodes = [...new Set([...memberCodes, room.hostCode, room.winnerCode,
+    ...(room.pending || []).map(x=>x?.code)].map(x=>String(x||"").toLowerCase()).filter(Boolean))];
+  return {memberCodes,participantCodes,roomOrder,availableUntil};
+}
+function studyRoomView(room) {
+  const {id,mode,hostCode,hostName,status,createdAt,startedAt,finishedAt,maxMembers,winnerCode,winnerName} = room;
+  return {id,mode,hostCode,hostName,status,createdAt,startedAt,finishedAt,maxMembers,winnerCode,winnerName,
+    title:mode === "group" ? "غرفة دراسة مركّزة" : "دراسة عشوائية 1v1",
+    members:(room.members || []).map(({code,name,role,status,joinedAt,leftAt,durationSec,forfeited}) =>
+      ({code,name,role,status,joinedAt,leftAt,durationSec,forfeited}))};
+}
+
+
+// Keep a rolling hour independent of Worker lifetime and stale AI profile caches.
+async function changeAiQuota(env, code, read, refund = "", collection="ai_quota", limit=2) {
+  const id = refund || crypto.randomUUID();
+  for (let i=0; i<6; i++) {
+    const doc = await read(env,collection,code);
+    const now = Date.now();
+    const slots = (doc.value?.slots || []).filter(s => now-s.at < 3600000 && s.id!==refund);
+    if (!refund && slots.length>=limit) {
+      const retryAfterSec = Math.max(1,Math.ceil((slots[0].at+3600000-now)/1000));
+      return {id:"",retryAfterSec};
+    }
+    if (!refund) slots.push({id,at:now});
+    if (await doc.save({slots})) return {id,retryAfterSec:0};
+  }
+  throw new Error("quota contention");
+}

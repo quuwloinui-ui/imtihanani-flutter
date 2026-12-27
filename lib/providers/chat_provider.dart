@@ -1,11 +1,23 @@
 import '../repositories/chat_repository.dart';
+
 import 'package:flutter/foundation.dart';
+
 import '../core/constants/app_constants.dart';
 import '../core/storage/prefs_storage.dart';
 import '../models/chat_model.dart';
 import '../core/utils/app_log.dart';
 
 class ChatProvider extends ChangeNotifier {
+  int _revision = 0;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    _revision++;
+    _disposed = true;
+    super.dispose();
+  }
+
   int _newsUnread = 0;
   Map<String, UnreadRoomInfo> _unreadRooms = {};
   int _dmUnreadTotal = 0;
@@ -33,7 +45,7 @@ class ChatProvider extends ChangeNotifier {
     seen[roomId] = info.n;
     await PrefsStorage.setChatSeen(seen);
     _recomputeDmTotal();
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   void _recomputeDmTotal() {
@@ -44,13 +56,17 @@ class ChatProvider extends ChangeNotifier {
     _dmUnreadTotal = sum;
   }
 
-  Future<void> refreshBadges(String role,
-      {String? activeRoomId, bool inChatTab = false}) async {
+  Future<void> refreshBadges(
+    String role, {
+    String? activeRoomId,
+    bool inChatTab = false,
+  }) async {
+    _revision++;
     await Future.wait([
       _loadNewsBadge(role),
       _loadUnreadDms(role, activeRoomId: activeRoomId, inChatTab: inChatTab),
     ]);
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   Future<void> _loadNewsBadge(String role) async {
@@ -60,7 +76,9 @@ class ChatProvider extends ChangeNotifier {
     }
     try {
       final seen = PrefsStorage.getNewsSeen();
+      final revision = _revision;
       final res = await ChatRepository.instance.news();
+      if (_disposed || revision != _revision) return;
       final list = (res['news'] as List?) ?? [];
       _newsUnread = list
           .whereType<Map>()
@@ -71,22 +89,28 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _loadUnreadDms(String role,
-      {String? activeRoomId, bool inChatTab = false}) async {
+  Future<void> _loadUnreadDms(
+    String role, {
+    String? activeRoomId,
+    bool inChatTab = false,
+  }) async {
     if (role == 'student') {
       _unreadRooms = {};
       _dmUnreadTotal = 0;
       return;
     }
     try {
+      final revision = _revision;
       final res = await ChatRepository.instance.unread();
+      if (_disposed || revision != _revision) return;
       final u = res['u'];
       final map = <String, UnreadRoomInfo>{};
       if (u is Map) {
         u.forEach((k, v) {
           if (v is Map) {
-            map[k.toString()] =
-                UnreadRoomInfo.fromJson(Map<String, dynamic>.from(v));
+            map[k.toString()] = UnreadRoomInfo.fromJson(
+              Map<String, dynamic>.from(v),
+            );
           }
         });
       }
@@ -107,13 +131,14 @@ class ChatProvider extends ChangeNotifier {
       await PrefsStorage.setNewsSeen(maxAt);
     }
     _newsUnread = 0;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   void clear() {
+    _revision++;
     _newsUnread = 0;
     _unreadRooms = {};
     _dmUnreadTotal = 0;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 }

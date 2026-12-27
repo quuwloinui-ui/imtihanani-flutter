@@ -1,9 +1,14 @@
+import 'dart:async' show unawaited;
 import 'dart:ui';
-import 'package:flutter/material.dart';
-import 'core/data/ministerial_questions_2027.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+
 import 'core/config/app_config.dart';
 import 'core/navigation/app_nav.dart';
 import 'core/utils/app_log.dart';
@@ -20,24 +25,37 @@ import 'screens/login_screen.dart';
 import 'screens/main_shell.dart';
 import 'services/notification_service.dart';
 import 'widgets/net_banner.dart';
+import 'widgets/brand_splash_screen.dart';
+
+String? _initialRenewal;
 
 Future<void> main() async {
+  _initialRenewal = Uri.base.queryParameters['renew'];
   WidgetsFlutterBinding.ensureInitialized();
 
   RemoteErrorReporter.install();
   const sentryDsn = String.fromEnvironment('SENTRY_DSN');
   if (sentryDsn.isNotEmpty) {
-    await SentryFlutter.init(
-      (options) {
-        options.dsn = sentryDsn;
-        options.tracesSampleRate = 0;
-      },
-    );
+    await SentryFlutter.init((options) {
+      options.dsn = sentryDsn;
+      options.sendDefaultPii = false;
+      options.beforeBreadcrumb = (_, __) => null;
+      options.beforeSend = (event, hint) => SentryEvent(
+        level: event.level,
+        message: SentryMessage(
+          event.throwable?.runtimeType.toString() ?? 'AppError',
+        ),
+      );
+      options.tracesSampleRate = 0;
+    });
   }
 
   // حماية شاملة من الأخطاء غير المتوقعة بحيث لا يتعطل التطبيق أثناء الامتحان
   FlutterError.onError = (details) {
-    FlutterError.presentError(details);
+    assert(() {
+      FlutterError.presentError(details);
+      return true;
+    }());
     AppLog.error('flutter', details.exception, details.stack);
     if (sentryDsn.isNotEmpty) {
       Sentry.captureException(details.exception, stackTrace: details.stack);
@@ -52,20 +70,19 @@ Future<void> main() async {
   };
 
   ErrorWidget.builder = (details) => const Material(
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'حدث خطأ غير متوقع في العرض. اسحب للتحديث أو أعد فتح الصفحة.',
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.rtl,
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-          ),
+    child: Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Text(
+          'حدث خطأ غير متوقع في العرض. اسحب للتحديث أو أعد فتح الصفحة.',
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
-      );
+      ),
+    ),
+  );
 
-  await ensureMinisterialQuestionsLoaded();
   runApp(
     MultiProvider(
       providers: [
@@ -89,6 +106,27 @@ class ImtihananiApp extends StatefulWidget {
 }
 
 class _ImtihananiAppState extends State<ImtihananiApp> {
+  bool _splashDone = false;
+  AuthProvider? _boundAuth;
+  String? _account;
+
+  void _bindAccount() {
+    if (!mounted) return;
+    final code = _boundAuth?.user?.code;
+    if (_account == code) return;
+    _account = code;
+    context.read<ChatProvider>().clear();
+    context.read<UploadQueueProvider>().bindAccount(code);
+    context.read<StudentExamsProvider>().bindAccount(code);
+  }
+
+  @override
+  void dispose() {
+    _boundAuth?.removeListener(_bindAccount);
+    AuthRepository.instance.onUnauthorized = null;
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -96,18 +134,20 @@ class _ImtihananiAppState extends State<ImtihananiApp> {
       if (!mounted) return;
       final auth = context.read<AuthProvider>();
       final theme = context.read<ThemeProvider>();
-      final uq = context.read<UploadQueueProvider>();
+      _boundAuth = auth;
+      auth.addListener(_bindAccount);
       AuthRepository.instance.onUnauthorized = () {
         auth.forceLogout(theme);
       };
-      NotificationService.instance.init().catchError((Object e, StackTrace st) {
-        AppLog.error('notifications.init', e, st);
-      });
+      unawaited(
+        NotificationService.instance.init().catchError((
+          Object e,
+          StackTrace st,
+        ) {
+          AppLog.error('notifications.init', e, st);
+        }),
+      );
       await auth.boot(theme);
-      if (!mounted) return;
-      if (auth.isLoggedIn) {
-        uq.restoreQueue();
-      }
     });
   }
 
@@ -142,13 +182,26 @@ class _ImtihananiAppState extends State<ImtihananiApp> {
           ),
         );
       },
-      home: auth.isBooting
-          ? const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            )
-          : (auth.isLoggedIn
-              ? const MainShell()
-              : LoginScreen(initialError: auth.bootError)),
+      home: Builder(
+        builder: (context) => AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 360),
+          transitionBuilder: (child, animation) =>
+              FadeTransition(opacity: animation, child: child),
+          child: auth.isBooting || !_splashDone
+              ? BrandSplashScreen(
+                  onCompleted: () {
+                    if (mounted && !_splashDone) {
+                      setState(() => _splashDone = true);
+                    }
+                  },
+                )
+              : (auth.isLoggedIn
+                    ? MainShell(renewalRef: _initialRenewal)
+                    : LoginScreen(initialError: auth.bootError)),
+        ),
+      ),
     );
   }
 }

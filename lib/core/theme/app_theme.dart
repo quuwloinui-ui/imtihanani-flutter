@@ -1,7 +1,7 @@
 import 'dart:math' as math;
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppThemeColors {
   final Color bg;
@@ -48,19 +48,51 @@ class AppThemeColors {
     this.goldSoft = const Color(0xFFFBF2E1),
   });
 
-  LinearGradient get heroGradient => LinearGradient(
-        begin: Alignment.topRight,
-        end: Alignment.bottomLeft,
-        colors: [
-          primary,
-          const Color(0xFF2563EB),
-          const Color(0xFF0EA5E9),
-        ],
-      );
+  bool get oled => text == Colors.white;
+  Color get faint => const Color(0xFF8E8E93);
+  Color get field => oled ? const Color(0xFF2C2C2E) : bg;
+  Color get accent => oled ? const Color(0xFF7D7AFF) : const Color(0xFF5856D6);
+  Color get accentSoft => accent.withValues(alpha: oled ? .22 : .11);
+  Color get files => const Color(0xFF00A8C6);
+  Color get filesSoft => files.withValues(alpha: oled ? .22 : .11);
+  List<BoxShadow> get shadows => oled
+      ? const []
+      : const [
+          BoxShadow(
+            color: Color.fromRGBO(0, 0, 0, .04),
+            blurRadius: 12,
+            offset: Offset(0, 2),
+          ),
+        ];
+  LinearGradient get highlight => LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: oled
+        ? const [Color(0xff103655), Color(0xff1c1c22), Color(0xff252646)]
+        : const [Color(0xffd2eaff), Color(0xfff9fbff), Color(0xffdfe2ff)],
+  );
+  BoxDecoration panel({bool featured = false}) => BoxDecoration(
+    color: surface,
+    gradient: featured ? highlight : null,
+    borderRadius: BorderRadius.circular(featured ? 26 : 24),
+    boxShadow: shadows,
+  );
+  Widget tileIcon(IconData icon, Color tint) => Container(
+    width: 38,
+    height: 38,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: tint.withValues(alpha: oled ? 0.22 : .12),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Icon(icon, color: tint, size: 21),
+  );
+
+  LinearGradient get heroGradient => highlight;
 }
 
 class AppTheme {
-  static const Color defaultPrimary = Color(0xFF1D63DC);
+  static const Color defaultPrimary = Color(0xFF007AFF);
 
   static bool isValidHex(String? s) =>
       s != null && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(s);
@@ -100,9 +132,9 @@ class AppTheme {
 
   static AppThemeColors colorsFor(Brightness brightness, String? customHex) {
     final dark = brightness == Brightness.dark;
-    Color pr = dark ? const Color(0xFF60A5FA) : defaultPrimary;
-    Color pt = dark ? const Color(0xFF0B1220) : Colors.white;
-    Color ps = dark ? const Color(0xFF1E293B) : const Color(0xFFEBF3FF);
+    Color pr = dark ? const Color(0xFF0A84FF) : defaultPrimary;
+    Color pt = Colors.white;
+    Color ps = pr.withValues(alpha: dark ? 0.20 : .10);
 
     if (isValidHex(customHex)) {
       pr = hexToColor(customHex!);
@@ -120,54 +152,42 @@ class AppTheme {
       );
     }
 
-    if (dark) {
-      return AppThemeColors(
-        bg: const Color(0xFF0B1220),
-        surface: const Color(0xFF131D31),
-        text: const Color(0xFFF1F5F9),
-        muted: const Color(0xFF94A3B8),
-        primary: pr,
-        onPrimary: pt,
-        primarySoft: ps,
-        border: const Color(0xFF1E2D45),
-        line: const Color(0xFF283A57),
-        error: const Color(0xFFF87171),
-        ok: const Color(0xFF34D399),
-        okBg: const Color.fromRGBO(52, 211, 153, 0.14),
-        warn: const Color(0xFFFBBF24),
-        warnBg: const Color.fromRGBO(251, 191, 36, 0.14),
-        no: const Color(0xFFF87171),
-        noBg: const Color.fromRGBO(248, 113, 113, 0.14),
-        gold: const Color(0xFFFBBF24),
-        goldSoft: const Color.fromRGBO(251, 191, 36, 0.14),
-      );
-    }
-
+    final success = dark ? const Color(0xFF32D74B) : const Color(0xFF30B85A);
+    final warning = dark ? const Color(0xFFFF9F0A) : const Color(0xFFFF9500);
+    final danger = dark ? const Color(0xFFFF453A) : const Color(0xFFFF375F);
+    final rule = dark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA);
+    final warm = dark
+        ? warning.withValues(alpha: .18)
+        : const Color(0xFFFFF4E5);
     return AppThemeColors(
-      bg: const Color(0xFFF4F7FC),
-      surface: Colors.white,
-      text: const Color(0xFF0F172A),
-      muted: const Color(0xFF64748B),
+      // Keep the saved custom theme canvas. The standard dark theme uses OLED black.
+      bg: dark
+          ? (isValidHex(customHex) ? const Color(0xFF0B1220) : Colors.black)
+          : const Color(0xFFF2F2F7),
+      surface: dark ? const Color(0xFF1C1C1E) : Colors.white,
+      text: dark ? Colors.white : const Color(0xFF0A0A0F),
+      muted: dark ? const Color(0xFFAEAEB2) : const Color(0xFF6E6E73),
       primary: pr,
       onPrimary: pt,
       primarySoft: ps,
-      border: const Color(0xFFE2EAF5),
-      line: const Color(0xFFD4E0F0),
-      error: const Color(0xFFDC2626),
-      ok: const Color(0xFF059669),
-      okBg: const Color(0xFFECFDF5),
-      warn: const Color(0xFFD97706),
-      warnBg: const Color(0xFFFEF3C7),
-      no: const Color(0xFFDC2626),
-      noBg: const Color(0xFFFEE2E2),
-      gold: const Color(0xFFF59E0B),
-      goldSoft: const Color(0xFFFEF3C7),
+      border: rule,
+      line: rule,
+      error: danger,
+      ok: success,
+      warn: warning,
+      no: danger,
+      okBg: dark ? success.withValues(alpha: .18) : const Color(0xFFE6F8EC),
+      noBg: dark ? danger.withValues(alpha: .18) : const Color(0xFFFFEBEF),
+      warnBg: warm,
+      gold: warning,
+      goldSoft: warm,
     );
   }
 
   static ThemeData buildTheme(Brightness brightness, String? customHex) {
     final c = colorsFor(brightness, customHex);
     final base = ThemeData(
+      fontFamily: 'Cairo',
       useMaterial3: true,
       brightness: brightness,
       scaffoldBackgroundColor: c.bg,
@@ -184,7 +204,13 @@ class AppTheme {
         brightness: brightness,
         primary: c.primary,
         onPrimary: c.onPrimary,
-        secondary: c.gold,
+        secondary: c.accent,
+        secondaryContainer: c.accentSoft,
+        primaryContainer: c.primarySoft,
+        onSurfaceVariant: c.muted,
+        outline: c.line,
+        outlineVariant: c.line,
+        surfaceContainerHighest: c.field,
         onSecondary: c.onPrimary,
         error: c.error,
         onError: Colors.white,
@@ -193,10 +219,40 @@ class AppTheme {
       ),
     );
 
-    final textTheme = GoogleFonts.cairoTextTheme(base.textTheme).apply(
-      bodyColor: c.text,
-      displayColor: c.text,
-    );
+    final textTheme = base.textTheme
+        .apply(bodyColor: c.text, displayColor: c.text)
+        .copyWith(
+          headlineSmall: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 26,
+            fontWeight: FontWeight.w900,
+            color: c.text,
+          ),
+          titleLarge: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 20,
+            fontWeight: FontWeight.w800,
+            color: c.text,
+          ),
+          titleMedium: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: c.text,
+          ),
+          titleSmall: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: c.text,
+          ),
+          bodySmall: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
+            color: c.muted,
+          ),
+        );
 
     return base.copyWith(
       textTheme: textTheme,
@@ -206,39 +262,43 @@ class AppTheme {
         margin: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: c.border),
+          side: BorderSide(color: c.border, width: .5),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: c.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        fillColor: c.field,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 13,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.line),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.line),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: c.primary, width: 1.8),
+          borderSide: BorderSide.none,
         ),
-        hintStyle: TextStyle(color: c.muted.withValues(alpha: 0.8)),
+        hintStyle: TextStyle(color: c.faint),
         prefixIconColor: c.muted,
         suffixIconColor: c.muted,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: c.primary,
-          foregroundColor: c.onPrimary,
+          backgroundColor: c.text,
+          foregroundColor: c.surface,
           minimumSize: const Size(0, 46),
           elevation: 0,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: GoogleFonts.cairo(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Cairo',
             fontSize: 15,
             fontWeight: FontWeight.w700,
           ),
@@ -249,10 +309,12 @@ class AppTheme {
           backgroundColor: c.surface,
           foregroundColor: c.text,
           minimumSize: const Size(0, 46),
-          side: BorderSide(color: c.line),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: GoogleFonts.cairo(
+          side: BorderSide(color: c.line, width: .6),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Cairo',
             fontSize: 15,
             fontWeight: FontWeight.w700,
           ),
@@ -260,18 +322,28 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: c.primary,
-          foregroundColor: c.onPrimary,
+          backgroundColor: c.text,
+          foregroundColor: c.surface,
           minimumSize: const Size(0, 46),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          textStyle: GoogleFonts.cairo(fontSize: 15, fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(999),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: c.primary,
           minimumSize: const Size(0, 44),
-          textStyle: GoogleFonts.cairo(fontSize: 14, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -283,12 +355,21 @@ class AppTheme {
         foregroundColor: c.text,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleTextStyle: GoogleFonts.cairo(fontSize: 18, fontWeight: FontWeight.w800, color: c.text),
+        titleTextStyle: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 24,
+          fontWeight: FontWeight.w800,
+          color: c.text,
+        ),
       ),
       listTileTheme: ListTileThemeData(
+        titleTextStyle: textTheme.titleSmall,
+        subtitleTextStyle: textTheme.bodySmall,
         contentPadding: const EdgeInsets.symmetric(horizontal: AppGap.m),
         iconColor: c.primary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
       ),
       expansionTileTheme: const ExpansionTileThemeData(
         shape: Border(),
@@ -297,40 +378,53 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: c.surface,
-        side: BorderSide(color: c.border),
+        side: BorderSide(color: c.border, width: .5),
         shape: const StadiumBorder(),
-        labelStyle: GoogleFonts.cairo(fontSize: 13, fontWeight: FontWeight.w600, color: c.text),
+        labelStyle: TextStyle(
+          fontFamily: 'Cairo',
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: c.text,
+        ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           selectedBackgroundColor: c.primarySoft,
           selectedForegroundColor: c.primary,
-          side: BorderSide(color: c.line),
+          side: BorderSide(color: c.line, width: .6),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: c.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.dialog)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
+        ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: c.surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet))),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.sheet),
+          ),
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
       ),
-      dividerTheme: DividerThemeData(color: c.line, thickness: 1, space: 1),
+      dividerTheme: DividerThemeData(color: c.line, thickness: .5, space: 1),
     );
   }
 }
 
 /// مقاييس موحدة للزوايا والمسافات؛ استعملها في الشاشات الجديدة بدل الأرقام المتفرقة.
 class AppRadius {
-  static const card = 16.0, control = 14.0, dialog = 20.0, sheet = 24.0;
+  static const card = 24.0, control = 14.0, dialog = 20.0, sheet = 24.0;
 }
 
 class AppGap {

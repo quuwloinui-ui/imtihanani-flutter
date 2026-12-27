@@ -11,7 +11,7 @@ abstract final class AppStrings {
   static const String save = 'حفظ';
   static const String add = 'إضافة';
   static const String all = 'الكل';
-  static const String appName = 'امتحاناني';
+  static const String appName = 'امتحاناتي';
   static const String general = 'عام';
   static const String connectionError =
       'تعذّر الاتصال بالخادم. تحقق من الإنترنت.';

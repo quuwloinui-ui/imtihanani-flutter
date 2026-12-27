@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../constants/app_constants.dart';
 import '../../repositories/prefs_repository.dart';
 import '../storage/prefs_storage.dart';

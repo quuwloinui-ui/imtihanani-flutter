@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/navigation/app_nav.dart';
@@ -69,6 +69,7 @@ class _GradingPaperScreenState extends State<GradingPaperScreen> {
         initialIndex: index,
         editable: canEdit,
         initialTool: _controller.tool,
+        strokeWidth:_controller.strokeWidth,
         initialInkColor: _controller.inkColor,
         onPushUndo: _controller.pushUndo,
         onUndo: _controller.undo,

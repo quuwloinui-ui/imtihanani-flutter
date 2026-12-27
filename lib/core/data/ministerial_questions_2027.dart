@@ -11,6 +11,8 @@ class MinisterialQaItem {
   final String round;
   final String question;
   final String answer;
+  final int? originalIndex;
+  final bool needsEducationalReview;
 
   const MinisterialQaItem({
     required this.subject,
@@ -20,10 +22,14 @@ class MinisterialQaItem {
     required this.round,
     required this.question,
     required this.answer,
+    this.originalIndex,
+    this.needsEducationalReview = false,
   });
 
   factory MinisterialQaItem.fromJson(Map<String, dynamic> json) {
     return MinisterialQaItem(
+      originalIndex: json['originalIndex'] as int?,
+      needsEducationalReview: json['needsEducationalReview'] == true,
       subject: (json['subject'] ?? '').toString(),
       chapter: (json['chapter'] ?? '').toString(),
       topic: (json['topic'] ?? 'عام').toString(),
@@ -34,7 +40,8 @@ class MinisterialQaItem {
     );
   }
 
-  static List<String> chaptersFor(String subject, [List<MinisterialQaItem>? extra]) {
+  static List<String> chaptersFor(String subject,
+      [List<MinisterialQaItem>? extra]) {
     final all = [...?extra, ...kMinisterialQuestions2027];
     final set = <String>{};
     for (final q in all) {
@@ -45,7 +52,8 @@ class MinisterialQaItem {
     return set.toList();
   }
 
-  static List<String> topicsFor(String subject, String chapter, [List<MinisterialQaItem>? extra]) {
+  static List<String> topicsFor(String subject, String chapter,
+      [List<MinisterialQaItem>? extra]) {
     final all = [...?extra, ...kMinisterialQuestions2027];
     final set = <String>{};
     for (final q in all) {
@@ -120,11 +128,26 @@ Future<List<MinisterialQaItem>> ensureMinisterialQuestionsLoaded() {
 
 Future<List<MinisterialQaItem>> _loadFromAsset() async {
   try {
-    final raw = await rootBundle.loadString('assets/data/ministerial_questions_2027.json');
+    final raw = await rootBundle.loadString(
+        'assets/data/ministerial_questions_2027.json',
+        cache: false);
     _cachedQuestions = await compute(_parseMinisterialJson, raw);
+    if (_cachedQuestions.isEmpty) _loadFuture = null;
     return _cachedQuestions;
   } catch (_) {
     _loadFuture = null;
     return const [];
   }
+}
+
+bool matchesMinisterialYear(String value, String year) =>
+    year == 'الكل' ||
+    RegExp(r'[0-9]+').allMatches(value).any((m) => m[0] == year);
+
+bool matchesMinisterialRound(String value, String round) {
+  if (round == 'الكل') return true;
+  String normalize(String s) =>
+      s.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final target = RegExp.escape(normalize(round));
+  return RegExp('(^|[^ء-ي])و?$target(?![ء-ي])').hasMatch(normalize(value));
 }

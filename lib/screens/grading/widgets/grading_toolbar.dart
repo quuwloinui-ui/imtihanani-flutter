@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
@@ -119,9 +119,11 @@ class GradingToolbar extends StatelessWidget {
                 ),
                 child: const Text('－'),
               ),
-              Text('${(zoom * 100).round()}%',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w600, fontSize: 13)),
+              TextButton(
+                  onPressed: () => onZoomChanged(1),
+                  child: Text('${(zoom * 100).round()}%',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w600, fontSize: 13))),
               OutlinedButton(
                 onPressed: () => onZoomChanged(zoom * 1.25),
                 style: OutlinedButton.styleFrom(

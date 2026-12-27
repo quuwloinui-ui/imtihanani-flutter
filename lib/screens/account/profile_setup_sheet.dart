@@ -1,6 +1,7 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
@@ -79,7 +80,7 @@ class UserAvatarBadge extends StatelessWidget {
             end: Alignment.bottomLeft,
           ),
           borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: c.gold.withValues(alpha: 0.5), width: 1.5),
+          border: Border.all(color: c.surface, width: 1.5),
         ),
         alignment: Alignment.center,
         child: Icon(preset.icon, color: Colors.white, size: size * 0.52),
@@ -91,9 +92,9 @@ class UserAvatarBadge extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: c.heroGradient,
+        gradient: LinearGradient(colors: [c.primary, c.accent]),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: c.gold.withValues(alpha: 0.45), width: 1.5),
+        border: Border.all(color: c.surface, width: 1.5),
       ),
       alignment: Alignment.center,
       child: Text(
@@ -128,6 +129,8 @@ class ProfileSetupSheet extends StatefulWidget {
 }
 
 class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
+  final _studentPhone = TextEditingController();
+  final _parentPhone = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _picker = ImagePicker();
   String _prov = AppConstants.iraqiGovernorates.first;
@@ -140,7 +143,9 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
     super.initState();
     final user = context.read<AuthProvider>().user;
     if (user != null) {
-      if (user.profileCompleted && user.name.isNotEmpty) {
+      _studentPhone.text = user.sph;
+      _parentPhone.text = user.pph;
+      if (user.name.isNotEmpty) {
         _nameCtrl.text = user.name;
       }
       if (user.prov.isNotEmpty &&
@@ -155,6 +160,8 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
 
   @override
   void dispose() {
+    _studentPhone.dispose();
+    _parentPhone.dispose();
     _nameCtrl.dispose();
     super.dispose();
   }
@@ -176,7 +183,9 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     if (name.length < 2) {
-      setState(() => _error = 'يرجى إدخال اسمك أو اسمك المستعار (حرفين على الأقل)');
+      setState(
+        () => _error = 'يرجى إدخال اسمك أو اسمك المستعار (حرفين على الأقل)',
+      );
       return;
     }
     setState(() {
@@ -185,10 +194,12 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
     });
     try {
       await context.read<AuthProvider>().updateProfile(
-            name: name,
-            prov: _prov,
-            avatar: _avatar,
-          );
+        name: name,
+        prov: _prov,
+        avatar: _avatar,
+        sph: _studentPhone.text.trim(),
+        pph: _parentPhone.text.trim(),
+      );
       if (mounted) {
         showAppToast(context, 'تم حفظ ملفك الشخصي بنجاح ✓');
         Navigator.of(context).pop();
@@ -268,9 +279,10 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
               Text(
                 'أو اختر أفاتاراً جاهزاً:',
                 style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: c.muted),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: c.muted,
+                ),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -307,8 +319,24 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
                 ),
               ),
               const SizedBox(height: 12),
+              for (final item in [
+                (_studentPhone, 'رقم هاتف الطالب'),
+                (_parentPhone, 'رقم هاتف ولي الأمر'),
+              ]) ...[
+                TextField(
+                  controller: item.$1,
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: item.$2,
+                    prefixIcon: const Icon(Icons.phone_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               DropdownButtonFormField<String>(
-                value: _prov,
+                initialValue: _prov,
                 decoration: const InputDecoration(
                   labelText: 'المحافظة',
                   prefixIcon: Icon(Icons.location_on_outlined),
@@ -367,9 +395,10 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
                 Text(
                   _error!,
                   style: TextStyle(
-                      color: c.error,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700),
+                    color: c.error,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
               const SizedBox(height: 16),

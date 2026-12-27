@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart';
+
 import '../config/app_config.dart';
 import '../network/api_client.dart';
 import 'app_log.dart';
 
 /// يرسل أعطال التطبيق إلى الخادم (`/api/client-log`) ليظهر السجل في Cloudflare Workers Logs.
-/// لا يرسل بيانات شخصية: اسم الموضع ونص الخطأ والمكدس مقتطعة فقط.
+/// لا يرسل بيانات شخصية: اسم الموضع ونوع الخطأ فقط في الإنتاج.
 /// محدود بالمعدل (واحد كل 30 ثانية، وحد أقصى 10 تقارير في الجلسة) ويتجاهل التكرار.
 class RemoteErrorReporter {
   RemoteErrorReporter._();
@@ -21,7 +22,8 @@ class RemoteErrorReporter {
   /// يربط [AppLog.sink]. لا يعمل في وضع debug حتى لا تُملأ السجلات أثناء التطوير.
   static void install() {
     if (kDebugMode) return;
-    AppLog.sink = (where, error, stack) => report(where, error, stack);
+    AppLog.sink = (where, error, stack) =>
+        report(where, error.runtimeType.toString(), null);
   }
 
   @visibleForTesting
@@ -46,12 +48,21 @@ class RemoteErrorReporter {
     if (_last != null && t.difference(_last!) < _minGap) return;
     _sending = true;
     try {
-      String redact(String input) => input
-          .replaceAll(RegExp(r'(Bearer\s+|tk=|code=|password=|cookie=)\S+', caseSensitive: false), r'$1[REDACTED]');
+      String redact(String input) => input.replaceAll(
+        RegExp(
+          r'(Bearer\s+|tk=|code=|password=|cookie=)\S+',
+          caseSensitive: false,
+        ),
+        r'$1[REDACTED]',
+      );
       final cleanErr = redact(text);
-      final safeErr = cleanErr.length > 1000 ? cleanErr.substring(0, 1000) : cleanErr;
+      final safeErr = cleanErr.length > 1000
+          ? cleanErr.substring(0, 1000)
+          : cleanErr;
       final rawStack = redact(stack?.toString() ?? '');
-      final safeStack = rawStack.length > 4000 ? rawStack.substring(0, 4000) : rawStack;
+      final safeStack = rawStack.length > 4000
+          ? rawStack.substring(0, 4000)
+          : rawStack;
       final body = <String, dynamic>{
         'where': where,
         'error': safeErr,
@@ -69,7 +80,7 @@ class RemoteErrorReporter {
       _sent++;
     } catch (e, st) {
       // فشل الإرسال لا يجوز أن يسبب حلقة تسجيل جديدة.
-      debugPrint('RemoteErrorReporter send failed: $e');
+      if (kDebugMode) debugPrint('RemoteErrorReporter send failed');
       if (kDebugMode) debugPrintStack(stackTrace: st, maxFrames: 4);
     } finally {
       _sending = false;

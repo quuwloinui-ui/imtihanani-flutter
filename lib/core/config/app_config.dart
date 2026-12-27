@@ -10,13 +10,12 @@ class AppConfig {
   /// معرّف عميل Google OAuth للتحقق من تسجيل الدخول بحساب Google (اختياري)
   static const String googleServerClientId = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
-    defaultValue:
-        '443004357905-s0aa5tdmpbsp7f5iuagi4tnkj0m28gjv.apps.googleusercontent.com',
+    defaultValue: '443004357905-s0aa5tdmpbsp7f5iuagi4tnkj0m28gjv.apps.googleusercontent.com',
   );
 
   static const String appVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '21.0.8+46',
+    defaultValue: '22.0.0+47',
   );
 
   static const bool isPlayBuild = bool.fromEnvironment(

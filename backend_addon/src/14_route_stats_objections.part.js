@@ -20,12 +20,14 @@
     if (!text) return bad("اكتب سبب الطلب");
     const s = await fget(env, "sub", sid(e, A.c));
     if (!s || !s.graded) return bad("لا يمكن الطلب قبل تصحيح الورقة");
-    const old = await fget(env, "obj", sid(e, A.c));
+    if (s.exam!==e || s.code!==A.c) return bad("غير مسموح",403);
+    const state = await versionedDoc(env,"obj",sid(e,A.c));
+    const old = state.value;
     if (old && old.status === "open") return bad("لديك طلب قيد المراجعة");
     if (old && (old.n || 1) >= 3) return bad("استهلكت الحد الأقصى لطلبات المراجعة");
     const o = { exam: e, code: A.c, name: s.name || A.n, q, text, at: Date.now(), status: "open", reply: "", n: (old ? old.n || 1 : 0) + 1 };
-    await fset(env, "obj", sid(e, A.c), o); bust("objs:" + e);
-    await sendPushToStaff(env, "📝 اعتراض جديد", A.n + " قدّم اعتراضاً على الدرجة", { type: "objection", examId: e, student: A.c }).catch(() => {});
+    if (!await state.save(o)) return bad("تغيّرت حالة الطلب",409); bust("objs:" + e);
+    await sendPushToStaff(env, "📝 اعتراض جديد", "افتح التطبيق لمراجعة الطلب", { type: "objection", examId: e, student: A.c }).catch(() => {});
     return J({ ok: true, obj: objView(o) });
   }
   if (p === "/api/obj/reply" && req.method === "POST" && (A.r === "grader" || MGR.includes(A.r))) {
@@ -33,13 +35,14 @@
     if (!e || !c) return bad("بيانات غير مكتملة");
     if (!reply) return bad("اكتب الرد");
     if (A.r === "grader" ? !(await canGradeSubmission(env, A, e, c)) : !(await canSeeSubmission(env, A, e, c))) return bad("غير مسموح", 403);
-    const o = await fget(env, "obj", sid(e, c));
+    const state = await versionedDoc(env,"obj",sid(e,c));
+    const o = state.value;
+    if (o && (o.exam!==e || o.code!==c)) return bad("غير مسموح",403);
     if (!o) return bad("لا يوجد طلب", 404);
     if (o.status === "done") return bad("تم الرد على هذا الطلب مسبقاً", 409);
-    await fupd(env, "obj", sid(e, c), { status: "done", reply, repliedBy: A.n, repAt: Date.now() }); bust("objs:" + e);
-    const [exList, u] = await Promise.all([exams(env), fget(env, "usr", c)]);
-    const ex = exList.find((x) => x.id === e);
-    const sent = await sendPushToStudent(env, c, "📩 رد على طلب مراجعة درجتك", (ex ? ex.title + ": " : "") + reply.slice(0, 120), { type: "objection_reply", examId: e }, u).catch(() => false);
+    if (!await state.save({...o,status:"done",reply,repliedBy:A.n,repAt:Date.now()})) return bad("تغيّرت حالة الطلب",409); bust("objs:" + e);
+    const u = await fget(env, "usr", c);
+    const sent = await sendPushToStudent(env, c, "📩 رد على طلب مراجعة درجتك", "افتح التطبيق لقراءة الرد", { type: "objection_reply", examId: e }, u).catch(() => false);
     return J({ ok: true, sent: !!sent });
   }
   if (p === "/api/rank") {
@@ -47,7 +50,7 @@
     if (!ex) return bad("غير موجود", 404);
     if (!(await canMonitorExam(env, A, ex))) return bad("لا تملك صلاحية متابعة هذا الامتحان", 403);
     if (!isStaff && !ex.pub) return bad("لم يُعلن الترتيب بعد", 403);
-    const allowed = new Set(A.r === "student" ? (await allStudents(env)).filter((u) => exFor(ex, sg(u))).map((u) => u.id) : (await usersOf(env, A, "student")).map((u) => u.id));
+    const allowed = new Set(A.r === "student" ? (await allStudents(env)).filter((u) => exFor(ex, sg(u))).map((u) => u.id) : (await studentsForExam(env, A, ex)).map((u) => u.id));
     const L = (await rankList(env, e)).filter((s) => allowed.has(s.code));
     let rk = 0, pv = null;
     return J({ max: ex.qs.reduce((a, q) => a + q.max, 0), pub: !!ex.pub, rows: L.map((s, i) => { if (s.total !== pv) { rk = i + 1; pv = s.total; } return { rank: rk, name: s.name, total: s.total, me: s.code === A.c }; }) });

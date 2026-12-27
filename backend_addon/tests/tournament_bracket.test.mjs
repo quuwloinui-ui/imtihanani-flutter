@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import { makeApp, loadWorker, call } from "./harness.mjs";
 
 const worker = await loadWorker();
+function answersFor(db,id,n=2,correct=true){
+ const qs=db.store.get("trn/"+id).qs.filter(q=>q.type==="mcq").slice(0,n);
+ assert.equal(qs.length,n);
+ return Object.fromEntries(qs.map(q=>[q.id,correct?q.ans:(q.ans+1)%q.opts.length]));
+}
 
 function seedStudent(db, code, name, prov, dream) {
   db.seed("usr", code, {
@@ -97,7 +102,7 @@ test("Tournament Bracket: الأطوار (ثنائي/رباعي) + تحكم ال
   // صقور كركوك يجيبون صح على أول سؤالين (200 نقطة) بدون علي (الغائب)
   const sub1 = await call(worker, env, "student", "POST", "/api/tournament/submit-match", {
     tournamentId: trnId,
-    answers: { ry_def_1: 0, ry_def_2: 0 },
+    answers: answersFor(db,trnId),
   }, { code: "s1" });
   assert.equal(sub1.status, 200);
   assert.equal(sub1.json.score, 200);
@@ -106,7 +111,7 @@ test("Tournament Bracket: الأطوار (ثنائي/رباعي) + تحكم ال
   // أبطال بغداد يجيبون خطأ (0 نقطة) -> يُشطبون وتظهر defeatedBy
   const sub2 = await call(worker, env, "student", "POST", "/api/tournament/submit-match", {
     tournamentId: trnId,
-    answers: { ry_def_1: 2, ry_def_2: 2 },
+    answers: answersFor(db,trnId,2,false),
   }, { code: "s3" });
   assert.equal(sub2.status, 200);
   assert.equal(sub2.json.tournament.myTeam.eliminated, true);
@@ -304,14 +309,14 @@ test("Tournament Extras: بطاقة الإنقاذ، التبديل الاحتي
   // تسليم النهائي: نسور كركوك يفوزون (200) وصقور بغداد يخسرون (0)
   const s1 = await call(worker, env, "student", "POST", "/api/tournament/submit-match", {
     tournamentId: trnId,
-    answers: { ry_def_1: 0, ry_def_2: 0 },
+    answers: answersFor(db,trnId),
   }, { code: "u1" });
   assert.equal(s1.status, 200);
   assert.equal(s1.json.tournament.roundMvps.final.score, 200);
 
   const s2 = await call(worker, env, "student", "POST", "/api/tournament/submit-match", {
     tournamentId: trnId,
-    answers: { ry_def_1: 2, ry_def_2: 2 },
+    answers: answersFor(db,trnId,2,false),
   }, { code: "u4" });
   assert.equal(s2.status, 200);
   assert.equal(s2.json.tournament.stage, "finished");
@@ -371,11 +376,11 @@ test("Tournament Governorate Battle: تصفيات كل محافظة ثم تأه�
   // k1 و b1 يحققان نقاطاً أعلى في محافظتيهما
   await call(worker, env, "student", "POST", "/api/tournament/submit-match", {
     tournamentId: trnId,
-    answers: { ry_def_1: 0, ry_def_2: 0 },
+    answers: answersFor(db,trnId),
   }, { code: "k1" });
   await call(worker, env, "student", "POST", "/api/tournament/submit-match", {
     tournamentId: trnId,
-    answers: { ry_def_1: 0 },
+    answers: answersFor(db,trnId,1),
   }, { code: "b1" });
 
   // المدير يجري قرعة نهائيات العراق -> يتأهل k1 و b1 فقط ويُشطب الباقون وتُسجّل القرعة

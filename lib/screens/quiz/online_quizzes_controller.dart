@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+
 import 'dart:convert';
+
 import '../../core/data/local_bank_exporter.dart';
 import '../../core/storage/prefs_storage.dart';
 import '../../core/utils/app_log.dart';
@@ -15,10 +17,15 @@ class OnlineQuizzesController extends ChangeNotifier {
 
   static List<OnlineQuizModel> _cachedQuizzes = [];
 
+  static int _session = 0;
+  final int _createdIn = _session;
+
   static void clearStaticCaches() {
+    _session++;
     _cachedQuizzes = [];
     _cachedChallenges = [];
   }
+
   static const String _deletedQuizIdsKey = 'deleted_online_quiz_ids_v1';
 
   Set<String> _deletedQuizIds() {
@@ -27,22 +34,28 @@ class OnlineQuizzesController extends ChangeNotifier {
     try {
       final list = jsonDecode(raw);
       if (list is List) return list.map((e) => e.toString()).toSet();
-    } catch (e, st) { AppLog.error('online_quizzes_controller', e, st); }
+    } catch (e, st) {
+      AppLog.error('online_quizzes_controller', e, st);
+    }
     return {};
   }
 
   Future<void> deleteQuiz(String quizId) async {
     try {
       await QuizRepository.instance.deleteQuiz(quizId);
-    } catch (_) {
-      // Persist deletion locally if server endpoint is unavailable or quiz is local
+    } catch (error, stack) {
+      AppLog.error('online_quizzes_controller', error, stack);
     }
     final deleted = _deletedQuizIds()..add(quizId);
-    await PrefsStorage.setString(_deletedQuizIdsKey, jsonEncode(deleted.toList()));
+    await PrefsStorage.setString(
+      _deletedQuizIdsKey,
+      jsonEncode(deleted.toList()),
+    );
     _quizzes = _quizzes.where((q) => q.id != quizId).toList();
-    _cachedQuizzes = _quizzes;
+    if (_createdIn == _session) _cachedQuizzes = _quizzes;
     _notify();
   }
+
   static List<ChallengeModel> _cachedChallenges = [];
 
   List<OnlineQuizModel> _quizzes = [];
@@ -61,8 +74,10 @@ class OnlineQuizzesController extends ChangeNotifier {
   List<OnlineQuizModel> get quizzes => _quizzes;
   List<ChallengeModel> get challenges => _challenges;
   List<Map<String, dynamic>> get friends => _friends;
-  List<Map<String, dynamic>> get incomingFriendRequests => _incomingFriendRequests;
-  List<Map<String, dynamic>> get outgoingFriendRequests => _outgoingFriendRequests;
+  List<Map<String, dynamic>> get incomingFriendRequests =>
+      _incomingFriendRequests;
+  List<Map<String, dynamic>> get outgoingFriendRequests =>
+      _outgoingFriendRequests;
   Map<String, dynamic>? get monthlyLeaderboard => _monthlyLeaderboard;
 
   void _notify() {
@@ -77,22 +92,25 @@ class OnlineQuizzesController extends ChangeNotifier {
     try {
       final results = await Future.wait([
         QuizRepository.instance.quizzes(),
-        QuizRepository.instance
-            .challenges()
-            .catchError((_) => <String, dynamic>{}),
-        QuizRepository.instance
-            .friends()
-            .catchError((_) => <String, dynamic>{}),
-        QuizRepository.instance
-            .friendRequests()
-            .catchError((_) => <String, dynamic>{}),
+        QuizRepository.instance.challenges().catchError(
+          (_) => <String, dynamic>{},
+        ),
+        QuizRepository.instance.friends().catchError(
+          (_) => <String, dynamic>{},
+        ),
+        QuizRepository.instance.friendRequests().catchError(
+          (_) => <String, dynamic>{},
+        ),
       ]);
       if (_disposed) return;
-      final quizzes = ((results[0]['quizzes'] as List?) ?? [])
-          .whereType<Map>()
-          .map((e) => OnlineQuizModel.fromJson(Map<String, dynamic>.from(e)))
-          .toList()
-        ..sort((a, b) => b.start.compareTo(a.start));
+      final quizzes =
+          ((results[0]['quizzes'] as List?) ?? [])
+              .whereType<Map>()
+              .map(
+                (e) => OnlineQuizModel.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList()
+            ..sort((a, b) => b.start.compareTo(a.start));
       final challenges = ((results[1]['challenges'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => ChallengeModel.fromJson(Map<String, dynamic>.from(e)))
@@ -116,6 +134,7 @@ class OnlineQuizzesController extends ChangeNotifier {
         ...quizzes,
         ...localQuizzes.where((q) => !existingIds.contains(q.id)),
       ].where((q) => !deleted.contains(q.id)).toList();
+      if (_createdIn != _session || _disposed) return;
       _cachedQuizzes = mergedQuizzes;
       _cachedChallenges = challenges;
       _quizzes = mergedQuizzes;
@@ -132,7 +151,7 @@ class OnlineQuizzesController extends ChangeNotifier {
         _quizzes = LocalBankExporter.localOnlineQuizzes()
             .where((q) => !deleted.contains(q.id))
             .toList();
-        _cachedQuizzes = _quizzes;
+        if (_createdIn == _session) _cachedQuizzes = _quizzes;
       }
       loading = false;
       _notify();
@@ -154,10 +173,14 @@ class OnlineQuizzesController extends ChangeNotifier {
     }
   }
 
+  void updateRanking(Map<String, dynamic> data) {
+    _monthlyLeaderboard = data;
+    _notify();
+  }
+
   void selectTab(int index) {
     tabIndex = index;
     _notify();
-    if (index == 3 && _monthlyLeaderboard == null) loadMonthlyLeaderboard();
   }
 
   Future<Map<String, dynamic>> randomChallenge(
@@ -165,7 +188,8 @@ class OnlineQuizzesController extends ChangeNotifier {
     String prov, {
     OnlineQuizModel? customQuiz,
   }) {
-    final effectiveQuizId = (customQuiz != null && customQuiz.questions.isNotEmpty)
+    final effectiveQuizId =
+        (customQuiz != null && customQuiz.questions.isNotEmpty)
         ? 'custom_${customQuiz.subject}_${customQuiz.mins}'
         : quizId;
     final body = <String, dynamic>{'quizId': effectiveQuizId, 'prov': prov};
@@ -192,7 +216,11 @@ class OnlineQuizzesController extends ChangeNotifier {
   Future<void> respondFriendRequest(String fromCode, bool accept) async {
     final prevReqs = List<Map<String, dynamic>>.from(_incomingFriendRequests);
     _incomingFriendRequests = _incomingFriendRequests
-        .where((r) => (r['fromCode'] ?? r['code'] ?? '').toString().toLowerCase() != fromCode.toLowerCase())
+        .where(
+          (r) =>
+              (r['fromCode'] ?? r['code'] ?? '').toString().toLowerCase() !=
+              fromCode.toLowerCase(),
+        )
         .toList();
     _notify();
     try {

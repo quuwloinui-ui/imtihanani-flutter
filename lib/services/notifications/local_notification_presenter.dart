@@ -56,7 +56,7 @@ class LocalNotificationPresenter {
           _channelName,
           importance: Importance.max,
           priority: Priority.max,
-          visibility: NotificationVisibility.public,
+          visibility: NotificationVisibility.private,
           ticker: AppStrings.appName,
           playSound: true,
           enableVibration: true,
