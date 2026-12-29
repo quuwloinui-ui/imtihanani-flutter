@@ -15,7 +15,7 @@ if (file("google-services.json").exists()) {
 android {
     namespace = "com.imtihanani.app"
     compileSdk = 36
-    ndkVersion = "27.0.12077973"
+    ndkVersion = "28.2.13676358"
 
     val keystoreProperties = Properties()
     val keystorePropertiesFile = rootProject.file("key.properties")
