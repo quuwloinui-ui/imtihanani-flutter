@@ -31,3 +31,14 @@ subprojects {
         }
     }
 }
+
+subprojects {
+    if (project.name != "app") {
+        afterEvaluate {
+            val lib = extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)
+            if (lib != null && (lib.compileSdk ?: 0) < 36) {
+                lib.compileSdk = 36
+            }
+        }
+    }
+}
