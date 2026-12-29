@@ -2,9 +2,12 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/navigation/app_nav.dart';
 import '../../repositories/exam_repository.dart';
 import '../../repositories/grading_repository.dart';
+
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/theme_provider.dart';
 import '../../core/utils/formatters.dart';
@@ -16,6 +19,7 @@ import '../../widgets/app_header.dart';
 import '../../widgets/status_tag.dart';
 import 'exam_stats_screen.dart';
 import 'grading_paper_screen.dart';
+import 'grading_paper_controller.dart';
 import '../../core/utils/app_log.dart';
 
 class GradingListScreen extends StatefulWidget {
@@ -37,6 +41,29 @@ class _GradingListScreenState extends State<GradingListScreen> {
   bool _showRank = false;
 
   Timer? _pollTimer;
+  String? _last;
+  bool _reading = false;
+  int _limit = 50;
+  Future<void> _openPaper(StudentSubRow row) async {
+    if (_reading) return;
+    _reading = true;
+    _pollTimer?.cancel();
+    try {
+      await AppNav.push(
+        context,
+        GradingPaperScreen(
+          exam: _exam,
+          studentCode: row.code,
+          studentName: row.name,
+          allRows: _rows,
+        ),
+      );
+    } finally {
+      _reading = false;
+      if (mounted) unawaited(_load());
+    }
+  }
+
   int _idle = 0;
 
   @override
@@ -54,7 +81,11 @@ class _GradingListScreenState extends State<GradingListScreen> {
 
   Future<void> _load() async {
     try {
+      final user = context.read<AuthProvider>().user;
       final res = await GradingRepository.instance.submissions(_exam.id);
+      if (user?.role == 'grader' && mounted) {
+        _last = await GradingPaperController.lastPaper(user!.code, _exam.id);
+      }
       if (!mounted) return;
       _gv = (res['v'] ?? '').toString();
       final list = ((res['rows'] as List?) ?? [])
@@ -76,6 +107,7 @@ class _GradingListScreenState extends State<GradingListScreen> {
 
   void _schedulePoll() {
     _pollTimer?.cancel();
+    if (_reading || !mounted) return;
     const delays = [30, 45, 60, 120];
     final sec = delays[_idle.clamp(0, delays.length - 1)];
     _pollTimer = Timer(Duration(seconds: sec), _pollOnce);
@@ -84,8 +116,10 @@ class _GradingListScreenState extends State<GradingListScreen> {
   Future<void> _pollOnce() async {
     if (!mounted) return;
     try {
-      final res =
-          await GradingRepository.instance.submissionsIfChanged(_exam.id, _gv);
+      final res = await GradingRepository.instance.submissionsIfChanged(
+        _exam.id,
+        _gv,
+      );
       if (!mounted) return;
       if (res['same'] == true) {
         _idle++;
@@ -130,7 +164,9 @@ class _GradingListScreenState extends State<GradingListScreen> {
       if (!mounted) return;
       setState(() => _exam = _exam.copyWith(pub: next));
       showAppToast(
-          context, next ? 'تم نشر الترتيب للطلاب' : 'تم إخفاء الترتيب');
+        context,
+        next ? 'تم نشر الترتيب للطلاب' : 'تم إخفاء الترتيب',
+      );
     } catch (e) {
       if (mounted) showAppToast(context, e.toString(), isError: true);
     }
@@ -156,6 +192,7 @@ class _GradingListScreenState extends State<GradingListScreen> {
           r.code.toUpperCase().contains(_search.toUpperCase());
     }).toList();
 
+    final last = _rows.where((r) => r.code == _last && r.n > 0).firstOrNull;
     final sentCount = _rows.where((r) => r.n > 0 && !r.graded).length;
     final doneCount = _rows.where((r) => r.graded).length;
     final noneCount = _rows.where((r) => r.n == 0).length;
@@ -178,24 +215,45 @@ class _GradingListScreenState extends State<GradingListScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (sentCount + doneCount > 0) ...[
+                              Text(
+                                'تم تصحيح $doneCount من ${sentCount + doneCount} ورقة مرفوعة',
+                              ),
+                              const SizedBox(height: 8),
+                              LinearProgressIndicator(
+                                value: doneCount / (sentCount + doneCount),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                            if (last != null)
+                              TextButton.icon(
+                                onPressed: () => _openPaper(last),
+                                icon: const Icon(Icons.history),
+                                label: Text('آخر ورقة • ${last.name}'),
+                              ),
                             Wrap(
                               spacing: 6,
                               runSpacing: 6,
                               children: [
                                 _filterBtn('الكل ${_rows.length}', 'all'),
                                 _filterBtn(
-                                    'بانتظار التصحيح $sentCount', 'sent'),
+                                  'بانتظار التصحيح $sentCount',
+                                  'sent',
+                                ),
                                 _filterBtn('مُصحّح $doneCount', 'done'),
                                 _filterBtn('لم يسلّم $noneCount', 'none'),
                                 if (objCount > 0)
                                   _filterBtn(
-                                      '📩 طلبات مراجعة $objCount', 'obj'),
+                                    '📩 طلبات مراجعة $objCount',
+                                    'obj',
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 10),
                             TextField(
                               decoration: const InputDecoration(
-                                  hintText: 'بحث بالاسم أو الكود'),
+                                hintText: 'بحث بالاسم أو الكود',
+                              ),
                               onChanged: (v) =>
                                   setState(() => _search = v.trim()),
                             ),
@@ -209,8 +267,10 @@ class _GradingListScreenState extends State<GradingListScreen> {
                                   child: const Text('🏆 عرض الترتيب'),
                                 ),
                                 OutlinedButton(
-                                  onPressed: () => AppNav.push(context,
-                                      ExamStatsScreen(examId: _exam.id)),
+                                  onPressed: () => AppNav.push(
+                                    context,
+                                    ExamStatsScreen(examId: _exam.id),
+                                  ),
                                   child: const Text('📈 الإحصائيات'),
                                 ),
                                 if (canPub)
@@ -218,40 +278,50 @@ class _GradingListScreenState extends State<GradingListScreen> {
                                       ? OutlinedButton(
                                           onPressed: _togglePublishRank,
                                           child: const Text(
-                                              'إخفاء الترتيب عن الطلاب'),
+                                            'إخفاء الترتيب عن الطلاب',
+                                          ),
                                         )
                                       : ElevatedButton(
                                           onPressed: _togglePublishRank,
-                                          child:
-                                              const Text('نشر الترتيب للطلاب'),
+                                          child: const Text(
+                                            'نشر الترتيب للطلاب',
+                                          ),
                                         ),
                               ],
                             ),
                             if (_showRank && _rank != null) ...[
                               const Divider(height: 20),
                               if (_rank!.rows.isEmpty)
-                                Text('لا توجد نتائج مصححة بعد',
-                                    style: TextStyle(color: c.muted))
+                                Text(
+                                  'لا توجد نتائج مصححة بعد',
+                                  style: TextStyle(color: c.muted),
+                                )
                               else
-                                ..._rank!.rows.map((x) => Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 3),
-                                      child: Row(
-                                        children: [
-                                          StatusTag('${x.rank}',
-                                              tone: x.rank <= 3
-                                                  ? TagTone.orange
-                                                  : TagTone.primary),
-                                          const SizedBox(width: 8),
-                                          Expanded(child: Text(x.name)),
-                                          Text(
-                                            '${Formatters.formatNum(x.total)} / ${Formatters.formatNum(_rank!.max)}',
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.w700),
+                                ..._rank!.rows.map(
+                                  (x) => Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 3,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        StatusTag(
+                                          '${x.rank}',
+                                          tone: x.rank <= 3
+                                              ? TagTone.orange
+                                              : TagTone.primary,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: Text(x.name)),
+                                        Text(
+                                          '${Formatters.formatNum(x.total)} / ${Formatters.formatNum(_rank!.max)}',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
                                           ),
-                                        ],
-                                      ),
-                                    )),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                             ],
                           ],
                         ),
@@ -262,84 +332,99 @@ class _GradingListScreenState extends State<GradingListScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(24),
                           child: Center(
-                            child: Text('لا يوجد',
-                                style: TextStyle(color: c.muted)),
+                            child: Text(
+                              'لا يوجد',
+                              style: TextStyle(color: c.muted),
+                            ),
                           ),
                         ),
                       )
                     else
-                      ...filtered.take(200).map((r) => Card(
-                            child: ListTile(
-                              onTap: () async {
-                                await AppNav.push(
-                                    context,
-                                    GradingPaperScreen(
-                                      exam: _exam,
-                                      studentCode: r.code,
-                                      studentName: r.name,
-                                      allRows: _rows,
-                                    ));
-                                unawaited(_load());
-                              },
-                              title: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Directionality(
-                                    textDirection: TextDirection.ltr,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 7, vertical: 1),
-                                      decoration: BoxDecoration(
-                                        color: c.primarySoft,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        r.code.toUpperCase(),
-                                        style: TextStyle(
-                                          color: c.primary,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 12,
-                                          letterSpacing: 1,
+                      ...filtered
+                          .take(_limit)
+                          .map(
+                            (r) => Card(
+                              child: ListTile(
+                                onTap: () => _openPaper(r),
+                                title: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 1,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: c.primarySoft,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          r.code.toUpperCase(),
+                                          style: TextStyle(
+                                            color: c.primary,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12,
+                                            letterSpacing: 1,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(r.name,
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      r.name,
                                       style: const TextStyle(
-                                          fontWeight: FontWeight.w600)),
-                                ],
-                              ),
-                              subtitle: Wrap(
-                                spacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  Text('${r.n} صفحة',
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                subtitle: Wrap(
+                                  spacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      '${r.n} صفحة',
                                       style: TextStyle(
-                                          color: c.muted, fontSize: 12)),
-                                  if (r.obj)
-                                    const StatusTag('طلب مراجعة',
-                                        tone: TagTone.red),
-                                ],
+                                        color: c.muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    if (r.done && !r.graded)
+                                      const StatusTag("مُسلّمة"),
+                                    if (r.obj)
+                                      const StatusTag(
+                                        'طلب مراجعة',
+                                        tone: TagTone.red,
+                                      ),
+                                  ],
+                                ),
+                                trailing: r.graded
+                                    ? StatusTag(
+                                        '${Formatters.formatNum(r.total)}/${Formatters.formatNum(_exam.maxScore)}',
+                                        tone: TagTone.green,
+                                      )
+                                    : (r.n > 0
+                                          ? const StatusTag(
+                                              'بانتظار',
+                                              tone: TagTone.orange,
+                                            )
+                                          : const StatusTag(
+                                              AppStrings.notSubmitted,
+                                              tone: TagTone.neutral,
+                                            )),
                               ),
-                              trailing: r.graded
-                                  ? StatusTag(
-                                      '${Formatters.formatNum(r.total)}/${Formatters.formatNum(_exam.maxScore)}',
-                                      tone: TagTone.green,
-                                    )
-                                  : (r.n > 0
-                                      ? const StatusTag('بانتظار',
-                                          tone: TagTone.orange)
-                                      : const StatusTag(AppStrings.notSubmitted,
-                                          tone: TagTone.neutral)),
                             ),
-                          )),
-                    if (filtered.length > 200)
-                      Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text('يعرض أول 200، استعمل البحث',
-                            style: TextStyle(color: c.muted),
-                            textAlign: TextAlign.center),
+                          ),
+                    if (filtered.length > _limit)
+                      OutlinedButton(
+                        onPressed: () => setState(() => _limit += 50),
+                        child: Text(
+                          'عرض المزيد • $_limit من ${filtered.length}',
+                        ),
                       ),
                   ],
                 ),

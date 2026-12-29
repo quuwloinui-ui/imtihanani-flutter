@@ -43,19 +43,11 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
     )..loadStatus();
   }
 
-  Future<void> _renew() async {
-    if (_ctrl.renewalRef.isEmpty) await _ctrl.loadStatus();
-    if (!mounted) return;
-    if (_ctrl.renewalRef.isEmpty) {
-      showAppToast(
-        context,
-        'تعذّر تجهيز الرابط. تحقق من الاتصال وأعد المحاولة',
-        isError: true,
-      );
-      return;
-    }
-    await openTelegramDirect(context, text: renewalMessage(_ctrl.renewalRef));
-  }
+  String get _draft => _ctrl.renewalRef.isEmpty
+      ? 'مرحباً، أود تفعيل أو تجديد اشتراكي في امتحاناتي.'
+      : renewalMessage(_ctrl.renewalRef);
+
+  Future<void> _renew() => openTelegramDirect(context, text: _draft);
 
   @override
   void dispose() {
@@ -252,6 +244,8 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
                                 onTap: _renew,
                                 child: Text(
                                   '@${AppConstants.adminTelegramHandle}',
+                                  textDirection: TextDirection.ltr,
+                                  textAlign: TextAlign.right,
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
@@ -288,7 +282,7 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
                         ),
                       ),
                       const Text(
-                        'ستفتح رسالة خاصة جاهزة مع رابط حسابك للإدارة. اضغط إرسال في تيليجرام لتأكيد الطلب.',
+                        'اختر وسيلة التواصل ثم اضغط إرسال لتأكيد الطلب.',
                       ),
                       ElevatedButton.icon(
                         onPressed: _renew,
@@ -296,6 +290,13 @@ class _SubscriptionLockScreenState extends State<SubscriptionLockScreen> {
                         label: const Text(
                           'مراسلة @${AppConstants.adminTelegramHandle} على تيليجرام',
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            openWhatsAppDirect(context, text: _draft),
+                        icon: const Icon(Icons.chat_outlined),
+                        label: const Text('مراسلة الإدارة على واتساب'),
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(

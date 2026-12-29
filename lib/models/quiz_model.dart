@@ -1,4 +1,5 @@
 import '../core/l10n/app_strings.dart';
+
 import 'dart:typed_data';
 
 class AiChatMessage {
@@ -63,15 +64,15 @@ class QuizQuestionModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'type': type,
-        't': text,
-        'opts': type == 'tf' && options.isEmpty ? const ['صح', 'خطأ'] : options,
-        if (type == 'mcq' || type == 'tf')
-          'ans': correctIndex < 0 ? 0 : correctIndex,
-        if (modelAnswer.isNotEmpty) 'modelAnswer': modelAnswer,
-        'pts': points,
-        if (explanation.isNotEmpty) 'exp': explanation,
-      };
+    'type': type,
+    't': text,
+    'opts': type == 'tf' && options.isEmpty ? const ['صح', 'خطأ'] : options,
+    if (type == 'mcq' || type == 'tf')
+      'ans': correctIndex < 0 ? 0 : correctIndex,
+    if (modelAnswer.isNotEmpty) 'modelAnswer': modelAnswer,
+    'pts': points,
+    if (explanation.isNotEmpty) 'exp': explanation,
+  };
 }
 
 /// نتيجة سؤال واحد بعد التسليم (يحسبها الخادم فقط).
@@ -91,18 +92,18 @@ class QuizReviewItem {
   });
 
   factory QuizReviewItem.fromJson(Map<String, dynamic> j) => QuizReviewItem(
-        correctIndex: (j['ans'] as num?)?.toInt() ?? -1,
-        modelAnswer: (j['modelAnswer'] ?? '').toString(),
-        explanation: (j['exp'] ?? '').toString(),
-        ok: j['ok'] == true,
-        half: j['half'] == true,
-      );
+    correctIndex: (j['ans'] as num?)?.toInt() ?? -1,
+    modelAnswer: (j['modelAnswer'] ?? '').toString(),
+    explanation: (j['exp'] ?? '').toString(),
+    ok: j['ok'] == true,
+    half: j['half'] == true,
+  );
 
   static List<QuizReviewItem> listFrom(dynamic raw) => raw is List
       ? raw
-          .whereType<Map>()
-          .map((e) => QuizReviewItem.fromJson(Map<String, dynamic>.from(e)))
-          .toList()
+            .whereType<Map>()
+            .map((e) => QuizReviewItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
       : const [];
 }
 
@@ -117,6 +118,8 @@ class OnlineQuizModel {
   final int? myScore;
   final int? myRank;
   final int? _declaredMaxPoints;
+  final int? _declaredCount;
+  int get questionCount => _declaredCount ?? questions.length;
 
   const OnlineQuizModel({
     required this.id,
@@ -129,7 +132,9 @@ class OnlineQuizModel {
     this.myScore,
     this.myRank,
     int? maxPoints,
-  }) : _declaredMaxPoints = maxPoints;
+    int? questionCount,
+  }) : _declaredMaxPoints = maxPoints,
+       _declaredCount = questionCount;
 
   int get maxPoints =>
       _declaredMaxPoints ?? questions.fold(0, (a, q) => a + q.points);
@@ -141,23 +146,25 @@ class OnlineQuizModel {
   }
 
   factory OnlineQuizModel.fromJson(Map<String, dynamic> j) => OnlineQuizModel(
-        id: (j['id'] ?? '').toString(),
-        title: (j['title'] ?? '').toString(),
-        subject: (j['subject'] ?? '').toString(),
-        start: (j['start'] as num?)?.toInt() ?? 0,
-        mins: (j['mins'] as num?)?.toInt() ?? 15,
-        ended: j['ended'] == true,
-        questions: (j['qs'] is List)
-            ? (j['qs'] as List)
-                .whereType<Map>()
-                .map((e) =>
-                    QuizQuestionModel.fromJson(Map<String, dynamic>.from(e)))
-                .toList()
-            : const [],
-        myScore: (j['myScore'] as num?)?.toInt(),
-        myRank: (j['myRank'] as num?)?.toInt(),
-        maxPoints: (j['maxPoints'] as num?)?.toInt(),
-      );
+    id: (j['id'] ?? '').toString(),
+    title: (j['title'] ?? '').toString(),
+    subject: (j['subject'] ?? '').toString(),
+    start: (j['start'] as num?)?.toInt() ?? 0,
+    mins: (j['mins'] as num?)?.toInt() ?? 15,
+    ended: j['ended'] == true,
+    questions: (j['qs'] is List)
+        ? (j['qs'] as List)
+              .whereType<Map>()
+              .map(
+                (e) => QuizQuestionModel.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList()
+        : const [],
+    myScore: (j['myScore'] as num?)?.toInt(),
+    myRank: (j['myRank'] as num?)?.toInt(),
+    questionCount: (j['questionCount'] as num?)?.toInt(),
+    maxPoints: (j['maxPoints'] as num?)?.toInt(),
+  );
 }
 
 class QuizLeaderboardEntry {
@@ -252,21 +259,23 @@ class ChallengeModel {
       (status == 'pending' && expiresAt != null && nowMs > expiresAt!);
 
   OnlineQuizModel toOnlineQuizModel() => OnlineQuizModel(
-        id: quizId.isNotEmpty ? quizId : id,
-        title: quizTitle.isNotEmpty ? quizTitle : 'تحدي أونلاين',
-        subject: subject,
-        start: DateTime.now().millisecondsSinceEpoch - 60000,
-        mins: mins > 0 ? mins : 10,
-        ended: false,
-        questions: questions,
-      );
+    id: quizId.isNotEmpty ? quizId : id,
+    title: quizTitle.isNotEmpty ? quizTitle : 'تحدي أونلاين',
+    subject: subject,
+    start: DateTime.now().millisecondsSinceEpoch - 60000,
+    mins: mins > 0 ? mins : 10,
+    ended: false,
+    questions: questions,
+  );
 
   factory ChallengeModel.fromJson(Map<String, dynamic> j) {
     final parsedQs = (j['qs'] is List)
         ? (j['qs'] as List)
-            .whereType<Map>()
-            .map((e) => QuizQuestionModel.fromJson(Map<String, dynamic>.from(e)))
-            .toList()
+              .whereType<Map>()
+              .map(
+                (e) => QuizQuestionModel.fromJson(Map<String, dynamic>.from(e)),
+              )
+              .toList()
         : const <QuizQuestionModel>[];
     return ChallengeModel(
       id: (j['id'] ?? '').toString(),
@@ -343,8 +352,7 @@ class BankQuestionModel {
       options: normalizedType == 'tf'
           ? (options.length >= 2 ? options : const ['صح', 'خطأ'])
           : options,
-      correctIndex:
-          options.isNotEmpty && correctIndex >= 0 ? correctIndex : 0,
+      correctIndex: options.isNotEmpty && correctIndex >= 0 ? correctIndex : 0,
       modelAnswer: modelAnswer,
       points: points,
       explanation: modelAnswer,

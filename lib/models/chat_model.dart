@@ -12,11 +12,11 @@ class ChatRoom {
   });
 
   factory ChatRoom.fromJson(Map<String, dynamic> j) => ChatRoom(
-        id: (j['id'] ?? '').toString(),
-        name: (j['name'] ?? '').toString(),
-        kind: (j['k'] ?? '').toString(),
-        writable: j['w'] != false,
-      );
+    id: (j['id'] ?? '').toString(),
+    name: (j['name'] ?? '').toString(),
+    kind: (j['k'] ?? '').toString(),
+    writable: j['w'] != false,
+  );
 }
 
 class ChatMessage {
@@ -30,6 +30,11 @@ class ChatMessage {
   final int? ed;
   final Map<String, int> rx;
   final String myRx;
+  final String replyTo;
+  final bool read;
+  final bool canAck;
+
+  bool get wasEdited => (ed ?? 0) > 0;
 
   const ChatMessage({
     required this.id,
@@ -42,6 +47,9 @@ class ChatMessage {
     this.ed,
     this.rx = const {},
     this.myRx = '',
+    this.replyTo = '',
+    this.read = false,
+    this.canAck = false,
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) {
@@ -64,6 +72,9 @@ class ChatMessage {
       ed: (j['ed'] as num?)?.toInt(),
       rx: rxMap,
       myRx: (j['my'] ?? '').toString(),
+      replyTo: (j['replyTo'] ?? '').toString(),
+      read: j['read'] == true,
+      canAck: j['canAck'] == true,
     );
   }
 }
@@ -75,7 +86,7 @@ class UnreadRoomInfo {
   const UnreadRoomInfo({required this.n, required this.at});
 
   factory UnreadRoomInfo.fromJson(Map<String, dynamic> j) => UnreadRoomInfo(
-        n: (j['n'] as num?)?.toInt() ?? 0,
-        at: (j['at'] as num?)?.toInt() ?? 0,
-      );
+    n: (j['n'] as num?)?.toInt() ?? 0,
+    at: (j['at'] as num?)?.toInt() ?? 0,
+  );
 }

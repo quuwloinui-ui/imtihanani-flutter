@@ -76,8 +76,8 @@ if (p === "/api/friends/request" && req.method === "POST" || p === "/api/friends
 if (p === "/api/friends/requests") {
   const meLow = A.c.toLowerCase();
   const [inList, outList] = await Promise.all([
-    fq(env, "frndreq", [["toCode", meLow]], 100).catch(() => []),
-    fq(env, "frndreq", [["fromCode", meLow]], 100).catch(() => []),
+    fq(env, "frndreq", [["toCode", meLow], ["status", "pending"]], 100).catch(() => []),
+    fq(env, "frndreq", [["fromCode", meLow], ["status", "pending"]], 100).catch(() => []),
   ]);
   const incoming = inList.filter((r) => r.status === "pending");
   const outgoing = outList.filter((r) => r.status === "pending");

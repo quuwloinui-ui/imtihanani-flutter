@@ -20,7 +20,6 @@ import '../providers/dream_radar_provider.dart';
 import '../widgets/app_header.dart';
 import '../widgets/skeleton_loader.dart';
 import '../widgets/status_tag.dart';
-import '../widgets/assistant_welcome_overlay.dart';
 import 'account/account_screen.dart';
 import 'account/profile_setup_sheet.dart';
 import 'admin/admin_exams_screen.dart';
@@ -82,9 +81,6 @@ class _MainShellState extends State<MainShell> {
         openRenewal(context, widget.renewalRef!);
       } else if (user != null && role == 'student' && !user.profileCompleted) {
         ProfileSetupSheet.show(context, mandatory: true);
-      } else if (mounted) {
-        final c = context.read<ThemeProvider>().colors(context);
-        AssistantWelcomeOverlay.show(context, c);
       }
     });
   }
@@ -201,6 +197,7 @@ class _MainShellState extends State<MainShell> {
 
   final _studyKey = GlobalKey<StudyRoomState>();
   void _selectTab(String t) async {
+    if (t == _tab) return;
     if (_tab == 'sr' && t != 'sr') {
       final room = _studyKey.currentState;
       if (room != null && !await room.requestExit()) return;
@@ -223,9 +220,10 @@ class _MainShellState extends State<MainShell> {
     final tabs = _tabsFor(role);
     final cur = _tab.isEmpty ? tabs.first.key : _tab;
     final isMgr = AppConstants.isManager(role);
+    final studentArena = cur == 'qz' && role == 'student';
     final isFull = AppConstants.isFullAdmin(role);
     final parent = _parentTabOf(cur, role);
-    final totalUnread = context.watch<ChatProvider>().totalUnread;
+    final totalUnread = context.select<ChatProvider, int>((p) => p.totalUnread);
 
     final navIndex = tabs.indexWhere(
       (x) => x.key == cur || ((isMgr || role == 'student') && x.key == parent),
@@ -256,10 +254,13 @@ class _MainShellState extends State<MainShell> {
         body: Column(
           children: [
             AppHeader(
-              title: _titleFor(cur, role),
+              title: studentArena ? 'المسابقات' : _titleFor(cur, role),
+              onArenaBack: studentArena || (cur == 'ch' && role == 'student')
+                  ? () => _selectTab('home')
+                  : null,
               onOpenChat: () => _selectTab('ch'),
             ),
-            if (parent != null && (isMgr || role == 'student'))
+            if (!studentArena && parent != null && (isMgr || role == 'student'))
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
                 child: SingleChildScrollView(
@@ -279,12 +280,6 @@ class _MainShellState extends State<MainShell> {
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        if (cur == 'ex' || cur == 'qz') ...[
-                          _subBtn('ex', 'امتحاناتي', cur == 'ex'),
-                          const SizedBox(width: 6),
-                          _subBtn('qz', 'المسابقات 🏆', cur == 'qz'),
-                        ],
                       ] else if (parent == 'st') ...[
                         _subBtn('st', AppStrings.students, cur == 'st'),
                         const SizedBox(width: 6),
@@ -491,7 +486,7 @@ class _MainShellState extends State<MainShell> {
       'night_rev' => const QuestionBankGate(ExamNightReviewScreen()),
       'sr' => StudyRoomScreen(key: _studyKey),
       'sch' => const StudyScheduleScreen(),
-      'qz' => const QuestionBankGate(OnlineQuizzesScreen()),
+      'qz' => const OnlineQuizzesScreen(),
       'ai' => const AiAssistantScreen(),
       'gr' => const GradingExamsScreen(),
       'st' => const StudentsScreen(),

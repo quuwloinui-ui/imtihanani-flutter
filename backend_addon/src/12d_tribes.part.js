@@ -1,7 +1,21 @@
 if(p.startsWith("/api/tribe/")){
-  if(A.r!=="student")return bad("للطلاب فقط",403);
+
   const action=p.slice("/api/tribe/".length), code=A.c.toLowerCase();
   const week=seasonKeys().week,previous=seasonKeys(Date.now()-604800000).week;
+  if(A.r==="admin"||A.r==="owner"){
+    if(req.method==="POST"&&action==="delete")return disbandTribe(env,String(body.id||""),week);
+    if(req.method==="GET"&&action==="search"){
+      const term=url.searchParams.get("q")||"";
+      if(term.trim())return J({items:await tribeSearch(env,term)});
+      const after=url.searchParams.get("after")||"";
+      if(after&&!/^[a-z2-9]{8}$/.test(after))return bad("رمز غير صالح");
+      const root="projects/"+(await getToken(env)).project+"/databases/(default)/documents/tribes/";
+      const rows=await boundedQuery(env,"tribes",{orderBy:[{field:{fieldPath:"__name__"},direction:"ASCENDING"}],
+        ...(after?{startAt:{values:[{referenceValue:root+after}],before:false}}:{})},21);
+      return J({items:rows.slice(0,20).map(tribePublic),next:rows.length>20?rows[19].id:""});
+    }
+  }
+  if(A.r!=="student"||action==="delete")return bad("غير مخول",403);
   const conflict=()=>bad("تغيّرت البيانات، حدّث الصفحة وأعد المحاولة",409);
   if(req.method==="GET"&&action==="search"){
     return J({items:await tribeSearch(env,url.searchParams.get("q")||"")});
@@ -9,14 +23,25 @@ if(p.startsWith("/api/tribe/")){
   if(req.method==="GET"&&action==="ranking")return J({week,items:await tribeRanking(env,week)});
   const member=await versionedDoc(env,"tribeMembers",code);
   const me=member.value, id=me?.tribe;
+  const linked=id||me?.pending;
+  const linkedTeam=linked?await fget(env,"tribes",linked,action==="home"?undefined:["name"]):null;
+  if(linked && !linkedTeam){
+    if(!await tribeCommit(env,[tribeSet("tribeMembers",code,{},member.condition),tribeLink(code,"")]))return conflict();
+    return action==="home"?J({}):conflict();
+  }
   const leader=me?.role==="leader", manager=leader||me?.role==="deputy";
   if(req.method==="GET"){
     if(action==="home"){
       if(!id){
-        const pending=me?.pending?await fget(env,"tribes",me.pending):null;
+        const pending=linkedTeam;
         return J({pending:pending?tribePublic(pending):null});
       }
-      const [tribe,war,attempt]=await Promise.all([fget(env,"tribes",id),tribeWeek(env,week,id,true),fget(env,"tribePlay_"+week,code)]);
+      const [tribe,war,attempt]=await Promise.all([
+        linkedTeam,
+        tribeWeek(env,week,id,true).catch(()=>null),
+        fget(env,"tribePlay_"+week,code)
+      ]);
+      if(!tribe)return bad("بيانات القبيلة غير مكتملة، تواصل مع الإدارة لاستعادة العضوية",409);
       return J({tribe:{...tribePublic(tribe),notice:tribe.notice},role:me.role,avatar:me.avatar,code,
         war,attempt:attempt?{score:attempt.score,total:attempt.total}:null});
     }
@@ -48,8 +73,8 @@ if(p.startsWith("/api/tribe/")){
     const profile=await fget(env,"usr",A.c,["name"]);
     const name=profile?.name||A.n||code;
     if(action==="create"){
-      const title=String(body.title||"");
-      if(!teamLabel(title))return bad("اختر اسماً معتمداً");
+      const title=typeof body.title==="string"?body.title.normalize("NFC").trim().replace(/ +/g," "):"";
+      if(!validTribeTitle(title))return bad("اسم غير مناسب. اختر ٣ إلى ٣٠ حرفاً دون إساءة أو روابط أو أرقام تواصل");
       const tid=genCode(8);
       const tribe={name:title,avatar,count:1,terms:tribeTerms(title),created:Date.now(),notice:0};
       if(!await tribeCommit(env,[
@@ -60,7 +85,8 @@ if(p.startsWith("/api/tribe/")){
       ]))return bad("الاسم محجوز أو لديك عضوية",409);
       bust("tribePopular");
       await tribePair(env,week,tid).catch(()=>{});
-      return J({id:tid});
+      // Return the committed membership even if the next refresh is offline.
+      return J({id:tid,tribe:{id:tid,name:title,avatar,count:1,notice:0},role:"leader",avatar:0,code});
     }
     const tid=String(body.id||"").toLowerCase();
     if(!/^[a-z2-9]{8}$/.test(tid))return bad("معرّف غير صالح");
@@ -75,7 +101,8 @@ if(p.startsWith("/api/tribe/")){
     if(!leader)return bad("للقائد فقط",403);
     const notice=body.notice;
     if(!Number.isInteger(notice)||notice<0||notice>4)return bad("إعلان غير صالح");
-    await fupd(env,"tribes",id,{avatar,notice});
+    const team=await versionedDoc(env,"tribes",id);
+    if(!team.value||!await team.save({...team.value,avatar,notice}))return conflict();
     return J({ok:true});
   }
   if(["approve","reject","kick","leave","promote","demote"].includes(action)){
@@ -96,6 +123,7 @@ if(p.startsWith("/api/tribe/")){
       writes.push(tribeSet("tribeMembers",target,{},other.condition));
     }else{
       const approve=action==="approve", tribe=await versionedDoc(env,"tribes",id);
+      if(!tribe.value)return conflict();
       const count=tribe.value.count+(approve?1:-1);
       if(count>500||count<1)return bad("تجاوز حدود العضوية",409);
       const updated=approve?{name:person.name,avatar:person.avatar,role:"member",tribe:id,directory:id+":m:"+target}:{};

@@ -1,3 +1,7 @@
+import 'core/storage/mistake_notebook_service.dart';
+import 'screens/vault/vault_round.dart';
+import 'screens/vault/vault_screen.dart';
+
 import 'dart:async' show unawaited;
 import 'dart:ui';
 
@@ -106,6 +110,10 @@ class ImtihananiApp extends StatefulWidget {
 }
 
 class _ImtihananiAppState extends State<ImtihananiApp> {
+  VaultInvite? _invite = VaultInvite.parse(
+    Uri.base,
+    baghdadDay(DateTime.now()),
+  );
   bool _splashDone = false;
   AuthProvider? _boundAuth;
   String? _account;
@@ -115,6 +123,7 @@ class _ImtihananiAppState extends State<ImtihananiApp> {
     final code = _boundAuth?.user?.code;
     if (_account == code) return;
     _account = code;
+    MistakeNotebookService.bindAccount(code);
     context.read<ChatProvider>().clear();
     context.read<UploadQueueProvider>().bindAccount(code);
     context.read<StudentExamsProvider>().bindAccount(code);
@@ -182,26 +191,35 @@ class _ImtihananiAppState extends State<ImtihananiApp> {
           ),
         );
       },
-      home: Builder(
-        builder: (context) => AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 360),
-          transitionBuilder: (child, animation) =>
-              FadeTransition(opacity: animation, child: child),
-          child: auth.isBooting || !_splashDone
-              ? BrandSplashScreen(
-                  onCompleted: () {
-                    if (mounted && !_splashDone) {
-                      setState(() => _splashDone = true);
-                    }
-                  },
-                )
-              : (auth.isLoggedIn
-                    ? MainShell(renewalRef: _initialRenewal)
-                    : LoginScreen(initialError: auth.bootError)),
-        ),
-      ),
+      home: _invite != null
+          ? VaultScreen(
+              day: _invite!.day,
+              profile: 'visitor',
+              invite: _invite,
+              onExit: () {
+                if (mounted) setState(() => _invite = null);
+              },
+            )
+          : Builder(
+              builder: (context) => AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 360),
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
+                child: auth.isBooting || !_splashDone
+                    ? BrandSplashScreen(
+                        onCompleted: () {
+                          if (mounted && !_splashDone) {
+                            setState(() => _splashDone = true);
+                          }
+                        },
+                      )
+                    : (auth.isLoggedIn
+                          ? MainShell(renewalRef: _initialRenewal)
+                          : LoginScreen(initialError: auth.bootError)),
+              ),
+            ),
     );
   }
 }

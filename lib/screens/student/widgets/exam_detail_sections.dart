@@ -38,12 +38,13 @@ class ExamUploadSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('تسليم إجابتك',
-                style:
-                    TextStyle(fontWeight: FontWeight.w700, color: colors.text)),
+            Text(
+              'تسليم إجابتك',
+              style: TextStyle(fontWeight: FontWeight.w700, color: colors.text),
+            ),
             const SizedBox(height: 4),
             Text(
-              'صوّر كل صفحة من إجابتك ثم اضغط «إضافة صور». تُضغط الصور وتُرفع تلقائياً، ويمكنك اختيار أكثر من صورة معاً، واستبدال أي صورة حتى نهاية وقت الامتحان.',
+              'صوّر كل صفحة من إجابتك ثم اضغط «إضافة صور». تُضغط الصور وتُرفع تلقائياً، ويمكنك اختيار أكثر من صورة معاً، وحذف أي صورة بزر × أو استبدالها قبل إنهاء التسليم ضمن وقت الامتحان.',
               style: TextStyle(color: colors.muted, fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -55,7 +56,8 @@ class ExamUploadSection extends StatelessWidget {
                     icon: const Icon(Icons.add_photo_alternate_outlined),
                     label: const Text('+ من المعرض'),
                     style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(0, 48)),
+                      minimumSize: const Size(0, 48),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -65,7 +67,8 @@ class ExamUploadSection extends StatelessWidget {
                     icon: const Icon(Icons.camera_alt_outlined),
                     label: const Text('📸 الكاميرا'),
                     style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 48)),
+                      minimumSize: const Size(0, 48),
+                    ),
                   ),
                 ),
               ],
@@ -90,8 +93,12 @@ class ExamPagesSection extends StatelessWidget {
     required this.status,
     required this.userCode,
     required this.finishing,
+    this.removing = false,
+    this.onReorder,
+    this.ordering = false,
     required this.onOpenGraded,
     required this.onReplacePage,
+    this.onRemovePage,
     required this.onFinish,
   });
 
@@ -101,8 +108,12 @@ class ExamPagesSection extends StatelessWidget {
   final ExamStatus status;
   final String userCode;
   final bool finishing;
+  final bool removing;
+  final bool ordering;
+  final VoidCallback? onReorder;
   final void Function(int index) onOpenGraded;
   final void Function(int pageIndex) onReplacePage;
+  final ValueChanged<SubmissionPage>? onRemovePage;
   final VoidCallback onFinish;
 
   @override
@@ -113,25 +124,66 @@ class ExamPagesSection extends StatelessWidget {
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('الصفحات المستلمة: ${sub.n}',
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'الصفحات المستلمة: ${sub.n}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: colors.text,
+                      ),
+                    ),
+                    if (sub.done)
+                      const StatusTag('تم إنهاء التسليم', tone: TagTone.green),
+                    if (status == ExamStatus.open &&
+                        !sub.done &&
+                        !sub.graded &&
+                        sub.n > 1 &&
+                        sub.pages.every((p) => p.uploadKey.isNotEmpty) &&
+                        onReorder != null)
+                      TextButton.icon(
+                        onPressed: finishing ? null : onReorder,
+                        icon: const Icon(Icons.swap_vert),
+                        label: const Text('ترتيب الصور'),
+                      ),
+                  ],
+                ),
+                if (sub.done && sub.doneAt > 0) ...[
+                  const Divider(),
+                  Text(
+                    'إيصال تسليم • ${exam.title}',
                     style: TextStyle(
-                        fontWeight: FontWeight.w700, color: colors.text)),
-                const SizedBox(width: 8),
-                if (sub.done)
-                  const StatusTag('تم إنهاء التسليم', tone: TagTone.green),
+                      color: colors.ok,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text('وقت الاستلام ${Formatters.formatDateTime(sub.doneAt)}'),
+                  if (sub.receipt.isNotEmpty)
+                    SelectableText(
+                      sub.receipt.toUpperCase(),
+                      textDirection: TextDirection.ltr,
+                    ),
+                ],
               ],
             ),
           ),
         ),
         if (sub.graded && sub.n > 0) ...[
           const SizedBox(height: 8),
-          Text('أوراقك بعد التصحيح',
-              style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: colors.text)),
+          Text(
+            'أوراقك بعد التصحيح',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: colors.text,
+            ),
+          ),
           const SizedBox(height: 6),
           for (int idx = 0; idx < sub.pages.length; idx++)
             Card(
@@ -143,28 +195,35 @@ class ExamPagesSection extends StatelessWidget {
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 5),
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
                             color: colors.bg,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: colors.border),
                           ),
-                          child: Text('صفحة ${idx + 1}',
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700)),
+                          child: Text(
+                            'صفحة ${idx + 1}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
                         const Spacer(),
-                        StatusTag('الدرجة ${Formatters.formatNum(sub.total)}',
-                            tone: TagTone.green),
+                        StatusTag(
+                          'الدرجة ${Formatters.formatNum(sub.total)}',
+                          tone: TagTone.green,
+                        ),
                         const SizedBox(width: 6),
                         ElevatedButton(
                           onPressed: () => onOpenGraded(idx),
                           style: ElevatedButton.styleFrom(
-                              minimumSize: const Size(0, 34),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12)),
-                          child: const Text('🔍 تكبير',
-                              style: TextStyle(fontSize: 13)),
+                            minimumSize: const Size(0, 34),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          child: const Text(
+                            '🔍 تكبير',
+                            style: TextStyle(fontSize: 13),
+                          ),
                         ),
                       ],
                     ),
@@ -196,51 +255,98 @@ class ExamPagesSection extends StatelessWidget {
                     children: sub.pages.map((p) {
                       return Column(
                         children: [
-                          GestureDetector(
-                            onTap: () => AppNav.push(
-                              context,
-                              FullscreenViewer(
-                                items: sub.pages
-                                    .map((x) => ViewerPageItem(
-                                        apiPath:
-                                            'img?e=${exam.id}&c=$userCode&i=${x.i}&v=${x.v}'))
-                                    .toList(),
-                                initialIndex: sub.pages.indexOf(p),
-                              ),
-                              fullscreenDialog: true,
-                            ),
-                            child: AuthImage(
-                              apiPath:
-                                  'img?e=${exam.id}&c=$userCode&i=${p.i}&v=${p.v}',
-                              width: 84,
-                              height: 112,
-                              fit: BoxFit.contain,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
+                          Text(
+                            'صفحة ${sub.pages.indexOf(p) + 1}',
+                            style: TextStyle(color: colors.muted, fontSize: 12),
                           ),
-                          if (status == ExamStatus.open) ...[
+                          Stack(
+                            children: [
+                              GestureDetector(
+                                onTap: () => AppNav.push(
+                                  context,
+                                  FullscreenViewer(
+                                    items: sub.pages
+                                        .map(
+                                          (x) => ViewerPageItem(
+                                            apiPath:
+                                                'img?e=${exam.id}&c=$userCode&i=${x.i}&v=${x.v}',
+                                          ),
+                                        )
+                                        .toList(),
+                                    initialIndex: sub.pages.indexOf(p),
+                                  ),
+                                  fullscreenDialog: true,
+                                ),
+                                child: AuthImage(
+                                  apiPath:
+                                      'img?e=${exam.id}&c=$userCode&i=${p.i}&v=${p.v}',
+                                  width: 84,
+                                  height: 112,
+                                  fit: BoxFit.contain,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              if (status == ExamStatus.open &&
+                                  !sub.done &&
+                                  !sub.graded &&
+                                  onRemovePage != null &&
+                                  p.uploadKey.isNotEmpty)
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: IconButton.filled(
+                                    tooltip: 'حذف الصورة رقم ${p.i + 1}',
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Colors.black87,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    icon: const Icon(Icons.close, size: 18),
+                                    onPressed: finishing
+                                        ? null
+                                        : () => onRemovePage!(p),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (status == ExamStatus.open &&
+                              !sub.done &&
+                              !sub.graded) ...[
                             const SizedBox(height: 4),
                             OutlinedButton(
-                              onPressed: () => onReplacePage(p.i),
+                              onPressed: finishing
+                                  ? null
+                                  : () => onReplacePage(p.i),
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size(84, 30),
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                               ),
-                              child: const Text('استبدال',
-                                  style: TextStyle(fontSize: 12)),
+                              child: const Text(
+                                'استبدال',
+                                style: TextStyle(fontSize: 12),
+                              ),
                             ),
                           ],
                         ],
                       );
                     }).toList(),
                   ),
-                  if (status == ExamStatus.open && !sub.done) ...[
+                  if (status == ExamStatus.open &&
+                      !sub.done &&
+                      !sub.graded) ...[
                     const SizedBox(height: 12),
                     ElevatedButton(
                       onPressed: finishing ? null : onFinish,
-                      child:
-                          Text(finishing ? 'جارٍ الإنهاء…' : 'إنهاء التسليم'),
+                      child: Text(
+                        ordering
+                            ? 'جارٍ حفظ الترتيب…'
+                            : removing
+                            ? 'جارٍ حذف الصورة…'
+                            : finishing
+                            ? 'جارٍ الإنهاء…'
+                            : 'إنهاء التسليم',
+                      ),
                     ),
                   ],
                 ],
@@ -273,11 +379,14 @@ class ExamResultSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('النتيجة',
-                style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: colors.text)),
+            Text(
+              'النتيجة',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: colors.text,
+              ),
+            ),
             const SizedBox(height: 10),
             ScoreRing(value: sub.total, max: exam.maxScore),
             const SizedBox(height: 12),
@@ -291,15 +400,19 @@ class ExamResultSection extends StatelessWidget {
                     Text(
                       '${Formatters.formatNum(i < sub.scores.length ? (sub.scores[i] ?? 0) : 0)} / ${Formatters.formatNum(exam.qs[i].max)}',
                       style: TextStyle(
-                          fontWeight: FontWeight.w700, color: colors.text),
+                        fontWeight: FontWeight.w700,
+                        color: colors.text,
+                      ),
                     ),
                   ],
                 ),
               ),
             if (sub.comment.isNotEmpty) ...[
               const Divider(),
-              Text('ملاحظة المصحح: ${sub.comment}',
-                  style: TextStyle(color: colors.muted)),
+              Text(
+                'ملاحظة المصحح: ${sub.comment}',
+                style: TextStyle(color: colors.muted),
+              ),
             ],
           ],
         ),
@@ -322,8 +435,10 @@ class ExamModelAnswerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: ExpansionTile(
-        title: const Text(AppStrings.modelAnswer,
-            style: TextStyle(fontWeight: FontWeight.w700)),
+        title: const Text(
+          AppStrings.modelAnswer,
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         children: [
           for (int i = 0; i < images.length; i++)
@@ -344,11 +459,7 @@ class ExamModelAnswerCard extends StatelessWidget {
 }
 
 class ExamRankingCard extends StatelessWidget {
-  const ExamRankingCard({
-    super.key,
-    required this.colors,
-    required this.rank,
-  });
+  const ExamRankingCard({super.key, required this.colors, required this.rank});
 
   final AppThemeColors colors;
   final RankResult rank;
@@ -361,38 +472,45 @@ class ExamRankingCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('🏆 ترتيب الطلاب',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: colors.text)),
+            Text(
+              '🏆 ترتيب الطلاب',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: colors.text,
+              ),
+            ),
             const SizedBox(height: 8),
             if (rank.rows.isEmpty)
-              Text('لا توجد نتائج مصححة بعد',
-                  style: TextStyle(color: colors.muted))
+              Text(
+                'لا توجد نتائج مصححة بعد',
+                style: TextStyle(color: colors.muted),
+              )
             else
-              ...rank.rows.map((r) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        StatusTag(
-                          '${r.rank}',
-                          tone: r.rank <= 3 ? TagTone.orange : TagTone.primary,
+              ...rank.rows.map(
+                (r) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      StatusTag(
+                        '${r.rank}',
+                        tone: r.rank <= 3 ? TagTone.orange : TagTone.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(r.name)),
+                      if (r.me)
+                        const Padding(
+                          padding: EdgeInsetsDirectional.only(end: 6),
+                          child: StatusTag('أنت', tone: TagTone.green),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(r.name)),
-                        if (r.me)
-                          const Padding(
-                            padding: EdgeInsetsDirectional.only(end: 6),
-                            child: StatusTag('أنت', tone: TagTone.green),
-                          ),
-                        Text(
-                          '${Formatters.formatNum(r.total)} / ${Formatters.formatNum(rank.max)}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                  )),
+                      Text(
+                        '${Formatters.formatNum(r.total)} / ${Formatters.formatNum(rank.max)}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),

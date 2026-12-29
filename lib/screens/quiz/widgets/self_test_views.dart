@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_constants.dart';
-import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/quiz_model.dart';
@@ -43,15 +42,18 @@ class SelfTestSubjectListView extends StatelessWidget {
                 backgroundColor: colors.primarySoft,
                 child: Icon(Icons.menu_book_rounded, color: colors.primary),
               ),
-              title: Text(name,
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              title: Text(
+                name,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
               subtitle: Text(
                 list.isNotEmpty
                     ? '${list.length} سؤال دائم من الملزمة'
                     : 'بانتظار رفع الملزمة لهذه المادة',
                 style: TextStyle(
-                    color: list.isNotEmpty ? colors.ok : colors.muted,
-                    fontSize: 12.5),
+                  color: list.isNotEmpty ? colors.ok : colors.muted,
+                  fontSize: 12.5,
+                ),
               ),
               trailing: list.isNotEmpty ? const Icon(Icons.chevron_left) : null,
               onTap: list.isEmpty ? null : () => onSelectSubject(name),
@@ -82,15 +84,8 @@ class SelfTestPracticeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (allSubjectQs.isEmpty) return const SizedBox.shrink();
-    final chapters = <String>{
-      AppStrings.all,
-      ...allSubjectQs.map((x) => x.chapter),
-    }.toList();
-    final qs = controller.selectedChapter == AppStrings.all
-        ? allSubjectQs
-        : allSubjectQs
-            .where((x) => x.chapter == controller.selectedChapter)
-            .toList();
+    final chapters = controller.chapters;
+    final qs = controller.practice;
     if (qs.isEmpty) return const SizedBox.shrink();
     final safeIdx = controller.qIndex.clamp(0, qs.length - 1);
     final q = qs[safeIdx];
@@ -111,8 +106,9 @@ class SelfTestPracticeView extends StatelessWidget {
             StatusTag(typeLabel, tone: TagTone.orange),
             StatusTag(
               '⏱ ${Formatters.formatClock(controller.qRemainingSec * 1000)}',
-              tone:
-                  controller.qRemainingSec <= 60 ? TagTone.red : TagTone.green,
+              tone: controller.qRemainingSec <= 60
+                  ? TagTone.red
+                  : TagTone.green,
             ),
             TextButton(
               onPressed: controller.clearSubject,
@@ -144,7 +140,14 @@ class SelfTestPracticeView extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              Text('الوقت: ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: colors.muted)),
+              Text(
+                'الوقت: ',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: colors.muted,
+                ),
+              ),
               for (final m in [5, 10, 15, 20, 30])
                 Padding(
                   padding: const EdgeInsets.only(left: 6),
@@ -167,12 +170,13 @@ class SelfTestPracticeView extends StatelessWidget {
                 Text(
                   q.text,
                   style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: colors.text),
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: colors.text,
+                  ),
                 ),
                 const SizedBox(height: 14),
-                if (q.type == 'mcq')
+                if (q.type == 'mcq' || q.type == 'tf')
                   for (int i = 0; i < q.options.length; i++)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -181,7 +185,9 @@ class SelfTestPracticeView extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 12),
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
                           decoration: BoxDecoration(
                             color: controller.selectedMcq == i
                                 ? colors.primarySoft
@@ -208,7 +214,7 @@ class SelfTestPracticeView extends StatelessWidget {
                 else ...[
                   TextField(
                     controller: writtenCtrl,
-                    enabled: result == null,
+                    enabled: result == null && !controller.checking,
                     maxLines: 4,
                     decoration: const InputDecoration(
                       hintText: 'في المسائل الرياضية اكتب الناتج النهائي فقط (أو أجب بصوتك) — وسيظهر الحل الكامل عند التحقق…',
@@ -218,12 +224,16 @@ class SelfTestPracticeView extends StatelessWidget {
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: controller.toggleVoice,
-                      icon: Icon(controller.listening
-                          ? Icons.stop
-                          : Icons.mic_none_rounded),
-                      label: Text(controller.listening
-                          ? '⏹ إيقاف التسجيل'
-                          : '🎤 أجب بصوتك'),
+                      icon: Icon(
+                        controller.listening
+                            ? Icons.stop
+                            : Icons.mic_none_rounded,
+                      ),
+                      label: Text(
+                        controller.listening
+                            ? '⏹ إيقاف التسجيل'
+                            : '🎤 أجب بصوتك',
+                      ),
                     ),
                   ],
                 ],
@@ -236,15 +246,19 @@ class SelfTestPracticeView extends StatelessWidget {
                           onPressed: controller.checking
                               ? null
                               : () =>
-                                  controller.checkAnswer(q, writtenCtrl.text),
-                          child: Text(controller.checking
-                              ? 'جارٍ التصحيح…'
-                              : 'تحقق من إجابتي'),
+                                    controller.checkAnswer(q, writtenCtrl.text),
+                          child: Text(
+                            controller.checking
+                                ? 'جارٍ التصحيح…'
+                                : 'تحقق من إجابتي',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
-                        onPressed: () => controller.revealBookletAnswer(q),
+                        onPressed: controller.checking
+                            ? null
+                            : () => controller.revealBookletAnswer(q),
                         icon: const Icon(Icons.visibility_outlined, size: 18),
                         label: const Text('إظهار الإجابة'),
                       ),
@@ -268,17 +282,21 @@ class SelfTestPracticeView extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text('الحل النموذجي من الملزمة:\n${result.feedback}',
-                            style: TextStyle(color: colors.text)),
+                        Text(
+                          'الحل النموذجي من الملزمة:\n${result.feedback}',
+                          style: TextStyle(color: colors.text),
+                        ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 10),
                   ElevatedButton(
                     onPressed: () => onNextOrRestart(qs.length),
-                    child: Text(controller.qIndex < qs.length - 1
-                        ? 'السؤال التالي'
-                        : 'إعادة التدرب من البداية 🔄'),
+                    child: Text(
+                      controller.qIndex < qs.length - 1
+                          ? 'السؤال التالي'
+                          : 'إعادة التدرب من البداية 🔄',
+                    ),
                   ),
                 ],
               ],

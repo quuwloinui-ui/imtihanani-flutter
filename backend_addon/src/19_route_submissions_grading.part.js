@@ -1,43 +1,84 @@
 // @ts-check
   // submissions
   if (p === "/api/my" && A.r === "student") {
-    const visible = await examsFor(env,A);
-    const ids = new Set(visible.map(e => e.id));
-    const s = (await fq(env, "sub", [["code", A.c]], 500, false, ["exam", "code", "name", "pages", "done", "doneAt", "graded", "scores", "total", "comment"])).filter(row => row.code === A.c && ids.has(row.exam));
-    const avg = {};
-    try {
-      const done = new Set(s.filter((x) => x.graded).map((x) => x.exam));
-      const pubs = visible.filter((x) => x.pub && done.has(x.id)).sort((a, b) => b.start - a.start).slice(0, 12);
-      await Promise.all(pubs.map(async (x) => { const v = await examAvg(env, x); if (v != null) avg[x.id] = v; }));
-    } catch (e) { /* المعدلات اختيارية */ }
-    return J({ subs: s.map((x) => subView(x)), avg, now: Date.now() });
+    const [visible, rows] = await Promise.all([
+      examsFor(env, A, requestExamGroups), ownSubmissionRows(env, A.c)
+    ]);
+    return J({...await studentSubmissions(env,A.c,visible,rows,true), now:Date.now()});
   }
   if (p === "/api/sub") {
     const e = url.searchParams.get("exam"); const c = lc(url.searchParams.get("code") || A.c);
     if (!(await mayReadPaper(env, A, e, c))) return bad("غير مسموح", 403);
     const sk = sid(e, c);
-    const s = isStaff ? await fget(env,"sub",sk) : await memo("sub:" + sk, 4000, () => fget(env, "sub", sk));
+    const s = isStaff || url.searchParams.get("fresh")==="1" ? await fget(env,"sub",sk) : await memo("sub:" + sk, 4000, () => fget(env, "sub", sk));
     if (s && (s.exam !== e || s.code !== c)) return bad("غير مسموح",403);
     const ob = s && s.graded ? await fget(env, "obj", sk) : null;
     const v = (s ? pageList(s).length + ":" + pageList(s).reduce((a, x) => a + x.v, 0) + "|" + (s.done ? 1 : 0) + "|" + (s.graded ? s.gradedAt || 1 : 0) : "0") + "|" + (ob ? ob.status + "|" + (ob.n || 0) + "|" + (ob.repAt || 0) : "");
     if (url.searchParams.get("v") === v) return J({ same: true, v, now: Date.now() });
     return J({ v, ...(isStaff ? {revision:paperRevision(s)} : {}), sub: s ? subView(s, isStaff) : { exam: e, code: c, n: 0, pages: [], done: false, graded: false, scores: [], total: null, comment: "" }, obj: objView(ob), now: Date.now() });
   }
-  if (p === "/api/finish" && A.r === "student") {
-    const e = String(body.exam), id = sid(e, A.c);
-    const ex = await examGet(env, A, e);
-    if (!ex || !isOpen(ex, Date.now())) return bad("انتهى وقت الامتحان، لا يمكن إنهاء التسليم الآن", 403);
-    const state = await versionedDoc(env,"sub",id);
-    const s = state.value;
-    if (s && (s.exam!==e || s.code!==A.c)) return bad("غير مسموح",403);
-    if (s && s.done) return J({ ok: true, already: true });
-    if (!s || !pageList(s).length) return bad("لم تُرفع أي صفحة بعد. أضف صور إجابتك أولاً.");
-    if (!await state.save({...s,done:true,doneAt:Date.now()})) {
-      if ((await fget(env,"sub",id,["done"]))?.done) return J({ok:true,already:true});
-      return bad("تغيّرت الصفحات، راجعها وأعد التسليم",409);
+  if (p === "/api/sub/remove" && req.method==="POST"){
+    if(A.r!=="student"||body.code!=null)return bad("غير مسموح",403);
+    const {exam:e,index:i,key,version}=body;
+    if(typeof e!=="string"||!/^[A-Za-z0-9_-]{1,40}$/.test(e)||!Number.isInteger(i)||i<0||
+       typeof key!=="string"||!/^[a-z0-9_-]{8,40}$/.test(key))return bad("طلب غير صالح");
+    const ex=await examGet(env,A,e);
+    if(!ex||!isOpen(ex,Date.now())||Date.now()>Number(ex.start)+Number(ex.mins)*60000)return bad("الامتحان مغلق",403);
+    const id=sid(e,A.c), snap=await versionedDoc(env,"sub",id), row=snap.value;
+    if(!row||row.exam!==e||row.code!==A.c||row.done||row.graded)return bad("لا يمكن تعديل التسليم",403);
+    const old=String(row.pages?.[i]||"").split("|");
+    if(old[3]!==key||(Number(old[4])||0)!==version)return bad("تغيّرت الصور، حدّث الصفحة",409);
+    const pages=row.pages.slice();
+    pages.splice(i,1);
+    const stamp=Date.now();
+    for(let j=i;j<pages.length;j++){
+      const parts=pages[j].split("|");
+      parts[4]=String(stamp); pages[j]=parts.join("|");
     }
-    bust("subs:"+e); bust("sub:" + id);
-    return J({ ok: true });
+    if(!isOpen(ex,Date.now())||!await snap.save({...row,pages}))return bad("تغيّرت الصفحات، حدّث الصفحة",409);
+    bust("sub:"+id); bust("pg:"+id); bust("subs:"+e);
+    await discardPage(env,old[0]);
+    return J({ok:true,sub:subView({...row,pages},false)});
+  }
+  if ((p === "/api/finish" || p === "/api/sub/order") && req.method === "POST") {
+    if(A.r!=="student"||body.code!=null)return bad("غير مسموح",403);
+    const e=String(body.exam||"");
+    if(!/^[A-Za-z0-9_-]{1,40}$/.test(e))return bad("طلب غير صالح");
+    const ex=await examGet(env,A,e);
+    if(!ex)return bad("الامتحان غير متاح",403);
+    const id=sid(e,A.c),state=await versionedDoc(env,"sub",id),s=state.value;
+    if(s && (s.exam!==e||s.code!==A.c))return bad("غير مسموح",403);
+    const ordering=p==="/api/sub/order";
+    const ack=(row,already=false)=>J({ok:true,already,sub:subView(row,false)});
+    if(s?.done&&!ordering)return ack(s,true);
+    const now=Date.now();
+    if(!isOpen(ex,now)||s?.done||s?.graded||(ordering&&now>Number(ex.start)+Number(ex.mins)*60000))return bad("تم إغلاق التسليم",403);
+    if(!s||!pageList(s).length)return bad("لم تُرفع أي صفحة بعد. أضف صور إجابتك أولاً.");
+    const stale=()=>bad("تغيّرت الصور، راجع ترتيبها وأعد المحاولة",409);
+    let update;
+    if(ordering||body.pages!==undefined){
+      const list=body.pages;
+      if(!Array.isArray(list)||list.length!==s.pages.length||list.length>MAXP)return stale();
+      const used=new Set(),pages=[];
+      for(const [dest,item] of list.entries()){
+        const src=item?.i;
+        if(!Number.isInteger(src)||src<0||src>=list.length||used.has(src)||(!ordering&&src!==dest))return stale();
+        used.add(src);
+        const parts=String(s.pages[src]).split("|");
+        if(!parts[3]||parts[3]!==item.key||(Number(parts[4])||0)!==item.v)return stale();
+        if(src!==dest)parts[4]=String(Math.max(now,(Number(parts[4])||0)+1));
+        pages.push(parts.join("|"));
+      }
+      if(ordering)update={...s,pages};
+    }
+    if(!ordering)update={...s,done:true,doneAt:now,receipt:genCode(12)};
+    if(!await state.save(update)){
+      const latest=await fget(env,"sub",id);
+      if(!ordering&&latest?.done&&latest.code===A.c&&latest.exam===e)return ack(latest,true);
+      return stale();
+    }
+    bust("subs:"+e);bust("sub:"+id);bust("pg:"+id);
+    return ack(update);
   }
   if (p === "/api/subs" && isStaff) {
     const e = url.searchParams.get("exam");
@@ -103,7 +144,7 @@
     const sk = sid(e, c);
     let s = await memo("pg:" + sk, 5000, () => fget(env, "sub", sk, ["exam","code","pages"]));
     let pg = s && s.pages && s.pages[i];
-    if (!pg) { bust("pg:" + sk); s = await fget(env, "sub", sk, ["exam","code","pages"]); pg = s && s.pages && s.pages[i]; }
+    if (!pg || (url.searchParams.has("v") && Number(url.searchParams.get("v"))!==(Number(String(pg).split("|")[4])||0))) { bust("pg:" + sk); s = await fget(env, "sub", sk, ["exam","code","pages"]); pg = s && s.pages && s.pages[i]; }
     if (s && (s.exam !== e || s.code !== c)) return bad("غير مسموح",403);
     if (!pg) return new Response("not found", { status: 404 });
     const fid = String(pg).split("|")[0];

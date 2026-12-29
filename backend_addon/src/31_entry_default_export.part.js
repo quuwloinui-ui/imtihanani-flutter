@@ -83,7 +83,7 @@ export default {
     secRes.headers.set("x-content-type-options", "nosniff");
     secRes.headers.set("x-frame-options", "DENY");
     secRes.headers.set("referrer-policy", "strict-origin-when-cross-origin");
-    secRes.headers.set("content-security-policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' https://chem-exam.pages.dev https://accounts.google.com https://oauth2.googleapis.com https://people.googleapis.com https://www.googleapis.com https://content-people.googleapis.com https://fonts.gstatic.com https://fonts.googleapis.com; frame-src https://accounts.google.com; worker-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+    secRes.headers.set("content-security-policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' blob: https://chem-exam.pages.dev https://accounts.google.com https://oauth2.googleapis.com https://people.googleapis.com https://www.googleapis.com https://content-people.googleapis.com https://fonts.gstatic.com https://fonts.googleapis.com; frame-src https://accounts.google.com; worker-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
     return secRes;
   },
 };

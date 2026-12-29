@@ -36,6 +36,7 @@
 		<key>LSApplicationQueriesSchemes</key>
 		<array>
 			<string>tg</string>
+			<string>whatsapp</string>
 			<string>https</string>
 		</array>
 		<key>NSCameraUsageDescription</key>

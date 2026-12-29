@@ -169,8 +169,6 @@ class ApiClient implements ApiGateway {
   /// عمليات الكتابة POST لا يُعاد إرسالها تلقائياً لمنع التكرار
   @override
   Future<Map<String, dynamic>> post(String path, [Map<String, dynamic>? body]) {
-    _cacheEpoch++;
-    _getCache.clear();
     String key;
     try {
       key = '$path|${jsonEncode(body ?? const <String, dynamic>{})}';
@@ -179,6 +177,12 @@ class ApiClient implements ApiGateway {
     }
     final existing = _inFlightPosts[key];
     if (existing != null) return existing;
+    // Receipt writes affect only the uncached message feed. Preserve unrelated
+    // in-flight reads and existing cache lifetimes while scrolling a chat.
+    if (path != 'chat/read') {
+      _cacheEpoch++;
+      _getCache.clear();
+    }
     final fut = _doPost(path, body);
     late final Future<Map<String, dynamic>> tracked;
     tracked = fut.whenComplete(() {

@@ -14,6 +14,11 @@ class ChatRepository extends BaseRepository {
   Future<Map<String, dynamic>> roomMessages(
           String roomId, String versionQuery) =>
       api.get('chat?room=${BaseRepository.q(roomId)}$versionQuery');
+  Future<Map<String, dynamic>> markRead(
+    String roomId,
+    List<Map<String, Object>> items,
+  ) => api.post('chat/read', {'room': roomId, 'items': items});
+
   Future<Map<String, dynamic>> history(String msgId) =>
       api.get('chat/hist?id=${BaseRepository.q(msgId)}');
 

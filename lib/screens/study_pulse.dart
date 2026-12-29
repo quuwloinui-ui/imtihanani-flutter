@@ -28,13 +28,19 @@ class _StudyPulseState extends State<StudyPulse> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    timer = Timer.periodic(const Duration(seconds: 45), (_) => send());
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    visible = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    timer = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => send(heartbeat: true),
+    );
     send();
   }
 
   @override
   void didUpdateWidget(StudyPulse old) {
     super.didUpdateWidget(old);
+    if (old.code != widget.code) last = false;
     if (old.page != widget.page || old.code != widget.code) {
       touch = DateTime.now();
       send();
@@ -48,7 +54,7 @@ class _StudyPulseState extends State<StudyPulse> with WidgetsBindingObserver {
     send();
   }
 
-  Future<void> send() async {
+  Future<void> send({bool heartbeat = false}) async {
     if (widget.code.isEmpty) return;
     final solo = SoloClock.forStudent(widget.code);
     final active =
@@ -72,7 +78,9 @@ class _StudyPulseState extends State<StudyPulse> with WidgetsBindingObserver {
                   'ai',
                 }.contains(widget.page) &&
                 DateTime.now().difference(touch).inMinutes < 5);
-    if (!active && !last) return;
+    // A change of study tab does not end a session. Preserve the existing
+    // 45-second heartbeat and always report real active/inactive edges.
+    if (active == last && !(active && heartbeat)) return;
     last = active;
     try {
       await QuizRepository.instance.api.post('study/pulse', {'active': active});

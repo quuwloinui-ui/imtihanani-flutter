@@ -1,6 +1,10 @@
+import '../../core/utils/page_activity.dart';
+
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
@@ -26,17 +30,31 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
   int _lastFeedbackRound = -1;
   Timer? _pollTimer;
   Timer? _tickTimer;
+  final _lobbyTick = ValueNotifier<int>(0);
   int _nowMs = DateTime.now().millisecondsSinceEpoch;
 
   @override
   void initState() {
     super.initState();
     _loadActive();
-    _pollTimer =
-        Timer.periodic(const Duration(seconds: 3), (_) => _pollStatus());
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _pollStatus(),
+    );
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() => _nowMs = DateTime.now().millisecondsSinceEpoch);
+      if (mounted &&
+          _room != null &&
+          _room?['status'] != 'finished' &&
+          pageInForeground(context)) {
+        final now = context.read<AuthProvider>().nowMs();
+        if (_room?['status'] == 'lobby') {
+          _nowMs = now;
+          // Only the time pill changes while waiting for a round.
+          final start = (_room?['startsAt'] as num?)?.toInt() ?? 0;
+          _lobbyTick.value = (start - now).clamp(0, start.abs());
+        } else {
+          setState(() => _nowMs = now);
+        }
       }
     });
   }
@@ -45,21 +63,31 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
   void dispose() {
     _pollTimer?.cancel();
     _tickTimer?.cancel();
+    _lobbyTick.dispose();
     super.dispose();
   }
 
   Future<void> _loadActive() async {
+    if (_joining || _answering) return;
+    final before = _room;
     try {
       final res = await QuizRepository.instance.activeRoyale();
-      if (!mounted) return;
+      if (!mounted || !identical(before, _room) || _joining || _answering) {
+        return;
+      }
       final r = res['room'] as Map<String, dynamic>?;
       setState(() {
         _room = r;
+        _nowMs = context.read<AuthProvider>().nowMs();
+        _selectedOption = null;
+        _lastFeedback = null;
         _loading = false;
         _error = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !identical(before, _room) || _joining || _answering) {
+        return;
+      }
       setState(() {
         _loading = false;
         _error = e.toString();
@@ -69,14 +97,21 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
 
   bool _polling = false, _delayed = false;
   Future<void> _pollStatus() async {
-    if (_polling || _answering) return;
+    if (!mounted ||
+        _polling ||
+        _answering ||
+        _joining ||
+        !pageInForeground(context) ||
+        _room?['status'] == 'finished') {
+      return;
+    }
     final id = _room?['id']?.toString();
     if (id == null || id.isEmpty) return;
     try {
       _polling = true;
       final before = _room;
       final res = await QuizRepository.instance.royaleStatus(id);
-      if (!identical(before, _room) || _answering) return;
+      if (!identical(before, _room) || _answering || _joining) return;
       _delayed = false;
       if (!mounted) return;
       final next = res['room'] as Map<String, dynamic>?;
@@ -131,8 +166,11 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
       _selectedOption = idx;
     });
     try {
-      final res =
-          await QuizRepository.instance.answerRoyale(roomId, roundIndex, idx);
+      final res = await QuizRepository.instance.answerRoyale(
+        roomId,
+        roundIndex,
+        idx,
+      );
       if (!mounted) return;
       setState(() {
         _answering = false;
@@ -140,11 +178,15 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
         _lastFeedbackRound = roundIndex;
         if (res['room'] is Map<String, dynamic>) {
           _room = res['room'] as Map<String, dynamic>;
+          if (_room?['roundIndex'] != roundIndex) _selectedOption = null;
         }
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _answering = false);
+      setState(() {
+        _answering = false;
+        _selectedOption = null;
+      });
       showAppToast(context, e.toString(), isError: true);
     }
   }
@@ -202,7 +244,7 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
       'الفيزياء',
       'الكيمياء',
       'الأحياء',
-      'الرياضيات'
+      'الرياضيات',
     ];
     List<dynamic> bankQs = [];
     final pickedIds = <String>{};
@@ -224,22 +266,29 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                   children: [
                     TextField(
                       controller: titleCtrl,
-                      decoration:
-                          const InputDecoration(labelText: 'اسم البطولة'),
+                      decoration: const InputDecoration(
+                        labelText: 'اسم البطولة',
+                      ),
                     ),
                     const SizedBox(height: 10),
-                    const Text('السعة القصوى (تصفيات):',
-                        style: TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 12)),
+                    const Text(
+                      'السعة القصوى (تصفيات):',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
                       children: capacities
-                          .map((c) => ChoiceChip(
-                                label: Text('$c'),
-                                selected: selectedCap == c,
-                                onSelected: (_) => setS(() => selectedCap = c),
-                              ))
+                          .map(
+                            (c) => ChoiceChip(
+                              label: Text('$c'),
+                              selected: selectedCap == c,
+                              onSelected: (_) => setS(() => selectedCap = c),
+                            ),
+                          )
                           .toList(),
                     ),
                     const SizedBox(height: 10),
@@ -248,7 +297,8 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                       decoration: const InputDecoration(labelText: 'المادة'),
                       items: subjects
                           .map(
-                              (s) => DropdownMenuItem(value: s, child: Text(s)))
+                            (s) => DropdownMenuItem(value: s, child: Text(s)),
+                          )
                           .toList(),
                       onChanged: (v) =>
                           setS(() => selectedSubj = v ?? 'شامل وزاري'),
@@ -257,10 +307,12 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                     DropdownButtonFormField<String>(
                       initialValue: selectedChapter,
                       decoration: const InputDecoration(
-                          labelText: 'الفصل الدراسي للامتحان'),
+                        labelText: 'الفصل الدراسي للامتحان',
+                      ),
                       items: chapters
                           .map(
-                              (c) => DropdownMenuItem(value: c, child: Text(c)))
+                            (c) => DropdownMenuItem(value: c, child: Text(c)),
+                          )
                           .toList(),
                       onChanged: (v) =>
                           setS(() => selectedChapter = v ?? 'كل الفصول'),
@@ -268,17 +320,19 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                     const SizedBox(height: 10),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.quiz_outlined),
-                      label: Text(loadingQs
-                          ? 'جاري التحميل...'
-                          : 'اختيار الأسئلة من البنك (${pickedIds.length} محدد)'),
+                      label: Text(
+                        loadingQs
+                            ? 'جاري التحميل...'
+                            : 'اختيار الأسئلة من البنك (${pickedIds.length} محدد)',
+                      ),
                       onPressed: () async {
                         setS(() => loadingQs = true);
                         try {
-                          final res =
-                              await QuizRepository.instance.royaleBankQuestions(
-                            subject: selectedSubj,
-                            chapter: selectedChapter,
-                          );
+                          final res = await QuizRepository.instance
+                              .royaleBankQuestions(
+                                subject: selectedSubj,
+                                chapter: selectedChapter,
+                              );
                           setS(() {
                             bankQs = (res['questions'] as List?) ?? [];
                             loadingQs = false;
@@ -305,12 +359,16 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                             return CheckboxListTile(
                               dense: true,
                               value: pickedIds.contains(qid),
-                              title: Text(q['t']?.toString() ?? '',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12)),
-                              subtitle: Text('${q['ch'] ?? ''}',
-                                  style: const TextStyle(fontSize: 10)),
+                              title: Text(
+                                q['t']?.toString() ?? '',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              subtitle: Text(
+                                '${q['ch'] ?? ''}',
+                                style: const TextStyle(fontSize: 10),
+                              ),
                               onChanged: (v) => setS(() {
                                 if (v == true) {
                                   pickedIds.add(qid);
@@ -329,8 +387,9 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('إلغاء')),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء'),
+              ),
               OutlinedButton(
                 onPressed: () async {
                   Navigator.pop(ctx);
@@ -423,21 +482,28 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
           title: Text(
             'الباتل رويال الوزاري',
             style: TextStyle(
-                color: colors.text, fontWeight: FontWeight.w800, fontSize: 17),
+              color: colors.text,
+              fontWeight: FontWeight.w800,
+              fontSize: 17,
+            ),
           ),
           iconTheme: IconThemeData(color: colors.text),
           actions: [
             IconButton(
-              icon: Icon(_isManager
-                  ? Icons.admin_panel_settings_rounded
-                  : Icons.lock_rounded),
+              icon: Icon(
+                _isManager
+                    ? Icons.admin_panel_settings_rounded
+                    : Icons.lock_rounded,
+              ),
               tooltip: _isManager
                   ? 'تجهيز وإدارة البطولة'
                   : 'مقفول للمدير والقائد فقط',
               onPressed: _isManager
                   ? _openManagerSetup
                   : () => showAppToast(
-                      context, 'أيقونة إنشاء البطولة مقفولة للمدير فقط 🔒'),
+                      context,
+                      'أيقونة إنشاء البطولة مقفولة للمدير فقط 🔒',
+                    ),
             ),
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
@@ -449,27 +515,47 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null && _room == null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.wifi_off_rounded,
-                              size: 42, color: colors.muted),
-                          const SizedBox(height: 12),
-                          Text(_error!,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: colors.muted)),
-                          const SizedBox(height: 16),
-                          ElevatedButton(
-                              onPressed: _loadActive,
-                              child: const Text('إعادة المحاولة')),
-                        ],
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.wifi_off_rounded,
+                        size: 42,
+                        color: colors.muted,
                       ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colors.muted),
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton(
+                        onPressed: _loadActive,
+                        child: const Text('إعادة المحاولة'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : _room == null && !_isManager
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('لا توجد معركة متاحة الآن'),
+                    TextButton.icon(
+                      onPressed: _loadActive,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('تحديث'),
                     ),
-                  )
-                : _buildBody(colors),
+                  ],
+                ),
+              )
+            : _buildBody(colors),
       ),
     );
   }
@@ -487,7 +573,8 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
     final totalRounds = (room['totalRounds'] as num?)?.toInt() ?? 6;
     final startsAt = (room['startsAt'] as num?)?.toInt() ?? 0;
     final roundEndsAt = (room['roundEndsAt'] as num?)?.toInt() ?? 0;
-    final topGovs = (room['topGovernorates'] as List?)
+    final topGovs =
+        (room['topGovernorates'] as List?)
             ?.whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList() ??
@@ -510,28 +597,30 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
               Row(
                 children: [
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: status == 'live'
                           ? colors.danger.withValues(alpha: 0.14)
                           : status == 'finished'
-                              ? colors.success.withValues(alpha: 0.14)
-                              : colors.primarySoft,
+                          ? colors.success.withValues(alpha: 0.14)
+                          : colors.primarySoft,
                       borderRadius: BorderRadius.circular(99),
                     ),
                     child: Text(
                       status == 'live'
                           ? 'مباشر الآن · الجولة ${roundIndex + 1}/$totalRounds'
                           : status == 'finished'
-                              ? 'انتهت المعركة'
-                              : 'غرفة الانتظار',
+                          ? 'انتهت المعركة'
+                          : 'غرفة الانتظار',
                       style: TextStyle(
                         color: status == 'live'
                             ? colors.danger
                             : status == 'finished'
-                                ? colors.success
-                                : colors.primary,
+                            ? colors.success
+                            : colors.primary,
                         fontWeight: FontWeight.w800,
                         fontSize: 12,
                       ),
@@ -543,9 +632,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                         ? 'الناجون: $aliveCount / $playerCount'
                         : 'المقعد: $playerCount / $maxPlayers',
                     style: TextStyle(
-                        color: colors.text,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13),
+                      color: colors.text,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),
@@ -553,9 +643,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
               Text(
                 (room['title'] ?? 'الباتل رويال الوزاري').toString(),
                 style: TextStyle(
-                    color: colors.text,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17),
+                  color: colors.text,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -567,9 +658,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                 Text(
                   room['stageLabel'].toString(),
                   style: TextStyle(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12),
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
                 ),
               ],
               if (status == 'draft') ...[
@@ -591,9 +683,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                               ? 'البطولة مقفولة الآن أثناء التجهيز — اضغط فتح للطلاب عند الجاهزية'
                               : 'البطولة مقفولة حالياً حتى يكمل المدير تجهيز الفصل والأسئلة ويفتحها للطلاب',
                           style: TextStyle(
-                              color: colors.text,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700),
+                            color: colors.text,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
@@ -616,11 +709,16 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                        backgroundColor: colors.danger),
-                    icon: const Icon(Icons.play_arrow_rounded,
-                        color: Colors.white),
-                    label: const Text('بدء المعركة والتصفيات الآن 🚀',
-                        style: TextStyle(color: Colors.white)),
+                      backgroundColor: colors.danger,
+                    ),
+                    icon: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: Colors.white,
+                    ),
+                    label: const Text(
+                      'بدء المعركة والتصفيات الآن 🚀',
+                      style: TextStyle(color: Colors.white),
+                    ),
                     onPressed: _startBattleNow,
                   ),
                 ),
@@ -628,13 +726,23 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  _statPill(
-                    colors,
-                    status == 'live' ? 'وقت الجولة' : 'البدء خلال',
-                    status == 'live'
-                        ? _formatRemaining(roundEndsAt)
-                        : _formatRemaining(startsAt),
-                  ),
+                  if (status == 'lobby')
+                    ValueListenableBuilder<int>(
+                      valueListenable: _lobbyTick,
+                      builder: (_, tick, child) => _statPill(
+                        colors,
+                        'البدء خلال',
+                        _formatRemaining(startsAt),
+                      ),
+                    )
+                  else
+                    _statPill(
+                      colors,
+                      status == 'live' ? 'وقت الجولة' : 'البدء خلال',
+                      _formatRemaining(
+                        status == 'live' ? roundEndsAt : startsAt,
+                      ),
+                    ),
                   const SizedBox(width: 10),
                   _statPill(colors, 'نقاطك', '$score'),
                   const SizedBox(width: 10),
@@ -644,8 +752,8 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                     !joined
                         ? 'لم تنضم'
                         : alive
-                            ? 'ناجٍ 🔥'
-                            : 'مشاهد 👀',
+                        ? 'ناجٍ 🔥'
+                        : 'مشاهد 👀',
                   ),
                 ],
               ),
@@ -660,22 +768,25 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
           const Text('الاتصال ضعيف • نحاول استعادة التزامن تلقائياً'),
         if (status == 'live') ...[
           LinearProgressIndicator(
-              value: ((roundEndsAt - _nowMs) /
-                      (((room['roundSecs'] ?? 20) as num) * 1000))
-                  .clamp(0.0, 1.0)
-                  .toDouble()),
+            value:
+                ((roundEndsAt - _nowMs) /
+                        (((room['roundSecs'] ?? 20) as num) * 1000))
+                    .clamp(0.0, 1.0)
+                    .toDouble(),
+          ),
           const SizedBox(height: 8),
           if (_nowMs >= roundEndsAt && room['nextPreview'] != null)
             _buildLiveQuestionCard(
-                colors,
-                {
-                  ...room,
-                  'question': room['nextPreview'],
-                  'answeredCurrentRound': true
-                },
-                joined,
-                alive,
-                roundIndex + 1)
+              colors,
+              {
+                ...room,
+                'question': room['nextPreview'],
+                'answeredCurrentRound': true,
+              },
+              joined,
+              alive,
+              roundIndex + 1,
+            )
           else
             _buildLiveQuestionCard(colors, room, joined, alive, roundIndex),
           if (_nowMs >= roundEndsAt)
@@ -704,18 +815,25 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
             children: [
               Text(label, style: TextStyle(color: colors.muted, fontSize: 11)),
               const SizedBox(height: 4),
-              Text(value,
-                  style: TextStyle(
-                      color: colors.text,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13)),
+              Text(
+                value,
+                style: TextStyle(
+                  color: colors.text,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                ),
+              ),
             ],
           ),
         ),
       );
 
   Widget _buildLobbyCard(
-      AppThemeColors colors, bool joined, int playerCount, int maxPlayers) {
+    AppThemeColors colors,
+    bool joined,
+    int playerCount,
+    int maxPlayers,
+  ) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -732,9 +850,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                 ? 'أنت جاهز في قاعة الانتظار!'
                 : 'احجز مقعدك في معركة الـ $maxPlayers طالب',
             style: TextStyle(
-                color: colors.text,
-                fontWeight: FontWeight.w800,
-                fontSize: 15.5),
+              color: colors.text,
+              fontWeight: FontWeight.w800,
+              fontSize: 15.5,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 6),
@@ -746,21 +865,22 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: joined || _joining ? null : _join,
-            icon: Icon(joined
-                ? Icons.check_circle_outline_rounded
-                : Icons.bolt_rounded),
+            icon: Icon(
+              joined ? Icons.check_circle_outline_rounded : Icons.bolt_rounded,
+            ),
             label: Text(
               _joining
                   ? 'جاري الحجز...'
                   : joined
-                      ? 'تم حجز المقعد ($playerCount/$maxPlayers)'
-                      : 'انضم للمعركة الآن',
+                  ? 'تم حجز المقعد ($playerCount/$maxPlayers)'
+                  : 'انضم للمعركة الآن',
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
             ),
             style: ElevatedButton.styleFrom(
               minimumSize: const Size(double.infinity, 48),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
         ],
@@ -785,15 +905,19 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
           border: Border.all(color: colors.border),
         ),
         child: Center(
-          child: Text('جاري تحضير سؤال الجولة...',
-              style: TextStyle(color: colors.muted)),
+          child: Text(
+            'جاري تحضير سؤال الجولة...',
+            style: TextStyle(color: colors.muted),
+          ),
         ),
       );
     }
 
-    final opts = (q['opts'] as List?)?.map((e) => e.toString()).toList() ??
+    final opts =
+        (q['opts'] as List?)?.map((e) => e.toString()).toList() ??
         const <String>[];
-    final answered = room['answeredCurrentRound'] == true ||
+    final answered =
+        room['answeredCurrentRound'] == true ||
         _lastFeedbackRound == roundIndex;
     final fb = _lastFeedbackRound == roundIndex ? _lastFeedback : null;
 
@@ -813,18 +937,20 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
               child: Text(
                 '${q['subject']} · ${q['ch'] ?? ''}',
                 style: TextStyle(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12),
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
               ),
             ),
           Text(
             (q['t'] ?? '').toString(),
             style: TextStyle(
-                color: colors.text,
-                fontWeight: FontWeight.w800,
-                fontSize: 15.5,
-                height: 1.5),
+              color: colors.text,
+              fontWeight: FontWeight.w800,
+              fontSize: 15.5,
+              height: 1.5,
+            ),
           ),
           const SizedBox(height: 14),
           ...List.generate(opts.length, (i) {
@@ -849,7 +975,8 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
               padding: const EdgeInsets.only(bottom: 10),
               child: InkWell(
                 borderRadius: BorderRadius.circular(14),
-                onTap: (!joined ||
+                onTap:
+                    (!joined ||
                         !alive ||
                         answered ||
                         _answering ||
@@ -858,8 +985,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                     : () => _submitAnswer(i),
                 child: Container(
                   width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
                   decoration: BoxDecoration(
                     color: bgCol,
                     borderRadius: BorderRadius.circular(14),
@@ -868,9 +997,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                   child: Text(
                     opts[i],
                     style: TextStyle(
-                        color: colors.text,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14),
+                      color: colors.text,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
               ),
@@ -905,7 +1035,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                     Text(
                       fb['exp'].toString(),
                       style: TextStyle(
-                          color: colors.text, fontSize: 12.5, height: 1.45),
+                        color: colors.text,
+                        fontSize: 12.5,
+                        height: 1.45,
+                      ),
                     ),
                   ],
                 ],
@@ -922,9 +1055,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
             Text(
               'تم إقصاؤك — تتابع الآن صمود بقية المحافظات كمشاهد 👀',
               style: TextStyle(
-                  color: colors.danger,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12.5),
+                color: colors.danger,
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+              ),
             ),
           ],
         ],
@@ -933,7 +1067,8 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
   }
 
   Widget _buildFinishedCard(AppThemeColors colors, Map<String, dynamic> room) {
-    final winners = (room['winners'] as List?)
+    final winners =
+        (room['winners'] as List?)
             ?.whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList() ??
@@ -955,9 +1090,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
               Text(
                 'منصة أبطال المعركة',
                 style: TextStyle(
-                    color: colors.text,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16),
+                  color: colors.text,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
               ),
             ],
           ),
@@ -971,8 +1107,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: colors.bg,
                     borderRadius: BorderRadius.circular(12),
@@ -980,31 +1118,42 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                   ),
                   child: Row(
                     children: [
-                      Text('#${i + 1}',
-                          style: TextStyle(
-                              color: colors.primary,
-                              fontWeight: FontWeight.w900)),
+                      Text(
+                        '#${i + 1}',
+                        style: TextStyle(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text((w['name'] ?? '').toString(),
-                                style: TextStyle(
-                                    color: colors.text,
-                                    fontWeight: FontWeight.w700)),
+                            Text(
+                              (w['name'] ?? '').toString(),
+                              style: TextStyle(
+                                color: colors.text,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                             Text(
                               '${w['prov'] ?? 'العراق'}${(w['dream'] ?? '').toString().isNotEmpty ? ' · حلم: ${w['dream']}' : ''}',
                               style: TextStyle(
-                                  color: colors.muted, fontSize: 11.5),
+                                color: colors.muted,
+                                fontSize: 11.5,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      Text('${w['score'] ?? 0} نقطة',
-                          style: TextStyle(
-                              color: colors.success,
-                              fontWeight: FontWeight.w800)),
+                      Text(
+                        '${w['score'] ?? 0} نقطة',
+                        style: TextStyle(
+                          color: colors.success,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1016,7 +1165,9 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
   }
 
   Widget _buildGovernorateWarCard(
-      AppThemeColors colors, List<Map<String, dynamic>> topGovs) {
+    AppThemeColors colors,
+    List<Map<String, dynamic>> topGovs,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1034,9 +1185,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
               Text(
                 'حرب المحافظات المباشرة',
                 style: TextStyle(
-                    color: colors.text,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14.5),
+                  color: colors.text,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14.5,
+                ),
               ),
             ],
           ),
@@ -1050,17 +1202,22 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                 children: [
                   SizedBox(
                     width: 24,
-                    child: Text('${idx + 1}.',
-                        style: TextStyle(
-                            color: colors.muted, fontWeight: FontWeight.w700)),
+                    child: Text(
+                      '${idx + 1}.',
+                      style: TextStyle(
+                        color: colors.muted,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   Expanded(
                     child: Text(
                       (g['prov'] ?? 'العراق').toString(),
                       style: TextStyle(
-                          color: colors.text,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13.5),
+                        color: colors.text,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
                     ),
                   ),
                   Text(
@@ -1071,9 +1228,10 @@ class _BattleRoyaleScreenState extends State<BattleRoyaleScreen> {
                   Text(
                     '${g['points'] ?? 0} ن',
                     style: TextStyle(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13),
+                      color: colors.primary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),

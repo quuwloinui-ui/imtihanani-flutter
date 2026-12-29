@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/utils/app_log.dart';
 import 'secure_storage.dart';
 
@@ -20,12 +22,14 @@ class PrefsStorage {
   static String getString(String key) => _prefs?.getString(key) ?? '';
 
   static Future<void> setString(String key, String value) async {
-    await init();
-    if (value.isEmpty) {
-      await _prefs?.remove(key);
-    } else {
-      await _prefs?.setString(key, value);
-    }
+    await saveString(key, value);
+  }
+
+  static Future<bool> saveString(String key, String value) async {
+    if (_prefs == null) await init();
+    final prefs = _prefs;
+    if (prefs == null) return false;
+    return value.isEmpty ? prefs.remove(key) : prefs.setString(key, value);
   }
 
   static String getDeviceId() {
@@ -57,7 +61,9 @@ class PrefsStorage {
 
   static Future<void> setQuickPhrases(List<String> list) async {
     await setString(
-        'qc', list.isEmpty ? '' : jsonEncode(list.take(12).toList()));
+      'qc',
+      list.isEmpty ? '' : jsonEncode(list.take(12).toList()),
+    );
   }
 
   static int getNewsSeen() => int.tryParse(getString('nwSeen')) ?? 0;
@@ -69,8 +75,9 @@ class PrefsStorage {
       if (raw.isEmpty) return {};
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
-        return decoded
-            .map((k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0));
+        return decoded.map(
+          (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+        );
       }
     } catch (e, st) {
       AppLog.error('prefs_storage', e, st);

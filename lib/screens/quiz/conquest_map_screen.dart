@@ -1,6 +1,12 @@
+import '../../core/utils/page_activity.dart';
+import 'iraq_map_data.dart';
+
 import 'package:material_ui/material_ui.dart';
+
 import 'dart:async';
+
 import 'package:provider/provider.dart';
+
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
@@ -47,7 +53,7 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
     super.initState();
     _load();
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      if (!mounted || !pageInForeground(context)) return;
       final window = _conquest?['window'];
       if (window == null) return;
       final remaining = (window[window['open'] ? 'end' : 'next'] as int) - _now;
@@ -57,28 +63,34 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
           _clock.tick % 5 == 0) {
         _load();
       } else {
-        setState(() {});
+        _seconds.value++;
       }
     });
   }
 
+  final _seconds = ValueNotifier(0);
+  bool _fetching = false;
   late final Timer _clock;
   int _offset = 0;
   int get _now => DateTime.now().millisecondsSinceEpoch + _offset;
   @override
   void dispose() {
     _clock.cancel();
+    _seconds.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    if (_fetching) return;
+    _fetching = true;
     if (_conquest == null) setState(() => _loading = true);
     try {
       final res = await QuizRepository.instance.conquestMap();
       if (!mounted) return;
       setState(() {
         _conquest = res['conquest'] as Map<String, dynamic>?;
-        _offset = (_conquest?['window']?['now'] ??
+        _offset =
+            (_conquest?['window']?['now'] ??
                 DateTime.now().millisecondsSinceEpoch) -
             DateTime.now().millisecondsSinceEpoch;
         _loading = false;
@@ -90,6 +102,8 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
         _loading = false;
         _error = e.toString();
       });
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -97,11 +111,21 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
       _provColors[prov] ?? const Color(0xFF64748B);
 
   Future<void> _openTerritorySheet(
-      AppThemeColors colors, Map<String, dynamic> ter, bool isManager) async {
+    AppThemeColors colors,
+    Map<String, dynamic> ter,
+    bool isManager,
+  ) async {
     final prov = (ter['prov'] ?? '').toString();
     final controllerProv = (ter['controllerProv'] ?? prov).toString();
     final inv = ter['activeInvasion'] as Map<String, dynamic>?;
-    final myProv = context.read<AuthProvider>().user?.prov ?? '';
+    final user = context.read<AuthProvider>().user;
+    final myProv = user?.prov.trim() ?? '';
+    final isStudent = user?.role == 'student';
+    final canLaunch =
+        isStudent &&
+        myProv.isNotEmpty &&
+        controllerProv != myProv &&
+        _conquest?['window']?['open'] == true;
 
     if (inv != null) {
       await _openBattleDialog(colors, inv, isManager);
@@ -115,57 +139,69 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
         builder: (ctx, setDlg) => Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            title: Text('محافظة $prov 🗺️'),
+            title: Text('محافظة $prov'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('السيطرة الحالية: $controllerProv',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  'السيطرة الحالية: $controllerProv',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
                 const SizedBox(height: 10),
-                if (controllerProv != myProv &&
-                    _conquest?['window']?['open'] == true &&
-                    myProv.isNotEmpty)
+                if (canLaunch)
                   DropdownButtonFormField<String>(
                     initialValue: pickedSubj,
-                    decoration:
-                        const InputDecoration(labelText: 'مادة الغزو العلمي'),
-                    items: const [
-                      'الفيزياء',
-                      'الكيمياء',
-                      'الأحياء',
-                      'الرياضيات',
-                      'شامل وزاري',
-                    ]
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                        .toList(),
+                    decoration: const InputDecoration(
+                      labelText: 'مادة الغزو العلمي',
+                    ),
+                    items:
+                        const [
+                              'الفيزياء',
+                              'الكيمياء',
+                              'الأحياء',
+                              'الرياضيات',
+                              'شامل وزاري',
+                            ]
+                            .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)),
+                            )
+                            .toList(),
                     onChanged: (v) {
                       if (v != null) setDlg(() => pickedSubj = v);
                     },
                   )
                 else
-                  const Text('محافظتك تسيطر على هذه الأرض بأمان 🛡️'),
+                  Text(
+                    !isStudent
+                        ? 'متابعة الخريطة متاحة للإدارة.'
+                        : myProv.isEmpty
+                        ? 'حدّد محافظتك في حسابك للمشاركة.'
+                        : controllerProv == myProv
+                        ? 'محافظتك تسيطر على هذه الأرض بأمان'
+                        : 'الغارة مغلقة الآن. يمكنك المشاركة في الغارة المقبلة.',
+                  ),
               ],
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('إغلاق')),
-              if (controllerProv != myProv &&
-                  _conquest?['window']?['open'] == true &&
-                  myProv.isNotEmpty)
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('إغلاق'),
+              ),
+              if (canLaunch)
                 ElevatedButton.icon(
                   onPressed: () => Navigator.pop(ctx, true),
                   icon: const Icon(Icons.flash_on_rounded, size: 18),
                   label: Text(
-                      prov == myProv ? 'استرجاع محافظتي' : 'إعلان غزو علمي ⚔️'),
+                    prov == myProv ? 'استرجاع محافظتي' : 'إعلان غزو علمي',
+                  ),
                 ),
             ],
           ),
         ),
       ),
     );
-    if (ok != true || _busy) return;
+    if (!mounted || ok != true || _busy) return;
     setState(() => _busy = true);
     try {
       final res = await QuizRepository.instance.launchConquest(
@@ -178,7 +214,7 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
         _conquest = res['conquest'] as Map<String, dynamic>? ?? _conquest;
         _busy = false;
       });
-      showAppToast(context, '🚨 تم إعلان الغزو العلمي على $prov!');
+      showAppToast(context, 'تم إعلان الغزو العلمي على $prov!');
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -187,12 +223,17 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
   }
 
   Future<void> _openBattleDialog(
-      AppThemeColors colors, Map<String, dynamic> inv, bool isManager) async {
-    final qs = (inv['questions'] as List?)
-            ?.whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList() ??
-        const [];
+    AppThemeColors colors,
+    Map<String, dynamic> inv,
+    bool isManager,
+  ) async {
+    final qs = context.read<AuthProvider>().user?.role != 'student'
+        ? const <Map<String, dynamic>>[]
+        : (inv['questions'] as List?)
+                  ?.whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList() ??
+              const [];
     final Map<String, dynamic> answers = {};
     final alreadyFought = inv['alreadyFought'] == true;
 
@@ -215,33 +256,41 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  '⚔️ معركة ${inv['targetProv']} (${inv['subject']})',
+                  'معركة ${inv['targetProv']} (${inv['subject']})',
                   style: TextStyle(
-                      color: colors.text,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16),
+                    color: colors.text,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '${inv['attackerProv']}: ${inv['attackerScore']} ن  🆚  ${inv['targetProv']}: ${inv['defenderScore']} ن',
+                  '${inv['attackerProv']}: ${inv['attackerScore']} ن  •  ${inv['targetProv']}: ${inv['defenderScore']} ن',
                   style: TextStyle(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14),
+                    color: colors.primary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 if (qs.isEmpty)
                   const Text(
-                      'يمكنك متابعة النتيجة. المشاركة مقتصرة على طلاب المحافظتين.')
+                    'يمكنك متابعة النتيجة. المشاركة مقتصرة على طلاب المحافظتين.',
+                  )
                 else if (alreadyFought)
-                  Text('لقد قاتلت في هذه المعركة بالفعل ✅',
-                      style: TextStyle(
-                          color: colors.success, fontWeight: FontWeight.w700))
+                  Text(
+                    'لقد قاتلت في هذه المعركة بالفعل',
+                    style: TextStyle(
+                      color: colors.success,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
                 else ...[
                   ...qs.map((q) {
                     final qid = q['id'].toString();
                     final type = (q['type'] ?? 'mcq').toString();
-                    final opts = (q['opts'] as List?)
+                    final opts =
+                        (q['opts'] as List?)
                             ?.map((e) => e.toString())
                             .toList() ??
                         const [];
@@ -250,17 +299,21 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text((q['t'] ?? '').toString(),
-                              style: TextStyle(
-                                  color: colors.text,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13.5)),
+                          Text(
+                            (q['t'] ?? '').toString(),
+                            style: TextStyle(
+                              color: colors.text,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                            ),
+                          ),
                           const SizedBox(height: 6),
-                          if (type == 'written')
+                          if (type == 'written' || type == 'fill')
                             TextField(
                               onChanged: (v) => answers[qid] = v,
                               decoration: const InputDecoration(
-                                  hintText: 'اكتب الجواب...'),
+                                hintText: 'اكتب الجواب...',
+                              ),
                             )
                           else
                             ...List.generate(opts.length, (i) {
@@ -272,20 +325,27 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
                                   child: Container(
                                     width: double.infinity,
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 9),
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: picked
                                           ? colors.primarySoft
                                           : colors.bg,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
-                                          color: picked
-                                              ? colors.primary
-                                              : colors.border),
+                                        color: picked
+                                            ? colors.primary
+                                            : colors.border,
+                                      ),
                                     ),
-                                    child: Text(opts[i],
-                                        style: TextStyle(
-                                            color: colors.text, fontSize: 13)),
+                                    child: Text(
+                                      opts[i],
+                                      style: TextStyle(
+                                        color: colors.text,
+                                        fontSize: 13,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               );
@@ -302,8 +362,9 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
                             await _submitFight(inv['id'].toString(), answers);
                           },
                     style: ElevatedButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 46)),
-                    child: const Text('إرسال نقاط القتال ⚔️'),
+                      minimumSize: const Size(double.infinity, 46),
+                    ),
+                    child: const Text('إرسال نقاط القتال'),
                   ),
                 ],
                 if (isManager) ...[
@@ -327,7 +388,9 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
   }
 
   Future<void> _submitFight(
-      String invasionId, Map<String, dynamic> answers) async {
+    String invasionId,
+    Map<String, dynamic> answers,
+  ) async {
     setState(() => _busy = true);
     try {
       final prov = context.read<AuthProvider>().user?.prov ?? '';
@@ -341,7 +404,7 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
         _conquest = res['conquest'] as Map<String, dynamic>? ?? _conquest;
         _busy = false;
       });
-      showAppToast(context, 'أضفت ${res['score']} نقطة لمحافظتك! ⚔️');
+      showAppToast(context, 'أضفت ${res['score']} نقطة لمحافظتك!');
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -358,7 +421,7 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
         _conquest = res['conquest'] as Map<String, dynamic>? ?? _conquest;
         _busy = false;
       });
-      showAppToast(context, 'تم حسم المعركة وتحديث الخريطة! 🗺️');
+      showAppToast(context, 'تم حسم المعركة وتحديث الخريطة!');
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -370,7 +433,7 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
   Widget build(BuildContext context) {
     final colors = context.watch<ThemeProvider>().colors(context);
     final role = context.watch<AuthProvider>().user?.role ?? 'student';
-    final isManager = AppConstants.isManager(role);
+    final isManager = AppConstants.isAdmin(role);
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -379,11 +442,14 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
         appBar: AppBar(
           backgroundColor: colors.surface,
           elevation: 0,
-          title: Text('غزو خريطة العراق 🗺️⚔️',
-              style: TextStyle(
-                  color: colors.text,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 17)),
+          title: Text(
+            'غزو خريطة العراق',
+            style: TextStyle(
+              color: colors.text,
+              fontWeight: FontWeight.w800,
+              fontSize: 17,
+            ),
+          ),
           iconTheme: IconThemeData(color: colors.text),
           actions: [
             IconButton(
@@ -395,21 +461,24 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null && _conquest == null
-                ? Center(
-                    child: Text(_error!, style: TextStyle(color: colors.muted)))
-                : _buildBody(colors, isManager),
+            ? Center(
+                child: Text(_error!, style: TextStyle(color: colors.muted)),
+              )
+            : _buildBody(colors, isManager),
       ),
     );
   }
 
   Widget _buildBody(AppThemeColors colors, bool isManager) {
     final c = _conquest ?? const {};
-    final territories = (c['territories'] as List?)
+    final territories =
+        (c['territories'] as List?)
             ?.whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList() ??
         const [];
-    final dom = (c['dominanceLeaderboard'] as List?)
+    final dom =
+        (c['dominanceLeaderboard'] as List?)
             ?.whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList() ??
@@ -417,29 +486,48 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
     final top = dom.isNotEmpty ? dom.first : null;
     final w = c['window'];
     final open = w?['open'] == true;
-    final left = Duration(
-        milliseconds: ((w?[open ? 'end' : 'next'] ?? _now) - _now)
-            .clamp(0, 10800000)
-            .toInt());
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
-        Card(
-            child: Column(children: [
-          ListTile(
-              leading: Icon(open ? Icons.bolt : Icons.schedule,
-                  color: colors.primary),
-              title: Text(
-                  open ? 'الغارة جارية • شارك مع محافظتك' : 'الغارة المقبلة'),
-              subtitle: const Text('كل 3 ساعات • 30 دقيقة بتوقيت بغداد'),
-              trailing: Text(left.toString().split('.').first,
-                  textDirection: TextDirection.ltr)),
-          LinearProgressIndicator(
-              value: 1 -
-                  left.inSeconds /
-                      (open ? 1800 : 9000).clamp(left.inSeconds, 10800)),
-        ])),
+        ValueListenableBuilder<int>(
+          valueListenable: _seconds,
+          builder: (context, _, child) {
+            final left = Duration(
+              milliseconds: ((w?[open ? 'end' : 'next'] ?? _now) - _now)
+                  .clamp(0, 10800000)
+                  .toInt(),
+            );
+
+            return Card(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      open ? Icons.bolt : Icons.schedule,
+                      color: colors.primary,
+                    ),
+                    title: Text(
+                      open
+                          ? 'الغارة جارية • شارك مع محافظتك'
+                          : 'الغارة المقبلة',
+                    ),
+                    subtitle: const Text('كل 3 ساعات • 30 دقيقة بتوقيت بغداد'),
+                    trailing: Text(
+                      left.toString().split('.').first,
+                      textDirection: TextDirection.ltr,
+                    ),
+                  ),
+                  LinearProgressIndicator(
+                    value:
+                        1 -
+                        left.inSeconds /
+                            (open ? 1800 : 9000).clamp(left.inSeconds, 10800),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -457,12 +545,13 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
                   children: [
                     Text(
                       top != null
-                          ? 'الأكثر سيطرة: ${top['prov']} (${top['controlled']} محافظات) 👑'
+                          ? 'الأكثر سيطرة: ${top['prov']} (${top['controlled']} محافظات)'
                           : 'خريطة الـ 18 محافظة',
                       style: TextStyle(
-                          color: colors.text,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14),
+                        color: colors.text,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
                     ),
                     Text(
                       'معارك نشطة الآن: ${c['activeInvasionCount'] ?? 0} · اضغط على أي محافظة للغزو أو الدفاع',
@@ -485,48 +574,59 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('خريطة العراق • كبّر بإصبعين واضغط للمشاركة',
-                  style: TextStyle(
-                      color: colors.text,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5)),
+              Text(
+                'خريطة العراق • كبّر بإصبعين واضغط للمشاركة',
+                style: TextStyle(
+                  color: colors.text,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                ),
+              ),
               const SizedBox(height: 10),
               Directionality(
                 textDirection: TextDirection.ltr,
                 child: AspectRatio(
-                  aspectRatio: 0.92,
+                  aspectRatio: iraqMapAspect,
                   child: LayoutBuilder(
                     builder: (ctx, box) {
                       final size = Size(box.maxWidth, box.maxHeight);
+                      if (_mapSize != size) {
+                        _mapSize = size;
+                        _map = IraqMapGeometry(size);
+                      }
+                      final geometry = _map!;
                       return InteractiveViewer(
-                          maxScale: 4,
-                          child: GestureDetector(
-                            onTapUp: (details) {
-                              final hitProv =
-                                  _hitTestProv(details.localPosition, size);
-                              if (hitProv != null) {
-                                final ter = territories
-                                    .cast<Map<String, dynamic>?>()
-                                    .firstWhere(
-                                      (t) => t?['prov'] == hitProv,
-                                      orElse: () => null,
-                                    );
-                                if (ter != null) {
-                                  _openTerritorySheet(colors, ter, isManager);
-                                }
+                        maxScale: 4,
+                        child: GestureDetector(
+                          onTapUp: (details) {
+                            final hitProv = geometry.provinceAt(
+                              details.localPosition,
+                            );
+                            if (hitProv != null) {
+                              final ter = territories
+                                  .cast<Map<String, dynamic>?>()
+                                  .firstWhere(
+                                    (t) => t?['prov'] == hitProv,
+                                    orElse: () => null,
+                                  );
+                              if (ter != null) {
+                                _openTerritorySheet(colors, ter, isManager);
                               }
-                            },
-                            child: CustomPaint(
-                              size: size,
-                              painter: _IraqMapPainter(
-                                territories: territories,
-                                colorForProv: _colorForProv,
-                                textColor: colors.text,
-                                dangerColor: colors.danger,
-                                surfaceColor: colors.surface,
-                              ),
+                            }
+                          },
+                          child: CustomPaint(
+                            size: size,
+                            painter: _IraqMapPainter(
+                              geometry: geometry,
+                              territories: territories,
+                              colorForProv: _colorForProv,
+                              textColor: colors.text,
+                              dangerColor: colors.danger,
+                              surfaceColor: colors.surface,
                             ),
-                          ));
+                          ),
+                        ),
+                      );
                     },
                   ),
                 ),
@@ -548,8 +648,10 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
               onTap: () => _openTerritorySheet(colors, ter, isManager),
               borderRadius: BorderRadius.circular(12),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
@@ -557,14 +659,15 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
                 ),
                 child: Text(
                   atk
-                      ? '$prov 🚨'
+                      ? '$prov • هجوم'
                       : occ
-                          ? '$prov ← $ctrl ⚔️'
-                          : prov,
+                      ? '$prov ← $ctrl'
+                      : prov,
                   style: TextStyle(
-                      color: atk ? colors.danger : colors.text,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12),
+                    color: atk ? colors.danger : colors.text,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             );
@@ -574,159 +677,14 @@ class _ConquestMapScreenState extends State<ConquestMapScreen> {
     );
   }
 
-  static const Map<String, List<Offset>> _iraqPolygons = {
-    'دهوك': [
-      Offset(0.26, 0.04),
-      Offset(0.42, 0.03),
-      Offset(0.44, 0.11),
-      Offset(0.30, 0.13),
-      Offset(0.24, 0.09),
-    ],
-    'أربيل': [
-      Offset(0.42, 0.03),
-      Offset(0.57, 0.06),
-      Offset(0.58, 0.18),
-      Offset(0.48, 0.21),
-      Offset(0.44, 0.11),
-    ],
-    'السليمانية': [
-      Offset(0.57, 0.06),
-      Offset(0.69, 0.14),
-      Offset(0.72, 0.27),
-      Offset(0.60, 0.29),
-      Offset(0.58, 0.18),
-    ],
-    'نينوى': [
-      Offset(0.17, 0.13),
-      Offset(0.30, 0.13),
-      Offset(0.44, 0.11),
-      Offset(0.48, 0.21),
-      Offset(0.40, 0.29),
-      Offset(0.22, 0.30),
-      Offset(0.14, 0.23),
-    ],
-    'كركوك': [
-      Offset(0.48, 0.21),
-      Offset(0.58, 0.18),
-      Offset(0.60, 0.29),
-      Offset(0.52, 0.33),
-      Offset(0.44, 0.28),
-    ],
-    'صلاح الدين': [
-      Offset(0.40, 0.29),
-      Offset(0.52, 0.33),
-      Offset(0.56, 0.44),
-      Offset(0.44, 0.46),
-      Offset(0.37, 0.38),
-    ],
-    'ديالى': [
-      Offset(0.60, 0.29),
-      Offset(0.72, 0.27),
-      Offset(0.74, 0.44),
-      Offset(0.63, 0.50),
-      Offset(0.56, 0.44),
-      Offset(0.52, 0.33),
-    ],
-    'الأنبار': [
-      Offset(0.14, 0.23),
-      Offset(0.22, 0.30),
-      Offset(0.40, 0.29),
-      Offset(0.37, 0.38),
-      Offset(0.44, 0.46),
-      Offset(0.46, 0.57),
-      Offset(0.34, 0.64),
-      Offset(0.06, 0.52),
-      Offset(0.04, 0.39),
-    ],
-    'بغداد': [
-      Offset(0.44, 0.46),
-      Offset(0.56, 0.44),
-      Offset(0.58, 0.54),
-      Offset(0.46, 0.55),
-    ],
-    'واسط': [
-      Offset(0.58, 0.54),
-      Offset(0.63, 0.50),
-      Offset(0.76, 0.56),
-      Offset(0.74, 0.69),
-      Offset(0.60, 0.66),
-    ],
-    'بابل': [
-      Offset(0.46, 0.55),
-      Offset(0.58, 0.54),
-      Offset(0.60, 0.66),
-      Offset(0.49, 0.66),
-    ],
-    'كربلاء': [
-      Offset(0.34, 0.64),
-      Offset(0.46, 0.55),
-      Offset(0.49, 0.66),
-      Offset(0.39, 0.69),
-    ],
-    'النجف': [
-      Offset(0.34, 0.64),
-      Offset(0.39, 0.69),
-      Offset(0.50, 0.72),
-      Offset(0.46, 0.87),
-      Offset(0.28, 0.78),
-    ],
-    'القادسية': [
-      Offset(0.49, 0.66),
-      Offset(0.60, 0.66),
-      Offset(0.63, 0.76),
-      Offset(0.50, 0.76),
-    ],
-    'ميسان': [
-      Offset(0.74, 0.69),
-      Offset(0.85, 0.66),
-      Offset(0.88, 0.81),
-      Offset(0.75, 0.82),
-    ],
-    'ذي قار': [
-      Offset(0.60, 0.66),
-      Offset(0.74, 0.69),
-      Offset(0.75, 0.82),
-      Offset(0.62, 0.85),
-    ],
-    'المثنى': [
-      Offset(0.46, 0.87),
-      Offset(0.50, 0.76),
-      Offset(0.63, 0.76),
-      Offset(0.62, 0.85),
-      Offset(0.72, 0.94),
-      Offset(0.54, 0.96),
-    ],
-    'البصرة': [
-      Offset(0.75, 0.82),
-      Offset(0.88, 0.81),
-      Offset(0.94, 0.94),
-      Offset(0.78, 0.97),
-      Offset(0.72, 0.94),
-    ],
-  };
-
-  static Path _buildProvPath(List<Offset> pts, Size size) {
-    final path = Path();
-    if (pts.isEmpty) return path;
-    path.moveTo(pts.first.dx * size.width, pts.first.dy * size.height);
-    for (int i = 1; i < pts.length; i++) {
-      path.lineTo(pts[i].dx * size.width, pts[i].dy * size.height);
-    }
-    path.close();
-    return path;
-  }
-
-  String? _hitTestProv(Offset pos, Size size) {
-    for (final entry in _iraqPolygons.entries) {
-      final path = _buildProvPath(entry.value, size);
-      if (path.contains(pos)) return entry.key;
-    }
-    return null;
-  }
+  Size? _mapSize;
+  IraqMapGeometry? _map;
 }
 
 class _IraqMapPainter extends CustomPainter {
+  final IraqMapGeometry geometry;
   _IraqMapPainter({
+    required this.geometry,
     required this.territories,
     required this.colorForProv,
     required this.textColor,
@@ -746,16 +704,15 @@ class _IraqMapPainter extends CustomPainter {
       for (final t in territories) (t['prov'] ?? '').toString(): t,
     };
 
-    for (final entry in _ConquestMapScreenState._iraqPolygons.entries) {
+    for (final entry in geometry.paths.entries) {
       final prov = entry.key;
-      final pts = entry.value;
+      final path = entry.value;
       final ter = mapByProv[prov];
       final ctrlProv = (ter?['controllerProv'] ?? prov).toString();
       final underAttack = ter?['status'] == 'under_attack';
-      final occupied = ter?['isOccupied'] == true;
+
       final accent = colorForProv(ctrlProv);
 
-      final path = _ConquestMapScreenState._buildProvPath(pts, size);
       final fillPaint = Paint()
         ..color = accent.withValues(alpha: underAttack ? 0.45 : 0.28)
         ..style = PaintingStyle.fill;
@@ -766,36 +723,57 @@ class _IraqMapPainter extends CustomPainter {
         ..strokeWidth = underAttack ? 2.4 : 1.3
         ..style = PaintingStyle.stroke;
       canvas.drawPath(path, strokePaint);
-
-      // حساب مركز المضلع لوضع اسم المحافظة
-      double cx = 0, cy = 0;
-      for (final p in pts) {
-        cx += p.dx;
-        cy += p.dy;
-      }
-      cx = (cx / pts.length) * size.width;
-      cy = (cy / pts.length) * size.height;
-
-      final label = underAttack
-          ? '$prov 🚨'
-          : occupied
-              ? '$prov ⚔️'
-              : prov;
+    }
+    for (final entry in geometry.labels.entries) {
+      final prov = entry.key;
+      final point = entry.value;
+      final ter = mapByProv[prov];
+      final attack = ter?['status'] == 'under_attack';
+      final occupied = ter?['isOccupied'] == true;
       final tp = TextPainter(
         text: TextSpan(
-          text: label,
+          text: prov,
           style: TextStyle(
+            fontFamily: 'Cairo',
+            height: 1.25,
             color: textColor,
-            fontSize: 9.5,
+            fontSize: (size.width / 38).clamp(7.0, 12.0),
             fontWeight: FontWeight.w800,
           ),
         ),
         textDirection: TextDirection.rtl,
       )..layout();
-      tp.paint(canvas, Offset(cx - tp.width / 2, cy - tp.height / 2));
+      final bounds = Rect.fromCenter(
+        center: point,
+        width: tp.width + 5,
+        height: tp.height + 2,
+      );
+      final plate = RRect.fromRectAndRadius(bounds, const Radius.circular(5));
+      canvas.drawRRect(
+        plate,
+        Paint()..color = surfaceColor.withValues(alpha: .94),
+      );
+      if (attack || occupied) {
+        canvas.drawRRect(
+          plate,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.15
+            ..color = attack
+                ? dangerColor
+                : colorForProv(ter!['controllerProv'] ?? prov),
+        );
+      }
+      tp.paint(canvas, point - Offset(tp.width / 2, tp.height / 2));
+      tp.dispose();
     }
   }
 
   @override
-  bool shouldRepaint(covariant _IraqMapPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _IraqMapPainter oldDelegate) =>
+      oldDelegate.geometry != geometry ||
+      oldDelegate.territories != territories ||
+      oldDelegate.textColor != textColor ||
+      oldDelegate.dangerColor != dangerColor ||
+      oldDelegate.surfaceColor != surfaceColor;
 }

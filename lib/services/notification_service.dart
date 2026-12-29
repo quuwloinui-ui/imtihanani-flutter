@@ -66,7 +66,11 @@ class NotificationService {
     if (!categories.containsKey(type)) return;
     await PrefsStorage.setString(_muteKey(code, type), value ? '' : '1');
     if (_boundUserCode == code.toLowerCase()) {
-      await syncTopics('student', gids, report: true);
+      unawaited(
+        syncTopics('student', gids).catchError((Object e, StackTrace st) {
+          AppLog.error('notifications.background', e, st);
+        }),
+      );
     }
   }
 
@@ -160,8 +164,14 @@ class NotificationService {
     }
   }
 
+  final _seen = <String>{};
   void _handleForegroundMessage(RemoteMessage msg) {
     if (_boundUserCode == null) return;
+    final messageId = msg.messageId;
+    if (messageId != null) {
+      if (!_seen.add(messageId)) return;
+      if (_seen.length > 100) _seen.remove(_seen.first);
+    }
     final type = (msg.data['type'] ?? '').toString().trim();
     if (categories.containsKey(type) && !enabled(_boundUserCode ?? '', type)) {
       return;
@@ -297,7 +307,9 @@ class NotificationService {
         for (final type in categories.keys) 'students_$type',
       }) {
         if (!desired.contains(topic)) {
-          await FirebaseMessaging.instance.unsubscribeFromTopic(topic);
+          await FirebaseMessaging.instance
+              .unsubscribeFromTopic(topic)
+              .timeout(const Duration(seconds: 6));
           _subscribedTopics.remove(topic);
         }
       }
@@ -306,7 +318,9 @@ class NotificationService {
           if (topic.startsWith('students_conquest_')) {
             await PrefsStorage.setString('lastConquestTopic', topic);
           }
-          await FirebaseMessaging.instance.subscribeToTopic(topic);
+          await FirebaseMessaging.instance
+              .subscribeToTopic(topic)
+              .timeout(const Duration(seconds: 6));
           _subscribedTopics.add(topic);
         }
       }
@@ -350,6 +364,7 @@ class NotificationService {
   }
 
   Future<void> unbindUser() async {
+    _seen.clear();
     _boundUserCode = null;
     _pendingOpenData = null;
     final session = ++_session;
@@ -359,6 +374,7 @@ class NotificationService {
       await init();
       if (session != _session) return;
       await _localNotifications.cancelAll();
+      if (session != _session) return;
       await PrefsStorage.setString(_scheduledExamsKey, '');
     } catch (e, st) {
       AppLog.error('notification_service.unbind_local', e, st);
@@ -379,9 +395,12 @@ class NotificationService {
       await _topicQueue;
       if (session != _session) return;
       for (final topic in _subscribedTopics.toList()) {
-        await FirebaseMessaging.instance.unsubscribeFromTopic(topic);
+        if (session != _session) return;
+        await FirebaseMessaging.instance
+            .unsubscribeFromTopic(topic)
+            .timeout(const Duration(seconds: 6));
       }
-      _subscribedTopics.clear();
+      if (session == _session) _subscribedTopics.clear();
     } catch (e, st) {
       AppLog.error('notification_service.unbind_topics', e, st);
     }
@@ -440,7 +459,38 @@ class NotificationService {
   /// جدولة إشعارات النظام المنبثقة لبداية الامتحان، قبل نهايته بساعة، ونهايته، وصدور النتيجة
   static const _scheduledExamsKey = 'scheduled_exam_ids';
 
+  Future<void> _scheduleQueue = Future.value();
+  static Set<String> retainedIds(
+    Set<String> previous,
+    Set<String> incoming, {
+    required bool full,
+  }) => full ? incoming : {...previous, ...incoming};
   Future<void> syncExamNotifications({
+    required List<ExamModel> exams,
+    required Map<String, SubmissionModel> submissions,
+    required int nowMs,
+    bool full = true,
+  }) {
+    final generation = _session;
+    _scheduleQueue = _scheduleQueue
+        .then((_) async {
+          if (generation == _session) {
+            await _syncExamNotifications(
+              exams: exams,
+              submissions: submissions,
+              nowMs: nowMs,
+              full: full,
+            );
+          }
+        })
+        .catchError((Object e, StackTrace st) {
+          AppLog.error('notification_service.exam', e, st);
+        });
+    return _scheduleQueue;
+  }
+
+  Future<void> _syncExamNotifications({
+    required bool full,
     required List<ExamModel> exams,
     required Map<String, SubmissionModel> submissions,
     required int nowMs,
@@ -455,16 +505,34 @@ class NotificationService {
         .map((x) => x.trim())
         .where((x) => x.isNotEmpty)
         .toSet();
-    final currentIds = exams
+    final incoming = exams
+        .where(
+          (e) =>
+              !e.ended &&
+              e.start + e.mins * 60000 > nowMs &&
+              submissions[e.id]?.done != true &&
+              submissions[e.id]?.graded != true,
+        )
         .map((e) => e.id)
         .where((x) => x.isNotEmpty)
         .toSet();
+    final currentIds = retainedIds(prevIds, incoming, full: full);
+    if (!full) {
+      for (final exam in exams) {
+        if (!incoming.contains(exam.id)) currentIds.remove(exam.id);
+      }
+    }
     for (final staleId in prevIds.difference(currentIds)) {
+      if (session != _session) return;
       await _localNotifications.cancel(_idFor(staleId, 'start'));
       await _localNotifications.cancel(_idFor(staleId, '1h'));
       await _localNotifications.cancel(_idFor(staleId, 'end'));
     }
-    await PrefsStorage.setString(_scheduledExamsKey, currentIds.join(','));
+    if (session != _session) return;
+    if (prevRaw != currentIds.join(',')) {
+      await PrefsStorage.setString(_scheduledExamsKey, currentIds.join(','));
+    }
+    final graded = <ExamModel>[];
 
     for (final e in exams) {
       if (session != _session) return;
@@ -472,12 +540,7 @@ class NotificationService {
       final endMs = e.start + e.mins * 60000;
       final oneHourBeforeEndMs = endMs - 3600000;
 
-      if (e.ended) {
-        for (final kind in ['start', '1h', 'end']) {
-          if (session != _session) return;
-          await _localNotifications.cancel(_idFor(e.id, kind));
-        }
-      } else {
+      if (incoming.contains(e.id)) {
         // 1) بداية الامتحان
         await _scheduleAt(
           id: _idFor(e.id, 'start'),
@@ -516,19 +579,34 @@ class NotificationService {
         );
       }
       // 4) عند تصحيح الدرجة وعرض النتيجة
-      if (session == _session && sub != null && sub.graded) {
+      if (_boundUserCode != null &&
+          session == _session &&
+          sub != null &&
+          sub.graded) {
         final key = 'ntf_graded_${_boundUserCode}_${e.id}';
         if (PrefsStorage.getString(key) != '1') {
-          await PrefsStorage.setString(key, '1');
-          if (session != _session) return;
-          await showNow(
-            id: _idFor(e.id, 'graded'),
-            title: '🎉 صدرت درجتك في ${e.title}',
-            body: 'اضغط لمشاهدة ورقتك المصحّحة داخل التطبيق.',
-            payload: jsonEncode({'type': 'grade', 'examId': e.id}),
-          );
+          graded.add(e);
         }
       }
+    }
+    if (graded.isEmpty || session != _session) return;
+    final one = graded.length == 1;
+    await showNow(
+      id: _idFor(one ? graded.first.id : 'summary', 'graded'),
+      title: one
+          ? 'صدرت درجتك في ${graded.first.title}'
+          : 'لديك ${graded.length} نتائج مصحّحة',
+      body: one
+          ? 'اضغط لمشاهدة ورقتك المصحّحة داخل التطبيق.'
+          : 'افتح الامتحانات لمراجعة نتائجك.',
+      payload: jsonEncode({
+        'type': 'grade',
+        if (one) 'examId': graded.first.id,
+      }),
+    );
+    for (final e in graded) {
+      if (session != _session) return;
+      await PrefsStorage.setString('ntf_graded_${_boundUserCode}_${e.id}', '1');
     }
   }
 }

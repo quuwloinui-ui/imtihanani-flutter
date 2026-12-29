@@ -1,3 +1,4 @@
+import '../../../widgets/admin_contacts.dart';
 import '../../../core/config/app_config.dart';
 
 import 'package:flutter_svg/flutter_svg.dart';
@@ -242,6 +243,7 @@ class AccountView extends StatelessWidget {
                 ),
                 const Divider(indent: 68, endIndent: 16),
                 NotificationOptions(key: ValueKey(user.code), user: user),
+                if (!AppConfig.isPlayBuild) const AdminContacts(),
               ],
             ),
           ),

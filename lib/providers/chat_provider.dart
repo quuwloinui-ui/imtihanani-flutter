@@ -48,10 +48,22 @@ class ChatProvider extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  Map<String, int> unreadSnapshot() {
+    final seen = PrefsStorage.getChatSeen();
+    return {
+      'news': _newsUnread,
+      for (final item in _unreadRooms.entries)
+        if (item.value.n > (seen[item.key] ?? 0))
+          item.key: item.value.n - (seen[item.key] ?? 0),
+    };
+  }
+
   void _recomputeDmTotal() {
+    final seen = PrefsStorage.getChatSeen();
     var sum = 0;
-    for (final k in _unreadRooms.keys) {
-      sum += unreadOfRoom(k);
+    for (final entry in _unreadRooms.entries) {
+      final remaining = entry.value.n - (seen[entry.key] ?? 0);
+      if (remaining > 0) sum += remaining;
     }
     _dmUnreadTotal = sum;
   }
@@ -60,13 +72,27 @@ class ChatProvider extends ChangeNotifier {
     String role, {
     String? activeRoomId,
     bool inChatTab = false,
+    bool loadingNewsFeed = false,
   }) async {
-    _revision++;
+    final revision = ++_revision;
+    final previous = _unreadRooms;
+    final previousNews = _newsUnread;
+    final previousTotal = _dmUnreadTotal;
     await Future.wait([
-      _loadNewsBadge(role),
+      if (!loadingNewsFeed) _loadNewsBadge(role),
       _loadUnreadDms(role, activeRoomId: activeRoomId, inChatTab: inChatTab),
     ]);
-    if (!_disposed) notifyListeners();
+    if (_disposed || revision != _revision) return;
+    if (previousNews != _newsUnread ||
+        previousTotal != _dmUnreadTotal ||
+        previous.length != _unreadRooms.length ||
+        previous.entries.any(
+          (entry) =>
+              _unreadRooms[entry.key]?.n != entry.value.n ||
+              _unreadRooms[entry.key]?.at != entry.value.at,
+        )) {
+      notifyListeners();
+    }
   }
 
   Future<void> _loadNewsBadge(String role) async {
@@ -75,10 +101,10 @@ class ChatProvider extends ChangeNotifier {
       return;
     }
     try {
-      final seen = PrefsStorage.getNewsSeen();
       final revision = _revision;
       final res = await ChatRepository.instance.news();
       if (_disposed || revision != _revision) return;
+      final seen = PrefsStorage.getNewsSeen();
       final list = (res['news'] as List?) ?? [];
       _newsUnread = list
           .whereType<Map>()
@@ -115,10 +141,9 @@ class ChatProvider extends ChangeNotifier {
         });
       }
       _unreadRooms = map;
+      _recomputeDmTotal();
       if (inChatTab && activeRoomId != null && activeRoomId.startsWith('d_')) {
         await markRoomSeen(activeRoomId);
-      } else {
-        _recomputeDmTotal();
       }
     } catch (e, st) {
       AppLog.error('chat_provider', e, st);
@@ -130,6 +155,7 @@ class ChatProvider extends ChangeNotifier {
     if (maxAt > prev) {
       await PrefsStorage.setNewsSeen(maxAt);
     }
+    if (_newsUnread == 0) return;
     _newsUnread = 0;
     if (!_disposed) notifyListeners();
   }

@@ -155,3 +155,23 @@ test("Battle Royale: سعة 400-500 طالب + اختيار الفصل + قفل 
   assert.equal(started.status, 200);
   assert.equal(started.json.room.status, "live");
 });
+
+test("Simultaneous players can join and answer without losing a seat or resetting the battle",async()=>{
+  const {env,db}=makeApp();
+  const ids=["red","blue","green"];
+  for(const id of ids) seedStudent(db,id,id,"بغداد","طب");
+  const roomId="simultaneous";
+  db.seed("royale",roomId,{id:roomId,status:"lobby",players:[],startsAt:Date.now()+120000,roundSecs:20,maxPlayers:10,
+    qs:[{t:"س",type:"mcq",opts:["أ","ب"],ans:0},{t:"ص",type:"mcq",opts:["أ","ب"],ans:1}]});
+  const send=(code,path,fields={})=>call(worker,env,"student","POST","/api/royale/"+path,{roomId,...fields},{code});
+  for(const r of await Promise.all(ids.map(code=>send(code,"join"))))assert.equal(r.status,200);
+  const started=await call(worker,env,"owner","POST","/api/royale/start-now",{roomId});
+  assert.equal(started.json.room.playerCount,3);
+  assert.equal((await send("red","answer",{selectedIndex:99,roundIndex:0})).status,400);
+  for(const r of await Promise.all(ids.map(code=>send(code,"answer",{selectedIndex:0,roundIndex:0}))))assert.equal(r.status,200);
+  for(const code of ids){
+    const view=await call(worker,env,"student","GET","/api/royale/status?id="+roomId,undefined,{code});
+    assert.ok(view.json.room.score>0);
+  }
+  assert.equal((await call(worker,env,"owner","POST","/api/royale/start-now",{roomId})).status,409);
+});

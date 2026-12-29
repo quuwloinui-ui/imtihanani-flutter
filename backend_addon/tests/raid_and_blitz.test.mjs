@@ -267,3 +267,19 @@ test("Blitz correct then incorrect keep one fixed deadline and net zero",async()
  assert.equal(wrong.json.score,0);
  assert.equal(db.store.get("blitz/"+sessionId).endsAt,start.json.endsAt);
 });
+
+test("Simultaneous raid hits are accumulated and solved questions are per player",async()=>{
+  const worker=await loadWorker();
+  const {env,db}=makeApp();
+  for(const id of ["left","right"])seedStudent(db,id,id,"نينوى");
+  db.seed("raid","r",{id:"r",status:"active",bossHp:1000,bossMaxHp:1000,attackers:[],qs:[
+    {id:"a",type:"mcq",t:"س",opts:["أ","ب"],ans:0,pts:10},
+    {id:"b",type:"mcq",t:"ص",opts:["أ","ب"],ans:0,pts:10}
+  ]});
+  const hit=(code,questionId)=>call(worker,env,"student","POST","/api/raid/attack",{raidId:"r",questionId,answer:0},{code});
+  const [a,b]=await Promise.all([hit("left","a"),hit("right","b")]);
+  assert.equal(a.status,200);assert.equal(b.status,200);
+  const after=await hit("left","a");
+  assert.equal(after.json.raid.bossHp,1000-a.json.damage-b.json.damage);
+  assert.deepEqual(after.json.raid.questions.map(q=>q.solved),[true,false]);
+});

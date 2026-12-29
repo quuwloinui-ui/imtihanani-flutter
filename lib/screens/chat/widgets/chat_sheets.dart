@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../../core/constants/app_constants.dart';
+import 'chat_tools.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../models/chat_model.dart';
@@ -14,107 +16,168 @@ Future<void> showChatRoomPicker({
   required ValueChanged<ChatRoom> onSelected,
 }) async {
   String query = '';
+  bool onlyUnread = false;
+  final counts = chatProvider.unreadSnapshot();
+  final names = {for (final room in rooms) room.id: chatSearchKey(room.name)};
+  int unread(ChatRoom room) => counts[room.id] ?? 0;
   await showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: false,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setState) {
-        final filter = query.trim().toLowerCase();
-        bool matches(ChatRoom room) =>
-            filter.isEmpty ||
-            room.name.toLowerCase().contains(filter) ||
-            (room.kind == 'd' &&
-                room.id.substring(2).toLowerCase().contains(filter));
-        final general =
-            rooms.where((r) => r.kind != 'd' && matches(r)).toList();
-        final dms = rooms.where((r) => r.kind == 'd' && matches(r)).toList()
-          ..sort((a, b) {
-            final ua = chatProvider.unreadOfRoom(a.id) > 0;
-            final ub = chatProvider.unreadOfRoom(b.id) > 0;
-            if (ua != ub) return ua ? -1 : 1;
-            return 0;
-          });
-
-        Widget roomTile(ChatRoom room) {
-          final unread =
-              room.kind == 'd' ? chatProvider.unreadOfRoom(room.id) : 0;
-          final avatar = room.id == 'news'
-              ? '📢'
-              : (room.kind == 'd'
-                  ? (room.name.trim().isNotEmpty
-                      ? room.name.trim().characters.first
-                      : '•')
-                  : '👥');
-          return ListTile(
-            selected: room.id == selectedRoomId,
-            leading: CircleAvatar(child: Text(avatar)),
-            title:
-                Text(room.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (unread > 0)
-                  StatusTag(chatProvider.unreadBadgeText(unread),
-                      tone: TagTone.red),
-                if (room.id == selectedRoomId)
-                  const Padding(
-                    padding: EdgeInsetsDirectional.only(start: 6),
-                    child: Icon(Icons.check),
-                  ),
-              ],
-            ),
-            onTap: () {
-              Navigator.pop(ctx);
-              onSelected(room);
-            },
-          );
-        }
-
+      builder: (ctx, update) {
+        final c = Theme.of(ctx).colorScheme;
+        final filtered = rooms
+            .where(
+              (room) =>
+                  (!onlyUnread || unread(room) > 0) &&
+                  (query.isEmpty ||
+                      names[room.id]!.contains(query) ||
+                      (room.kind == 'd' &&
+                          room.id.toLowerCase().contains(query))),
+            )
+            .toList();
+        final visible = [
+          ...filtered.where((r) => unread(r) > 0),
+          ...filtered.where((r) => unread(r) == 0),
+        ];
         return Directionality(
           textDirection: TextDirection.rtl,
-          child: DraggableScrollableSheet(
-            initialChildSize: 0.78,
-            maxChildSize: 0.94,
-            minChildSize: 0.4,
-            expand: false,
-            builder: (_, scrollController) => Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                children: [
-                  const Text('اختر المحادثة',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  TextField(
-                    decoration: const InputDecoration(
-                        hintText: '🔍 ابحث عن محادثة أو طالب'),
-                    onChanged: (value) => setState(() => query = value),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: ListView(
-                      controller: scrollController,
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: FractionallySizedBox(
+              heightFactor: .87,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                child: Column(
+                  children: [
+                    Row(
                       children: [
-                        if (general.isNotEmpty) ...[
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 4),
-                            child: Text('المحادثات',
-                                style: TextStyle(fontWeight: FontWeight.w700)),
+                        const Expanded(
+                          child: Text(
+                            'اختر المحادثة',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                          ...general.map(roomTile),
-                        ],
-                        if (dms.isNotEmpty) ...[
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 4),
-                            child: Text('💬 مراسلة الطلاب',
-                                style: TextStyle(fontWeight: FontWeight.w700)),
-                          ),
-                          ...dms.take(200).map(roomTile),
-                        ],
+                        ),
+                        IconButton(
+                          tooltip: 'إغلاق',
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
                       ],
                     ),
-                  ),
-                ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            decoration: const InputDecoration(
+                              hintText: 'ابحث بالاسم أو الكود',
+                              prefixIcon: Icon(Icons.search_rounded),
+                              isDense: true,
+                            ),
+                            onChanged: (value) =>
+                                update(() => query = chatSearchKey(value)),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'غير المقروءة فقط',
+                          icon: Icon(
+                            onlyUnread
+                                ? Icons.mark_chat_unread_rounded
+                                : Icons.mark_chat_unread_outlined,
+                            color: onlyUnread ? c.primary : c.onSurfaceVariant,
+                          ),
+                          onPressed: () =>
+                              update(() => onlyUnread = !onlyUnread),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: visible.isEmpty
+                          ? Center(
+                              child: Text(
+                                onlyUnread
+                                    ? 'لا توجد محادثات غير مقروءة'
+                                    : 'لا توجد نتائج',
+                              ),
+                            )
+                          : ListView.builder(
+                              key: ValueKey((query, onlyUnread)),
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              itemCount: visible.length,
+                              itemBuilder: (_, i) {
+                                final room = visible[i];
+                                final selected = room.id == selectedRoomId;
+                                final count = unread(room);
+                                final name = displayRoomName(room.name);
+                                return ListTile(
+                                  selected: selected,
+                                  selectedTileColor: c.primaryContainer,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 4,
+                                  ),
+                                  leading: CircleAvatar(
+                                    backgroundColor: selected
+                                        ? c.surface
+                                        : c.primaryContainer,
+                                    foregroundColor: c.primary,
+                                    child: room.kind == 'd' && name.isNotEmpty
+                                        ? Text(name.characters.first)
+                                        : Icon(roomIcon(room.id), size: 21),
+                                  ),
+                                  title: Text.rich(
+                                    TextSpan(
+                                      text: name,
+                                      semanticsLabel: room.name,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  subtitle:
+                                      room.kind == 'd' &&
+                                          room.id.startsWith('d_')
+                                      ? Text(
+                                          room.id.substring(2).toUpperCase(),
+                                          style: const TextStyle(fontSize: 11),
+                                        )
+                                      : null,
+                                  trailing: count > 0
+                                      ? StatusTag(
+                                          count > 99 ? '99+' : '$count',
+                                          tone: TagTone.red,
+                                        )
+                                      : selected
+                                      ? Icon(
+                                          Icons.check_circle_rounded,
+                                          color: c.primary,
+                                        )
+                                      : null,
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    onSelected(room);
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -135,80 +198,127 @@ Future<void> showChatMessageActions({
   required Future<void> Function(String reaction) onReact,
   required VoidCallback onCopy,
   required VoidCallback onEdit,
+  required VoidCallback onReply,
   required VoidCallback onHistory,
   required Future<void> Function() onDelete,
 }) async {
+  final news = roomId == 'news';
   await showModalBottomSheet(
     context: context,
-    builder: (ctx) => Directionality(
-      textDirection: TextDirection.rtl,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: AppConstants.reactionEmojis.entries.map((entry) {
-                final selected = message.myRx == entry.key;
-                return InkWell(
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await onReact(selected ? '' : entry.key);
-                  },
-                  child: CircleAvatar(
-                    radius: 22,
-                    backgroundColor: selected
-                        ? Theme.of(context).colorScheme.primaryContainer
-                        : null,
-                    child:
-                        Text(entry.value, style: const TextStyle(fontSize: 22)),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 12),
-            if (message.text.isNotEmpty)
-              ListTile(
-                  leading: const Icon(Icons.copy),
-                  title: const Text('نسخ النص'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onCopy();
-                  }),
-            if (isMine && canWrite)
-              ListTile(
-                  leading: const Icon(Icons.edit),
-                  title: const Text('تعديل'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onEdit();
-                  }),
-            if (message.ed != null)
-              ListTile(
-                  leading: const Icon(Icons.history),
-                  title: const Text('سجل التعديلات'),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    onHistory();
-                  }),
-            if (canDelete)
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('حذف الرسالة',
-                    style: TextStyle(color: Colors.red)),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  await onDelete();
-                },
-              ),
-          ],
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final c = Theme.of(ctx).colorScheme;
+      Widget action(
+        String label,
+        IconData icon,
+        VoidCallback run, {
+        bool destructive = false,
+      }) => ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        leading: Icon(icon, color: destructive ? c.error : c.primary, size: 22),
+        title: Text(
+          label,
+          style: TextStyle(
+            color: destructive ? c.error : c.onSurface,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
-    ),
+        onTap: () {
+          Navigator.pop(ctx);
+          run();
+        },
+      );
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          top: false,
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+            children: [
+              if (!news) ...[
+                Wrap(
+                  alignment: WrapAlignment.spaceAround,
+                  spacing: 2,
+                  runSpacing: 5,
+                  children: [
+                    for (final entry in AppConstants.reactionEmojis.entries)
+                      InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          await onReact(
+                            message.myRx == entry.key ? '' : entry.key,
+                          );
+                        },
+                        child: CircleAvatar(
+                          radius: 22,
+                          backgroundColor: message.myRx == entry.key
+                              ? c.primaryContainer
+                              : null,
+                          child: Text(
+                            entry.value,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontFamily: 'ChatEmoji',
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                Divider(color: c.outlineVariant, thickness: .5),
+                if (canWrite)
+                  action('رد على الرسالة', Icons.reply_rounded, onReply),
+              ],
+              if (message.text.isNotEmpty)
+                action('نسخ النص', Icons.copy_rounded, onCopy),
+              if (!news && isMine && canWrite)
+                action('تعديل', Icons.edit_outlined, onEdit),
+              if (message.wasEdited)
+                action('سجل التعديلات', Icons.history_rounded, onHistory),
+              if (canDelete)
+                action(
+                  news ? 'حذف التبليغ' : 'حذف الرسالة',
+                  Icons.delete_outline_rounded,
+                  onDelete,
+                  destructive: true,
+                ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }
+
+Future<bool> confirmMessageRemoval(
+  BuildContext context, {
+  required bool isNews,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isNews ? 'حذف التبليغ؟' : 'حذف الرسالة؟'),
+        content: const Text('سيُحذف المحتوى للجميع ولا يمكن التراجع.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(AppStrings.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              AppStrings.delete,
+              style: TextStyle(color: Theme.of(ctx).colorScheme.error),
+            ),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 Future<void> showChatEditHistory({
   required BuildContext context,
@@ -221,8 +331,10 @@ Future<void> showChatEditHistory({
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('🕘 سجل التعديلات',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          const Text(
+            'سجل التعديلات',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 10),
           for (int i = 0; i < history.length; i++)
             Card(
@@ -255,11 +367,13 @@ Future<bool> confirmClearChat(BuildContext context) async {
           content: const Text('حذف هذه المحادثة بالكامل؟ لا يمكن التراجع.'),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text(AppStrings.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text(AppStrings.cancel),
+            ),
             ElevatedButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text(AppStrings.delete)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(AppStrings.delete),
+            ),
           ],
         ),
       ) ??

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/data/ministerial_questions_2027.dart';
 import '../../services/curriculum_search.dart';
 import '../../services/local_kb_service.dart';
@@ -23,7 +24,9 @@ class _LocalAssistantState extends State<LocalAssistantScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context.read<StudentExamsProvider>().load(context.read<AuthProvider>());
+        context.read<StudentExamsProvider>().ensureRecent(
+          context.read<AuthProvider>(),
+        );
       }
     });
   }
@@ -56,19 +59,21 @@ class _LocalAssistantState extends State<LocalAssistantScreen> {
         message = 'هاي أقرب الأسئلة من منهجك. اضغط على السؤال حتى تشوف الجواب.';
         return;
       }
-      final local =
-          await LocalKbService.instance.answer(CurriculumSearch.clean(query));
+      final local = await LocalKbService.instance.answer(
+        CurriculumSearch.clean(query),
+      );
       if (local.answeredLocally && local.answer != null) {
         message = local.answer!;
       } else if (local.sources.isNotEmpty &&
           local.sources.first.coverage >= 0.5) {
         final hit = local.sources.first;
         final excerpt = LocalKbService.extractRelevantAnswer(
-            hit.rawText, LocalKbService.extractKeywords(query));
+          hit.rawText,
+          LocalKbService.extractKeywords(query),
+        );
         message = 'أقرب مقطع من ${hit.subject}، صفحة ${hit.pageNum}\n$excerpt';
       } else {
-        message =
-            'ما لكيت تطابق كافي. اكتب اسم المادة وكلمتين من السؤال، مثل «فيزياء المتسعات».';
+        message = 'ما لكيت تطابق كافي. اكتب اسم المادة وكلمتين من السؤال، مثل «فيزياء المتسعات».';
       }
     } catch (_) {
       message = 'تعذّر فتح المنهج المحلي. جرّب البحث مرة ثانية.';
@@ -81,40 +86,56 @@ class _LocalAssistantState extends State<LocalAssistantScreen> {
   Widget build(BuildContext context) {
     final exams = context.watch<StudentExamsProvider>();
     final now = context.read<AuthProvider>().nowMs();
-    if (exams.exams.any((e) =>
-        e.statusAt(now) == ExamStatus.open && exams.mine[e.id]?.done != true)) {
+    if (exams.exams.any(
+      (e) =>
+          e.statusAt(now) == ExamStatus.open && exams.mine[e.id]?.done != true,
+    )) {
       return Center(
-          child: TextButton(
-              onPressed: () => exams.load(context.read<AuthProvider>()),
-              child: const Text(
-                  'يتوقف البحث أثناء الامتحان. اضغط للتحديث بعد التسليم.')));
+        child: TextButton(
+          onPressed: () => exams.load(context.read<AuthProvider>()),
+          child: const Text(
+            'يتوقف البحث أثناء الامتحان. اضغط للتحديث بعد التسليم.',
+          ),
+        ),
+      );
     }
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('ابحث عن الأسئلة التي في منهجك',
-          style: Theme.of(context).textTheme.titleLarge),
-      const Text('بحث محلي بلا إنترنت، لا يستهلك أسئلة المساعد الأونلاين.'),
-      const SizedBox(height: 14),
-      TextField(
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          'ابحث عن الأسئلة التي في منهجك',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const Text('بحث محلي بلا إنترنت، لا يستهلك أسئلة المساعد الأونلاين.'),
+        const SizedBox(height: 14),
+        TextField(
           controller: _input,
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => search(),
           decoration: InputDecoration(
-              hintText: 'اكتب سؤالك هنا',
-              suffixIcon: IconButton(
-                  tooltip: 'بحث',
-                  onPressed: busy ? null : search,
-                  icon: const Icon(Icons.search)))),
-      const SizedBox(height: 14),
-      if (busy) const LinearProgressIndicator() else SelectableText(message),
-      for (final item in results)
-        Card(
+            hintText: 'اكتب سؤالك هنا',
+            suffixIcon: IconButton(
+              tooltip: 'بحث',
+              onPressed: busy ? null : search,
+              icon: const Icon(Icons.search),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (busy) const LinearProgressIndicator() else SelectableText(message),
+        for (final item in results)
+          Card(
             child: ExpansionTile(
-                key: ObjectKey(item),
-                title: Text(item.question),
-                subtitle: Text(
-                    '${item.subject} • ${item.chapter} • ${item.year} ${item.round}'),
-                childrenPadding: const EdgeInsets.all(14),
-                children: [SelectableText(item.answer)]))
-    ]);
+              key: ObjectKey(item),
+              title: Text(item.question),
+              subtitle: Text(
+                '${item.subject} • ${item.chapter} • ${item.year} ${item.round}',
+              ),
+              childrenPadding: const EdgeInsets.all(14),
+              children: [SelectableText(item.answer)],
+            ),
+          ),
+      ],
+    );
   }
 }

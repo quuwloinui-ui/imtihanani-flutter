@@ -160,3 +160,80 @@ test("Indexed deletion anonymizes rooms across pages and respects a transferred 
   const device=[...db.store.entries()].find(([k])=>k.startsWith("fcm_dev/"))?.[1];
   assert.equal(device?.code,"student2");
 });
+
+test("Remove one of seven uploaded pages without shifting a stale delete onto another page",async()=>{
+ const {db,env,worker,post,raw}=await fixture();
+ const objects=new Map();
+ env.R2={put:async(k,v)=>objects.set(k,v),delete:async k=>objects.delete(k)};
+ const photo=new Uint8Array(2500);photo.set([255,216,255]);
+ for(let i=0;i<7;i++)assert.equal((await raw("upload?e=e&k=picture"+i,photo)).status,200);
+ const path="sub/remove",body={exam:"e",index:3,key:"picture3",version:0};
+ const before=await call(worker,env,"student","GET","/api/sub?exam=e");
+ assert.equal(before.json.sub.pages[3].key,body.key);
+ assert.equal((await post("student",path,body,"student2")).status,403);
+ assert.equal((await post("student",path,{...body,code:"student1"})).status,403);
+ assert.equal((await post("student",path,body)).status,200);
+ assert.equal((await post("student",path,body)).status,409);
+ assert.equal((await raw("replace?e=e&k=abcdefgh&i=3&expected=picture3",photo)).status,409);
+ assert.equal(objects.size,6);
+ assert.deepEqual(db.store.get("sub/e__student1").pages.map(x=>x.split("|")[3]),[0,1,2,4,5,6].map(i=>"picture"+i));
+ assert.equal((await post("student","finish",{exam:"e"})).status,200);
+ assert.equal((await post("student",path,{...body,index:0,key:"picture0"})).status,403);
+});
+
+test("Page order is atomic, scoped and survives receipt retries", async()=>{
+ const {post,raw,db}=await fixture();
+ const jpeg=new Uint8Array(2200);jpeg.set([255,216,255]);
+ for(let i=0;i<3;i++)assert.equal((await raw("upload?e=e&k=pagekey"+i,jpeg)).status,200);
+ const order=[2,0,1].map(i=>({i,key:"pagekey"+i,v:0}));
+ const move=(pages,code)=>post("student","sub/order",{exam:"e",pages},code);
+ assert.equal((await move(order,"student2")).status===200,false);
+ assert.equal((await move([order[0],order[0],order[1]])).status,409);
+ const moved=await move(order);
+ assert.equal(moved.status,200);
+ assert.deepEqual(moved.json.sub.pages.map(p=>p.key),order.map(p=>p.key));
+ assert.equal((await move(order)).status,409);
+ assert.equal((await post("student","finish",{exam:"e",pages:order})).status,409);
+ const sent=await post("student","finish",{exam:"e",pages:moved.json.sub.pages});
+ assert.equal(sent.json.sub.n,3);assert.ok(sent.json.sub.doneAt>0);
+ assert.match(sent.json.sub.receipt,/^[a-z2-9]{12}$/);
+ assert.equal((await post("student","finish",{exam:"e"})).json.sub.receipt,sent.json.sub.receipt);
+ assert.equal((await move(order)).status,403);
+ assert.equal(db.store.get("sub/e__student1").done,true);
+});
+
+test("Cancellation cannot hide a match or edit another player's search",async()=>{
+ const {db,post}=await fixture();
+ db.seed("chl","ongoing",{fromCode:"student1",toCode:"RANDOM",status:"searching",at:Date.now()});
+ const cancel=code=>post("student","challenge/cancel",{id:"ongoing"},code);
+ assert.equal((await cancel("student2")).status,404);
+ assert.equal(db.store.get("chl/ongoing").status,"searching");
+ assert.equal((await cancel("student1")).json.cancelled,true);
+ assert.equal((await cancel("student1")).json.cancelled,true);
+ db.seed("chl","ongoing",{fromCode:"student1",toCode:"student2",status:"matched",at:Date.now()});
+ assert.equal((await cancel("student1")).status,409);
+ assert.equal(db.store.get("chl/ongoing").status,"matched");
+});
+
+test("Seven photos survive a lost reply and duplicate finish without extra pages",async()=>{
+  const {env,db,post,raw}=await fixture();
+  const objects=new Map();
+  env.R2={put:async(k,b)=>objects.set(k,b),delete:async k=>objects.delete(k)};
+  const send=i=>{
+    const photo=new Uint8Array(2500);photo.set([255,216,255,i]);
+    return raw("upload?e=e&k=pagekey"+i,photo);
+  };
+  for(const batch of [[0,1],[2,3],[4,5],[6,1]]){
+    const replies=await Promise.all(batch.map(send));
+    assert.deepEqual(replies.map(r=>r.status),[200,200]);
+  }
+  const finish=()=>post("student","finish",{exam:"e"});
+  assert.equal((await finish()).status,200);
+  assert.equal((await finish()).status,200);
+  const sub=db.store.get("sub/e__student1");
+  assert.ok(sub.done);
+  assert.equal(sub.pages.length,7);
+  assert.equal(objects.size,7);
+  assert.deepEqual(sub.pages.map(p=>p.split("|")[3]).sort(),Array.from({length:7},(_,i)=>"pagekey"+i));
+  assert.ok(sub.pages.every(p=>objects.has(p.split("|")[0])));
+});

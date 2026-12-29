@@ -44,10 +44,25 @@ class StudentExamsProvider extends ChangeNotifier {
   }
 
   String? _owner;
+  Future<void>? _active;
+  DateTime? _loadedAt;
+  Future<void> ensureRecent(AuthProvider auth) {
+    bindAccount(auth.user?.code);
+    if (_active != null) return _active!;
+    if (_loadedAt != null &&
+        _error == null &&
+        DateTime.now().difference(_loadedAt!).inSeconds < 30) {
+      return Future.value();
+    }
+    return load(auth);
+  }
+
   int _revision = 0;
   void bindAccount(String? code) {
     if (_owner == code) return;
     _owner = code;
+    _active = null;
+    _loadedAt = null;
     _revision++;
     _loading = true;
     _exams = const [];
@@ -56,31 +71,38 @@ class StudentExamsProvider extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> load(AuthProvider auth) async {
+  Future<void> load(AuthProvider auth) {
+    bindAccount(auth.user?.code);
+    if (_active != null) return _active!;
+    final request = _load(auth);
+    _active = request;
+    return request.whenComplete(() {
+      if (identical(_active, request)) _active = null;
+    });
+  }
+
+  Future<void> _load(AuthProvider auth) async {
     bindAccount(auth.user?.code);
     final revision = ++_revision;
-    _loading = true;
+    _loading = _loadedAt == null;
     _error = null;
     _notify();
     try {
-      final results = await Future.wait([
-        _repo.examsRaw(),
-        _repo.mySubmissionsRaw(),
-      ]);
+      final overview = await _repo.studentOverview(
+        combined: auth.user?.examOverview == true,
+      );
       if (_disposed || revision != _revision || auth.user?.code != _owner) {
         return;
       }
-      final eRes = results[0];
-      final mRes = results[1];
-      if (eRes['now'] is num) {
-        auth.updateServerTime((eRes['now'] as num).toInt());
+      if (overview['now'] is num) {
+        auth.updateServerTime((overview['now'] as num).toInt());
       }
 
-      final examsList = ((eRes['exams'] as List?) ?? [])
+      final examsList = ((overview['exams'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => ExamModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-      final subsList = ((mRes['subs'] as List?) ?? [])
+      final subsList = ((overview['subs'] as List?) ?? [])
           .whereType<Map>()
           .map((s) => SubmissionModel.fromJson(Map<String, dynamic>.from(s)))
           .toList();
@@ -98,6 +120,7 @@ class StudentExamsProvider extends ChangeNotifier {
           nowMs: nowMs,
         ),
       );
+      _loadedAt = DateTime.now();
       _exams = sorted;
       _mine = mineMap;
       _loading = false;

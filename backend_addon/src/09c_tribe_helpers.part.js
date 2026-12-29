@@ -33,11 +33,11 @@ async function boundedQuery(env,col,options,limit=20){
   return (await r.json()).filter(x=>x.document).map(x=>toDoc(x.document));
 }
 async function tribeSearch(env,raw){
-  const term=tribeTerm(raw).slice(0,60);
+  const term=tribeTerm(raw).toLowerCase().slice(0,60);
   if(!term)return memo("tribePopular",60000,async()=>(await seasonTop(env,"tribes","count")).map(tribePublic),true);
   if(/^[a-z2-9]{8}$/.test(term)){
     const t=await fget(env,"tribes",term);
-    return t?[tribePublic(t)]:[];
+    if(t)return [tribePublic(t)];
   }
   const rows=await boundedQuery(env,"tribes",{where:{fieldFilter:{
     field:{fieldPath:"terms"},op:"ARRAY_CONTAINS",value:enc(term)}}});
@@ -132,11 +132,14 @@ async function tribePair(env,week,id){
   return "";
 }
 async function tribeWeek(env,week,id,current){
-  const peer=current?await tribePair(env,week,id):(await fget(env,"tribePairs_"+week,id))?.peer;
-  const mine=await tribeTotals(env,week,id);
+  const [peer,mine]=await Promise.all([
+    current?tribePair(env,week,id):fget(env,"tribePairs_"+week,id).then(row=>row?.peer),
+    tribeTotals(env,week,id)
+  ]);
   if(!peer)return {week,mine,rival:null};
   const key=[id,peer].sort().join("_");
   const [rival,other,duel]=await Promise.all([fget(env,"tribes",peer),tribeTotals(env,week,peer),fget(env,"tribeCup_"+week,key,["state","host","subject"])]);
+  if(!rival)return {week,mine,rival:null};
   return {week,mine,rival:{...tribePublic(rival),...other},
     cup:duel?{state:duel.state,host:duel.host,subject:duel.subject}:null};
 }
@@ -193,4 +196,54 @@ async function removeRoomIdentity(env,code) {
     }
     cursor = docs.length===200 ? docs[docs.length-1].name : "";
   } while(cursor);
+}
+
+function validTribeTitle(name){
+  if(!/^[a-zA-Z0-9\u0621-\u063a\u0641-\u064a\u0660-\u0669گچپژ ]{3,30}$/u.test(name))return false;
+  const text=tribeTerm(name), compact=text.replace(/[0-9٠-٩ ]/g,"").replace(/(.)\1+/gu,"$1");
+  if(!/[a-z\u0621-\u064aگچپژ]/u.test(text)||text.replace(/[^0-9٠-٩]/g,"").length>4)return false;
+  const blocked=["كسامك","كسختك","كسمك","كسمكم","شرموطه","قحبه","منيوك","زباله","عاهره","ابنالكلب","ابنالقحبه","نيجك","نيكك","داعش","رسالهخاصه","واتساب","تليجرام","تيليجرام","ادارهالمنصه","مديرالمنصه","fuck","shit","bitch","porn","sex","admin","كحبه","كحاب","گحبه","منيوج","قواد","ديوث","مصزبي","كسام","امالگحبه","ابنالگحبه","ابنالكحبه","زبي","زبك","انعل","عاهره","عرصه","ابنالزنا","نياكه","نيچ","الاداره","مديرامتحاناتي","دعمالمنصه","telegram","whatsapp"];
+  return !blocked.some(w=>compact.includes(w.replace(/(.)\1+/gu,"$1")))&&!/(^| )(ال)?(كس|زب|طيز|خرا|كلب|حمار|سكس|عير|نيك|ادمن|الاداره)( |$)/.test(text);
+}
+const tribeDelete=(col,id,condition)=>root=>({delete:root+col+"/"+eid(id),currentDocument:condition});
+
+// Clear old roster links in bounded commits. A concurrent move invalidates
+// the whole batch, so a newer membership can never be overwritten.
+async function clearTribeRoster(env,id){
+  const field={fieldPath:"directory"};
+  for(let n=0;n<20;n++){
+    const res=await F(env,"POST",":runQuery",{structuredQuery:{from:[{collectionId:"tribeMembers"}],
+      orderBy:[{field,direction:"ASCENDING"}],startAt:{values:[enc(id+":")],before:true},
+      endAt:{values:[enc(id+":\uf8ff")],before:false},limit:180}});
+    if(!res.ok)throw Error("roster cleanup");
+    const writes=[];
+    for(const row of await res.json()){
+      if(!row.document)continue;
+      const m=toDoc(row.document);
+      writes.push(tribeSet("tribeMembers",m.id,{}, {updateTime:row.document.updateTime}));
+      if(m.tribe===id)writes.push(tribeLink(m.id,""));
+    }
+    if(!writes.length)return;
+    await tribeCommit(env,writes);
+  }
+}
+async function disbandTribe(env,id,week){
+  if(!/^[a-z2-9]{8}$/.test(id))return bad("رمز غير صالح");
+  const [t,q,pair]=await Promise.all([versionedDoc(env,"tribes",id),versionedDoc(env,"tribeQueue",week),versionedDoc(env,"tribePairs_"+week,id)]);
+  if(!t.value)return bad("القبيلة غير موجودة",404);
+  const name=tribeTerm(t.value.name);
+  /** @type {Array<(root:string)=>object>} */
+  const writes=[tribeDelete("tribes",id,t.condition),tribeDelete("tribeBoard_"+week,id,undefined)];
+  // Same resource name as the unique reservation in create, guarded by the tribe revision.
+  writes.push(tribeDelete("tribeNames",name,undefined));
+  if(q.value?.waiting===id)writes.push(tribeSet("tribeQueue",week,{waiting:""},q.condition));
+  if(pair.value?.peer){
+    writes.push(tribeDelete("tribePairs_"+week,id,pair.condition));
+    const other=await versionedDoc(env,"tribePairs_"+week,pair.value.peer);
+    if(other.value?.peer===id)writes.push(tribeDelete("tribePairs_"+week,pair.value.peer,other.condition));
+  }
+  if(!await tribeCommit(env,writes))return bad("تغيرت القبيلة، أعد المحاولة",409);
+  bust("tribePopular");bust("tribeRank:");
+  await clearTribeRoster(env,id).catch(()=>console.warn("roster cleanup deferred"));
+  return J({ok:true});
 }

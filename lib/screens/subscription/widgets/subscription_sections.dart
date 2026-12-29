@@ -63,18 +63,21 @@ class SubscriptionStatusBanner extends StatelessWidget {
                 ? (AppConfig.isPlayBuild ? 'حسابك فعّال' : 'اشتراكك فعّال')
                 : 'انتهت فترة التجربة (3 ساعات)',
             style: TextStyle(
-                fontSize: 20, fontWeight: FontWeight.w800, color: colors.text),
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: colors.text,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 6),
           Text(
             AppConfig.isPlayBuild
                 ? (isActive
-                    ? 'حسابك مفعّل ويمكنك استخدام جميع مميزات التطبيق.'
-                    : 'حسابك مسجّل بشكل طبيعي، لكن المميزات مقفلة حالياً. يرجى مراجعة الإدارة لتفعيل حسابك.')
+                      ? 'حسابك مفعّل ويمكنك استخدام جميع مميزات التطبيق.'
+                      : 'حسابك مسجّل بشكل طبيعي، لكن المميزات مقفلة حالياً. يرجى مراجعة الإدارة لتفعيل حسابك.')
                 : (isActive
-                    ? 'يمكنك تجديد اشتراكك الشهري في أي وقت أو متابعة حالة حسابك.'
-                    : 'حسابك مسجّل بشكل طبيعي، لكن جميع المميزات مقفلة حالياً. فعّل اشتراكك الشهري (30 يوماً) لفتح الامتحانات، المسابقات، الملازم، والمساعد الذكي.'),
+                      ? 'يمكنك تجديد اشتراكك الشهري في أي وقت أو متابعة حالة حسابك.'
+                      : 'حسابك مسجّل بشكل طبيعي، لكن جميع المميزات مقفلة حالياً. فعّل اشتراكك الشهري (30 يوماً) لفتح الامتحانات، المسابقات، الملازم، والمساعد الذكي.'),
             style: TextStyle(fontSize: 13.5, color: colors.muted, height: 1.5),
             textAlign: TextAlign.center,
           ),
@@ -89,21 +92,25 @@ class SubscriptionStatusBanner extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('كود حسابك الخاص',
-                        style: TextStyle(fontSize: 11.5, color: colors.muted)),
-                    SelectableText(
-                      code,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: colors.primary,
-                        letterSpacing: 1.2,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'كود حسابك الخاص',
+                        style: TextStyle(fontSize: 11.5, color: colors.muted),
                       ),
-                    ),
-                  ],
+                      SelectableText(
+                        code,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: colors.primary,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: () {
@@ -149,14 +156,17 @@ class SubscriptionMethodChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: selected ? colors.primary : colors.surface,
             borderRadius: BorderRadius.circular(14),
-            border:
-                Border.all(color: selected ? colors.primary : colors.border),
+            border: Border.all(
+              color: selected ? colors.primary : colors.border,
+            ),
           ),
           child: Column(
             children: [
-              Icon(icon,
-                  size: 22,
-                  color: selected ? colors.onPrimary : colors.primary),
+              Icon(
+                icon,
+                size: 22,
+                color: selected ? colors.onPrimary : colors.primary,
+              ),
               const SizedBox(height: 4),
               Text(
                 label,
@@ -194,8 +204,10 @@ class SubscriptionRequestsList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-        Text('آخر طلبات التفعيل',
-            style: TextStyle(fontWeight: FontWeight.w700, color: colors.text)),
+        Text(
+          'آخر طلبات التفعيل',
+          style: TextStyle(fontWeight: FontWeight.w700, color: colors.text),
+        ),
         const SizedBox(height: 8),
         ...requests.map((r) {
           final st = (r['status'] ?? 'pending').toString();
@@ -207,8 +219,10 @@ class SubscriptionRequestsList extends StatelessWidget {
                 ok ? Icons.check_circle_rounded : Icons.hourglass_top_rounded,
                 color: ok ? colors.ok : colors.warn,
               ),
-              title: Text('طريقة الدفع: ${r['method']}',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              title: Text(
+                'طريقة الدفع: ${r['method']}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
               subtitle: Text('الاسم: ${r['fullName']}'),
               trailing: StatusTag(
                 ok ? 'مفعّل' : 'قيد المراجعة',

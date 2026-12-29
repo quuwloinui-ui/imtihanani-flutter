@@ -13,7 +13,14 @@ class AppHeader extends StatelessWidget {
   final String title;
   final VoidCallback onOpenChat;
 
-  const AppHeader({super.key, required this.title, required this.onOpenChat});
+  final VoidCallback? onArenaBack;
+
+  const AppHeader({
+    super.key,
+    required this.title,
+    required this.onOpenChat,
+    this.onArenaBack,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -118,23 +125,43 @@ class AppHeader extends StatelessWidget {
         ],
       ],
     );
+    final arena = onArenaBack != null;
     final toolbar = Row(
       children: [
+        if (arena)
+          IconButton(
+            tooltip: 'الرجوع للرئيسية',
+            onPressed: onArenaBack,
+            icon: Icon(Icons.arrow_back_rounded, color: c.text, size: 23),
+          ),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!separateIdentity) identity,
-              Text(
-                home ? 'مرحباً، ${rawName.trim().split(' ').first}' : title,
-                style: TextStyle(
-                  fontSize: title.length > 14 ? 19 : 27,
-                  fontWeight: FontWeight.w900,
-                  color: c.text,
+              if (arena)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                      color: c.text,
+                    ),
+                  ),
+                )
+              else
+                Text(
+                  home ? 'مرحباً، ${rawName.trim().split(' ').first}' : title,
+                  style: TextStyle(
+                    fontSize: title.length > 14 ? 19 : 27,
+                    fontWeight: FontWeight.w900,
+                    color: c.text,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
             ],
           ),
         ),
@@ -200,9 +227,9 @@ class AppHeader extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(
         16,
-        MediaQuery.of(context).padding.top + 18,
+        MediaQuery.of(context).padding.top + (arena ? 8 : 18),
         16,
-        12,
+        arena ? 4 : 12,
       ),
       color: c.bg,
       child: separateIdentity

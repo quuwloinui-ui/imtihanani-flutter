@@ -57,7 +57,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     if (widget.coachBuilder == null && auth.user?.role == 'student') {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          context.read<StudentExamsProvider>().load(auth);
+          context.read<StudentExamsProvider>().ensureRecent(auth);
           context.read<DreamRadarProvider>().ensureLoaded(
             auth.user?.code ?? 'guest',
           );

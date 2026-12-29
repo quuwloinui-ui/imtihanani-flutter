@@ -30,13 +30,22 @@ class GradingPaperScreen extends StatefulWidget {
   State<GradingPaperScreen> createState() => _GradingPaperScreenState();
 }
 
-class _GradingPaperScreenState extends State<GradingPaperScreen> {
+class _GradingPaperScreenState extends State<GradingPaperScreen>
+    with WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _controller.flush();
+  }
+
   late final GradingPaperController _controller;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final user = context.read<AuthProvider>().user;
     _controller = GradingPaperController(
+      graderCode: user?.role == 'grader' ? user!.code : '',
       exam: widget.exam,
       studentCode: widget.studentCode,
       studentName: widget.studentName,
@@ -51,6 +60,7 @@ class _GradingPaperScreenState extends State<GradingPaperScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }
@@ -69,21 +79,23 @@ class _GradingPaperScreenState extends State<GradingPaperScreen> {
         initialIndex: index,
         editable: canEdit,
         initialTool: _controller.tool,
-        strokeWidth:_controller.strokeWidth,
+        strokeWidth: _controller.strokeWidth,
         initialInkColor: _controller.inkColor,
         onPushUndo: _controller.pushUndo,
+        modelAnswerIds: canEdit ? widget.exam.aimgs : const [],
+        onRedo: _controller.redo,
         onUndo: _controller.undo,
         onStrokesChanged: _controller.notifyViewChanged,
       ),
       fullscreenDialog: true,
     );
-    if (mounted) _controller.notifyViewChanged();
   }
 
   Future<void> _addQuickPhrase() async {
     final themeProvider = context.read<ThemeProvider>();
-    final added = await themeProvider
-        .addQuickPhrase(_controller.newPhraseController.text);
+    final added = await themeProvider.addQuickPhrase(
+      _controller.newPhraseController.text,
+    );
     if (!mounted) return;
     if (!added) {
       showAppToast(context, 'الحد الأقصى 12 عبارة', isError: true);
@@ -100,50 +112,57 @@ class _GradingPaperScreenState extends State<GradingPaperScreen> {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final themeProvider = context.watch<ThemeProvider>();
-          final colors = themeProvider.colors(context);
-          final role = context.watch<AuthProvider>().user?.role ?? '';
-          final data = GradingPaperViewData(
-            exam: widget.exam,
-            code: _controller.code,
-            name: _controller.name,
-            role: role,
-            loading: _controller.loading,
-            saving: _controller.saving,
-            submission: _controller.submission,
-            objection: _controller.objection,
-            strokesPerPage: _controller.strokesPerPage,
-            undoStack: _controller.undoStack,
-            tool: _controller.tool,
-            inkColor: _controller.inkColor,
-            zoom: _controller.zoom,
-            strokeWidth: _controller.strokeWidth,
-            scoreControllers: _controller.scoreControllers,
-            commentController: _controller.commentController,
-            objectionReplyController: _controller.objectionReplyController,
-            newPhraseController: _controller.newPhraseController,
-            speechAvailable: _controller.speechAvailable,
-            listening: _controller.listening,
-            colors: colors,
-            themeProvider: themeProvider,
-          );
-          final callbacks = GradingPaperViewCallbacks(
-            onToolChanged: _controller.setTool,
-            onColorChanged: _controller.setInkColor,
-            onStrokeWidthChanged: _controller.setStrokeWidth,
-            onZoomChanged: _controller.setZoom,
-            onUndo: _controller.undo,
-            onPushUndo: _controller.pushUndo,
-            onOpenFullscreen: _openFullscreen,
-            onReply: _controller.sendObjectionReply,
-            onAppendComment: _controller.appendToComment,
-            onToggleDictation: _controller.toggleVoiceDictation,
-            onAddPhrase: _addQuickPhrase,
-            onSave: _save,
-          );
-          return GradingPaperView(data: data, callbacks: callbacks);
-        },
+    animation: _controller,
+    builder: (context, _) {
+      final themeProvider = context.watch<ThemeProvider>();
+      final colors = themeProvider.colors(context);
+      final role = context.watch<AuthProvider>().user?.role ?? '';
+      final data = GradingPaperViewData(
+        exam: widget.exam,
+        code: _controller.code,
+        name: _controller.name,
+        role: role,
+        loading: _controller.loading,
+        saving: _controller.saving,
+        submission: _controller.submission,
+        objection: _controller.objection,
+        strokesPerPage: _controller.strokesPerPage,
+        undoStack: _controller.undoStack,
+        tool: _controller.tool,
+        inkColor: _controller.inkColor,
+        zoom: _controller.zoom,
+        strokeWidth: _controller.strokeWidth,
+        scoreControllers: _controller.scoreControllers,
+        commentController: _controller.commentController,
+        objectionReplyController: _controller.objectionReplyController,
+        newPhraseController: _controller.newPhraseController,
+        speechAvailable: _controller.speechAvailable,
+        listening: _controller.listening,
+        colors: colors,
+        themeProvider: themeProvider,
       );
+      final callbacks = GradingPaperViewCallbacks(
+        onToolChanged: _controller.setTool,
+        onColorChanged: _controller.setInkColor,
+        onStrokeWidthChanged: _controller.setStrokeWidth,
+        onZoomChanged: _controller.setZoom,
+        onUndo: _controller.undo,
+        onPushUndo: _controller.pushUndo,
+        onOpenFullscreen: _openFullscreen,
+        onReply: _controller.sendObjectionReply,
+        onAppendComment: _controller.appendToComment,
+        onToggleDictation: _controller.toggleVoiceDictation,
+        onAddPhrase: _addQuickPhrase,
+        onSave: _save,
+      );
+      return AbsorbPointer(
+        absorbing: data.saving,
+        child: GradingPaperView(
+          controller: _controller,
+          data: data,
+          callbacks: callbacks,
+        ),
+      );
+    },
+  );
 }

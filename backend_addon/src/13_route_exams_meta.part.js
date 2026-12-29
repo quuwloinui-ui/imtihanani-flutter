@@ -3,8 +3,8 @@
     const needUser = !["owner", "admin", "guest"].includes(A.r);
     const needMyGroups = A.r === "teacher" || A.r === "group_admin";
     const [u, gl, bot, staffGroups] = await Promise.all([
-      needUser ? fget(env, "usr", A.c) : Promise.resolve(null),
-      groups(env),
+      bootUser,
+      bootGroups ?? groups(env),
       botName(env),
       needMyGroups ? myGroupIds(env, A) : Promise.resolve([]),
     ]);
@@ -20,6 +20,14 @@
   }
   if (p === "/api/exams") {
     if (isStaff && url.searchParams.get("fresh") === "1") bust("exams"); // الإدارة بعد إضافة/حذف: اقرأ من القاعدة مباشرة (كاش كل نسخة من الخادم منفصل)
+    if (A.r === "student" && url.searchParams.get("mine") === "1") {
+      const [visible, rows] = await Promise.all([
+        examsFor(env, A, requestExamGroups), ownSubmissionRows(env, A.c)
+      ]);
+      const view = await studentSubmissions(env, A.c, visible, rows, url.searchParams.get("avg") === "1");
+      const now = Date.now();
+      return J({exams:visible.map(e=>studentExam(e,now)), ...view, now});
+    }
     const L = await examsFor(env, A, requestExamGroups), t = Date.now();
     if (isStaff) return J({ exams: L, now: t });
     return J({ exams: L.map(e => studentExam(e,t)), now: t });

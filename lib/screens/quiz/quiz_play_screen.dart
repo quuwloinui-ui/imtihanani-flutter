@@ -15,6 +15,7 @@ class QuizPlayScreen extends StatefulWidget {
   final OnlineQuizModel quiz;
   final bool viewLeaderboardOnly;
   final String? challengeId;
+  final int? roundEndsAt;
   final QuizRepository? repository;
 
   const QuizPlayScreen({
@@ -22,6 +23,7 @@ class QuizPlayScreen extends StatefulWidget {
     required this.quiz,
     this.viewLeaderboardOnly = false,
     this.challengeId,
+    this.roundEndsAt,
     this.repository,
   });
 
@@ -42,6 +44,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       authProvider: context.read<AuthProvider>(),
       viewLeaderboardOnly: widget.viewLeaderboardOnly,
       challengeId: widget.challengeId,
+      roundEndsAt: widget.roundEndsAt,
       repository: widget.repository,
       onError: (msg) {
         if (mounted) showAppToast(context, msg, isError: true);
@@ -115,11 +118,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
               body: Stack(
                 children: [
                   if (_ctrl.finished)
-                    QuizResultView(
-                      colors: c,
-                      controller: _ctrl,
-                      myCode: myCode,
-                    )
+                    QuizResultView(colors: c, controller: _ctrl, myCode: myCode)
                   else if (widget.quiz.questions.isEmpty)
                     Center(
                       child: Text(

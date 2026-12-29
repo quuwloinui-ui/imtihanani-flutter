@@ -59,10 +59,18 @@ function scoreQuiz(q, answers) {
   return { score, review };
 }
 // يخفي الإجابات الصحيحة عن غير المشرفين، ويخفي الأسئلة نفسها قبل موعد البدء
-function publicQuiz(q, nowMs, isMgr, myScore) {
+function publicQuiz(q, nowMs, isMgr, myScore, detail = false) {
   const started = nowMs >= Number(q.start || 0);
-  const qs = isMgr ? (q.qs || []) : started ? (q.qs || []).map((it) => ({ t: it.t, type: it.type || "mcq", opts: it.opts || [], pts: Number(it.pts || 10), ch: it.ch })) : [];
-  return { id: q.id, title: q.title, start: q.start, mins: q.mins, ended: !!q.ended, qs, myScore: myScore == null ? null : myScore };
+  const ended = !!q.ended || (Number(q.start) > 0 && nowMs > quizEndMs(q));
+  const items = Array.isArray(q.qs) ? q.qs : [];
+  // Keep the historical scorecard without transferring every old question.
+  const qs = isMgr ? items : started && (!ended || detail)
+    ? items.map(it => ({ t: it.t, type: it.type || "mcq", opts: it.opts || [], pts: Number(it.pts || 10), ch: it.ch }))
+    : [];
+  return { id: q.id, title: q.title, subject: q.subject || "", start: q.start, mins: q.mins,
+    ended, qs, questionCount: items.length,
+    maxPoints: items.reduce((sum, it) => sum + (Number(it.pts) || 10), 0),
+    myScore: myScore == null ? null : myScore };
 }
 
 function sanitizeChallengeQuestions(rawQs) {
@@ -1367,6 +1375,7 @@ function publicRaidView(raid, myCode) {
       .map((a) => ({ name: a.name, prov: a.prov || "العراق", damage: Number(a.damage || 0) })),
     questions: qs.map((q) => ({
       id: q.id,
+      solved: !!me?.seen?.[q.id],
       type: q.type || "mcq",
       kind: q.kind || q.type || "mcq",
       subject: q.subject || "",

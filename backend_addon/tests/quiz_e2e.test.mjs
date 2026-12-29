@@ -47,3 +47,29 @@ test("المسابقة: طالبان مستقلان، والضيف ممنوع م
   assert.equal((await call(w, env, "grader", "POST", "/api/quiz/submit", { id: "q1", answers: [0, 1] })).json.score, 0);
   assert.equal((await call(w, env, "guest", "POST", "/api/quiz/submit", { id: "q1", answers: [1, 0] })).status, 403);
 });
+
+test("Expired tournament summaries retain results and counts, details respect visibility", async () => {
+  const w = await loadWorker();
+  const {db,env} = makeApp();
+  db.seed("qz","expired",quiz({id:"expired",start:Date.now()-86400000}));
+  db.seed("qz","closed",quiz({id:"closed",ended:true}));
+  db.seed("qz","future",quiz({id:"future",start:Date.now()+60000}));
+  db.seed("qz","other",quiz({id:"other",gids:["other"]}));
+  db.seed("qzs","expired_student1",{quiz:"expired",code:"student1",score:10});
+  const get = (query="", role="student") => call(w,env,role,"GET","/api/quizzes"+query);
+  const rows = (await get()).json.quizzes;
+  assert.equal(rows.length,3);
+  for (const row of rows) {
+    assert.equal(row.questionCount,2);
+    assert.equal(row.maxPoints,15);
+    assert.deepEqual(row.qs,[]);
+  }
+  assert.equal(rows.find(q=>q.id==="expired").myScore,10);
+  assert.equal((await get("?detail=other")).status,404);
+  assert.equal((await get("?detail=future")).json.quizzes[0].qs.length,0);
+  const detail = (await get("?detail=expired")).json.quizzes;
+  assert.equal(detail.length,1);
+  assert.equal(detail[0].qs.length,2);
+  for(const q of detail[0].qs) for(const k of ["ans","exp","modelAnswer"]) assert.ok(!(k in q));
+  assert.equal((await get("","admin")).json.quizzes.find(q=>q.id==="closed").qs[0].ans,1);
+});

@@ -17,6 +17,7 @@ class QuizPlayController extends ChangeNotifier {
     required this.authProvider,
     required this.viewLeaderboardOnly,
     required this.challengeId,
+    this.roundEndsAt,
     required this.onError,
     required this.onCelebrate,
     QuizRepository? repository,
@@ -26,6 +27,7 @@ class QuizPlayController extends ChangeNotifier {
   final AuthProvider authProvider;
   final bool viewLeaderboardOnly;
   final String? challengeId;
+  final int? roundEndsAt;
   final void Function(String message) onError;
   final VoidCallback onCelebrate;
   final QuizRepository _repository;
@@ -55,7 +57,16 @@ class QuizPlayController extends ChangeNotifier {
     remainingSec = challengeId != null
         ? (quiz.mins > 0 ? quiz.mins : 10) * 60
         : (quiz.mins > 0 ? quiz.mins : 1) * 60;
-    if (challengeId == null) {
+    if (challengeId != null && roundEndsAt != null) {
+      _deadline = roundEndsAt;
+      final left = ((roundEndsAt! - authProvider.nowMs()) / 1000).ceil().clamp(
+        0,
+        1800,
+      );
+      elapsedSec = (remainingSec - left).clamp(0, 1800);
+      remainingSec = left;
+    }
+    if (challengeId == null && !LocalBankExporter.isLocalQuizId(quiz.id)) {
       final nowMs = authProvider.nowMs();
       final windowSec = ((quiz.start + quiz.mins * 60000 - nowMs) / 1000)
           .floor();
@@ -101,13 +112,13 @@ class QuizPlayController extends ChangeNotifier {
   }
 
   void selectAnswer(int optionIdx) {
-    if (finished) return;
+    if (finished || submitting || remainingSec <= 0) return;
     answers[qIndex] = optionIdx;
     _notify();
   }
 
   void setTextAnswer(String text) {
-    if (finished) return;
+    if (finished || submitting || remainingSec <= 0) return;
     answers[qIndex] = text;
     _notify();
   }
@@ -199,7 +210,11 @@ class QuizPlayController extends ChangeNotifier {
         for (var i = 0; i < quiz.questions.length && i < review.length; i++) {
           final q = quiz.questions[i];
           if (review[i].ok) {
-            await MistakeNotebookService.recordCorrect(q.text);
+            await MistakeNotebookService.recordCorrect(
+              q.text,
+              subject: quiz.subject,
+              chapter: quiz.title,
+            );
           } else {
             await MistakeNotebookService.recordMistake(
               subject: quiz.subject,
@@ -311,8 +326,10 @@ class QuizPlayController extends ChangeNotifier {
     });
   }
 
+  bool _refreshingResult = false;
   Future<void> refreshChallengeResult() async {
-    if (_disposed || challengeId == null) return;
+    if (_disposed || _refreshingResult || challengeId == null) return;
+    _refreshingResult = true;
     try {
       final res = await _repository.challengeStatus(challengeId!);
       if (_disposed || res['challenge'] is! Map) return;
@@ -331,6 +348,8 @@ class QuizPlayController extends ChangeNotifier {
       _notify();
     } catch (error, stack) {
       AppLog.error('quiz_play_controller', error, stack);
+    } finally {
+      _refreshingResult = false;
     }
   }
 

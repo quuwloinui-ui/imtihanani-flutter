@@ -1,5 +1,13 @@
 // 2) قائمة المسابقات / الامتحانات الأونلاين (قراءة واحدة مشتركة + استعلام واحد لدرجات الطالب)
 if (p === "/api/quizzes") {
+  // One tournament may be needed by a pending duel or a newly opened round.
+  if (url.searchParams.has("detail")) {
+    const id = url.searchParams.get("detail") || "";
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return bad("معرّف غير صالح",400);
+    const q = await fget(env,"qz",id);
+    if (!q || !(await visibleQuizzes([q],A,env,fget,currentQuizUser)).length) return bad("غير موجود",404);
+    return J({ quizzes: [publicQuiz(q,Date.now(),MGR.includes(A.r),null,true)] });
+  }
   const [list, mySubs] = await Promise.all([
     memo("qzList",0,()=>fq(env,"qz",[])),
     memo("qzm:" + A.c, 30000, () => fq(env, "qzs", [["code", A.c]])),

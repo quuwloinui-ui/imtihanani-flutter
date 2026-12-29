@@ -1,13 +1,19 @@
 import '../repositories/media_repository.dart';
+
 import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../core/theme/theme_provider.dart';
 import '../models/exam_model.dart';
 import '../core/utils/app_log.dart';
 
-void showAppToast(BuildContext context, String message,
-    {bool isError = false}) {
+void showAppToast(
+  BuildContext context,
+  String message, {
+  bool isError = false,
+}) {
   if (!context.mounted) return;
   final c = context.read<ThemeProvider>().colors(context);
   ScaffoldMessenger.of(context)
@@ -17,8 +23,10 @@ void showAppToast(BuildContext context, String message,
         content: Text(
           message,
           textAlign: TextAlign.center,
-          style:
-              const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         backgroundColor: isError ? c.no : c.ok,
         behavior: SnackBarBehavior.floating,
@@ -94,7 +102,9 @@ Widget examStatusTag(ExamStatus st) {
 /// ذاكرة تخزين مؤقتة للصور المحمّلة بالكوكي لتجنب إعادة التحميل
 class AuthImageCache {
   static int _session = 0;
-  static bool _protected(String path) => const {'pic', 'img', 'cpic'}.contains(path.split('?').first);
+  static int get generation => _session;
+  static bool _protected(String path) =>
+      const {'pic', 'img', 'cpic'}.contains(path.split('?').first);
   static final Map<String, Uint8List> _cache = {};
 
   static Uint8List? get(String path) => _cache[path];

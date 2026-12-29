@@ -22,6 +22,7 @@ class UserModel {
   final String monthlyCode;
   final String avatar;
   final bool profileCompleted;
+  final bool examOverview;
 
   const UserModel({
     required this.code,
@@ -47,6 +48,7 @@ class UserModel {
     this.monthlyCode = '',
     this.avatar = '',
     this.profileCompleted = false,
+    this.examOverview = false,
   });
 
   bool get isSubscriptionActive => role != 'student' || subActive;
@@ -80,6 +82,7 @@ class UserModel {
       monthlyCode: (j['monthlyCode'] ?? '').toString(),
       avatar: (j['avatar'] ?? '').toString(),
       profileCompleted: j['profileCompleted'] == true,
+      examOverview: j['examOverview'] == true,
     );
   }
 
@@ -122,6 +125,7 @@ class UserModel {
       monthlyCode: monthlyCode ?? this.monthlyCode,
       avatar: avatar ?? this.avatar,
       profileCompleted: profileCompleted ?? this.profileCompleted,
+      examOverview: examOverview,
     );
   }
 }

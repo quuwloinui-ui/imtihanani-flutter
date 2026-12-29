@@ -1,4 +1,4 @@
-import '../core/utils/telegram_launcher.dart';
+import '../widgets/admin_contacts.dart';
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -573,17 +573,7 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                   if (!AppConfig.isPlayBuild) ...[
                     const SizedBox(height: 4),
-                    InkWell(
-                      onTap: () => openTelegramDirect(context),
-                      child: Text(
-                        'الإدارة والتفعيل: @${AppConstants.adminTelegramHandle}',
-                        style: TextStyle(
-                          color: c.primary,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
+                    const AdminContacts(),
                   ],
                 ],
               ),

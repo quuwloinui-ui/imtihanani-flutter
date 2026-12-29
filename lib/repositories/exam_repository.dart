@@ -11,8 +11,9 @@ class ExamRepository extends BaseRepository {
   int? _cachedServerNow;
   DateTime? _examsFetchedAt;
 
-  Future<({List<ExamModel> exams, int? serverNow})> getExams(
-      {bool forceRefresh = false}) async {
+  Future<({List<ExamModel> exams, int? serverNow})> getExams({
+    bool forceRefresh = false,
+  }) async {
     final now = DateTime.now();
     if (!forceRefresh &&
         _cachedExams != null &&
@@ -21,7 +22,9 @@ class ExamRepository extends BaseRepository {
       final elapsedMs = now.difference(_examsFetchedAt!).inMilliseconds;
       return (
         exams: _cachedExams!,
-        serverNow: _cachedServerNow != null ? _cachedServerNow! + elapsedMs : null,
+        serverNow: _cachedServerNow != null
+            ? _cachedServerNow! + elapsedMs
+            : null,
       );
     }
 
@@ -58,6 +61,27 @@ class ExamRepository extends BaseRepository {
       api.get('exams${fresh ? "?fresh=1" : ""}');
   Future<Map<String, dynamic>> mySubmissionsRaw() => api.get('my');
 
+  // The server advertises this capability at login. Keep supporting older
+  // Workers and mixed-version rollouts without caching any student results.
+  Future<Map<String, dynamic>> studentOverview({
+    required bool combined,
+    bool averages = false,
+  }) async {
+    // Legacy exam payloads may include a placeholder map called "subs".
+    // The authenticated /my endpoint owns both the rows and their averages.
+    Map<String, dynamic> legacy(
+      Map<String, dynamic> exams,
+      Map<String, dynamic> mine,
+    ) => {...exams, 'subs': mine['subs'], 'avg': mine['avg']};
+    if (combined) {
+      final result = await api.get('exams?mine=1${averages ? "&avg=1" : ""}');
+      if (result['subs'] is List) return result;
+      return legacy(result, await mySubmissionsRaw());
+    }
+    final data = await Future.wait([examsRaw(), mySubmissionsRaw()]);
+    return legacy(data[0], data[1]);
+  }
+
   Future<Map<String, dynamic>> save(Map<String, dynamic> body) async {
     final res = await api.post('exam', body);
     invalidateExams();
@@ -87,6 +111,7 @@ class ExamRepository extends BaseRepository {
     invalidateExams();
     return res;
   }
+
   Future<Map<String, dynamic>> deleteImage(String examId, String picId) async {
     final res = await api.post('imgdel', {'exam': examId, 'id': picId});
     invalidateExams();

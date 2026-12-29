@@ -1,12 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/app_log.dart';
-import '../../core/utils/image_helper.dart';
 import '../../models/chat_model.dart';
 import '../../providers/chat_provider.dart';
 import '../../repositories/chat_repository.dart';
@@ -14,6 +11,7 @@ import '../../repositories/chat_repository.dart';
 class ChatScreenController extends ChangeNotifier {
   ChatScreenController({
     required this.role,
+    required this.userCode,
     required this.chatProvider,
     required this.onError,
     required this.onScrollToBottom,
@@ -22,6 +20,7 @@ class ChatScreenController extends ChangeNotifier {
   }) : _repository = repository ?? ChatRepository.instance;
 
   final String role;
+  final String userCode;
   final ChatProvider chatProvider;
   final void Function(String message) onError;
   final VoidCallback onScrollToBottom;
@@ -35,25 +34,47 @@ class ChatScreenController extends ChangeNotifier {
   List<ChatMessage> messages = [];
   String editingId = '';
   bool loadingRooms = true;
+  bool loadingMessages = false;
+  bool messageLoadFailed = false;
+  bool sending = false;
+  int _request = 0;
+
+  bool get canWrite {
+    if (roomId.isEmpty) return false;
+    if (roomId == 'news') return AppConstants.isAdmin(role);
+    if (role == 'student' &&
+        roomId.toLowerCase() != 'd_${userCode.toLowerCase()}') {
+      return false;
+    }
+    return currentRoom?.writable == true;
+  }
+
   Timer? _pollTimer;
   int _idle = 0;
   bool _disposed = false;
 
-  ChatRoom? get currentRoom => rooms
-      .cast<ChatRoom?>()
-      .firstWhere((room) => room?.id == roomId, orElse: () => null);
+  ChatRoom? get currentRoom => rooms.cast<ChatRoom?>().firstWhere(
+    (room) => room?.id == roomId,
+    orElse: () => null,
+  );
 
   void _notify() {
     if (!_disposed) notifyListeners();
   }
 
   Future<void> loadRooms() async {
+    if (_disposed) return;
+    if (!loadingRooms) {
+      loadingRooms = true;
+      _notify();
+    }
     try {
       final response = await _repository.rooms();
       if (_disposed) return;
       final newsRoom = ChatRoom(
         id: 'news',
         name: '📢 التبليغات',
+        kind: 'news',
         writable: AppConstants.isAdmin(role),
       );
       final serverRooms = ((response['rooms'] as List?) ?? [])
@@ -73,6 +94,7 @@ class ChatScreenController extends ChangeNotifier {
         roomId = (rooms.length > 1 ? rooms[1] : rooms[0]).id;
       }
       loadingRooms = false;
+      loadingMessages = true;
       _notify();
       await loadMessages(scrollBottom: true);
       if (_disposed) return;
@@ -85,30 +107,73 @@ class ChatScreenController extends ChangeNotifier {
     }
   }
 
+  bool _visible = true;
+  bool _checking = false;
+  int _unseenNewsAt = 0;
+
+  void setVisible(bool visible) {
+    if (_disposed || _visible == visible) return;
+    _visible = visible;
+    // Let an already scheduled timer expire while covered. Its visibility
+    // check skips the request. Brief menus keep the original poll deadline.
+    if (!visible) return;
+    _markLoadedRoomSeen();
+    if (_pollTimer?.isActive == true) return;
+    if (!loadingRooms && !loadingMessages && roomId.isNotEmpty && !_checking) {
+      _idle = 0;
+      unawaited(_pollTick());
+    }
+  }
+
   void _schedulePoll() {
-    if (_disposed) return;
+    if (_disposed || !_visible) return;
     _pollTimer?.cancel();
     const delays = [5, 8, 15, 30, 60];
     _pollTimer = Timer(
-        Duration(seconds: delays[_idle.clamp(0, delays.length - 1)]),
-        _pollTick);
+      Duration(seconds: delays[_idle.clamp(0, delays.length - 1)]),
+      _pollTick,
+    );
   }
 
   Future<void> _pollTick() async {
-    if (_disposed) return;
-    unawaited(chatProvider.refreshBadges(
-      role,
-      activeRoomId: roomId,
-      inChatTab: true,
-    ));
-    final changed = await loadMessages();
-    _idle = changed ? 0 : _idle + 1;
-    if (!_disposed) _schedulePoll();
+    if (_disposed || !_visible || _checking) return;
+    _checking = true;
+    final target = roomId;
+    try {
+      final badges = chatProvider.refreshBadges(
+        role,
+        loadingNewsFeed: target == 'news',
+      );
+      final changed = await loadMessages();
+      await badges;
+      if (_disposed || target != roomId || !_visible) return;
+      _markLoadedRoomSeen();
+      _idle = changed ? 0 : _idle + 1;
+    } finally {
+      _checking = false;
+      if (!loadingMessages) _schedulePoll();
+    }
+  }
+
+  void _markLoadedRoomSeen() {
+    if (_visible && roomId == 'news' && _unseenNewsAt > 0) {
+      unawaited(chatProvider.markNewsSeen(_unseenNewsAt));
+      _unseenNewsAt = 0;
+    }
+    if (_visible &&
+        role != 'student' &&
+        roomId.startsWith('d_') &&
+        !loadingMessages &&
+        !messageLoadFailed &&
+        chatProvider.unreadOfRoom(roomId) > 0) {
+      unawaited(chatProvider.markRoomSeen(roomId));
+    }
   }
 
   Future<bool> loadMessages({bool scrollBottom = false}) async {
     final targetRoomId = roomId;
-    if (targetRoomId.isEmpty) return false;
+    if (_disposed || targetRoomId.isEmpty) return false;
+    final request = ++_request;
     try {
       final isNews = roomId == 'news';
       final versionQuery = _lastRoomId == roomId && _lastVersion.isNotEmpty
@@ -117,7 +182,17 @@ class ChatScreenController extends ChangeNotifier {
       final response = isNews
           ? await _repository.newsFeed(versionQuery)
           : await _repository.roomMessages(targetRoomId, versionQuery);
-      if (_disposed || roomId != targetRoomId || response['same'] == true) return false;
+      if (_disposed || roomId != targetRoomId || request != _request) {
+        return false;
+      }
+      final recovering = loadingMessages || messageLoadFailed;
+      loadingMessages = false;
+      messageLoadFailed = false;
+      if (response['same'] == true) {
+        _markLoadedRoomSeen();
+        if (recovering) _notify();
+        return false;
+      }
       _lastRoomId = roomId;
       _lastVersion = (response['v'] ?? '').toString();
       if (isNews) {
@@ -126,48 +201,92 @@ class ChatScreenController extends ChangeNotifier {
             .toList()
             .reversed;
         messages = rawNews
-            .map((row) => ChatMessage(
-                  id: (row['id'] ?? '').toString(),
-                  senderName: (row['by'] ?? '').toString(),
-                  senderRole: 'admin',
-                  senderCode: '',
-                  text: (row['t'] ?? '').toString(),
-                  at: (row['at'] as num?)?.toInt() ?? 0,
-                ))
+            .map(
+              (row) => ChatMessage(
+                id: (row['id'] ?? '').toString(),
+                senderName: (row['by'] ?? '').toString(),
+                senderRole: 'admin',
+                senderCode: '',
+                text: (row['t'] ?? '').toString(),
+                at: (row['at'] as num?)?.toInt() ?? 0,
+              ),
+            )
             .toList();
         final maxAt = messages.fold<int>(
-            0, (latest, message) => message.at > latest ? message.at : latest);
-        unawaited(chatProvider.markNewsSeen(maxAt));
+          0,
+          (latest, message) => message.at > latest ? message.at : latest,
+        );
+        _unseenNewsAt = maxAt;
       } else {
         messages = ((response['msgs'] as List?) ?? [])
             .whereType<Map>()
             .map((row) => ChatMessage.fromJson(Map<String, dynamic>.from(row)))
             .toList();
-        if (response['w'] is bool && currentRoom != null) {
-          currentRoom!.writable = response['w'] == true;
+        final selected = currentRoom;
+        if (response['w'] is bool && selected != null) {
+          selected.writable = response['w'] == true;
         }
       }
+      _markLoadedRoomSeen();
       _notify();
       if (scrollBottom) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!_disposed) onScrollToBottom();
+          if (!_disposed && roomId == targetRoomId) onScrollToBottom();
         });
       }
       return true;
     } catch (error, stack) {
+      if (_disposed || roomId != targetRoomId || request != _request) {
+        return false;
+      }
       AppLog.error('chat_screen', error, stack);
+      loadingMessages = false;
+      messageLoadFailed = true;
+      _notify();
+      return false;
+    }
+  }
+
+  Future<bool> acknowledgeVisible(
+    String room,
+    List<ChatMessage> visible,
+  ) async {
+    if (_disposed || room != roomId || room == 'news' || messageLoadFailed) {
+      return false;
+    }
+    final items = [
+      for (final m in visible)
+        if (m.canAck &&
+            m.senderCode.toLowerCase() != userCode.toLowerCase() &&
+            messages.contains(m))
+          <String, Object>{'id': m.id, 'ed': m.ed ?? 0},
+    ];
+    if (items.isEmpty || items.length != visible.length) return false;
+    try {
+      final result = await _repository.markRead(room, items);
+      return result['ok'] == true;
+    } catch (_) {
+      // A transient receipt failure must not interrupt sending or reading.
+      // The viewport retries only while this revision is still visible.
       return false;
     }
   }
 
   Future<void> selectRoom(ChatRoom room) async {
+    if (_disposed || sending || roomId == room.id || !rooms.contains(room)) {
+      return;
+    }
+    _pollTimer?.cancel();
+    _idle = 0;
+    loadingMessages = true;
+    messageLoadFailed = false;
     roomId = room.id;
     editingId = '';
     _lastVersion = '';
     messages = [];
     _notify();
-    if (room.id.startsWith('d_')) unawaited(chatProvider.markRoomSeen(room.id));
     await loadMessages(scrollBottom: true);
+    _schedulePoll();
   }
 
   void cancelEditing() {
@@ -175,34 +294,57 @@ class ChatScreenController extends ChangeNotifier {
     _notify();
   }
 
-  Future<bool> sendText(String text) async {
+  Future<bool> sendText(
+    String text, {
+    String replyTo = '',
+    String image = '',
+  }) async {
     final trimmed = text.trim();
-    if (editingId.isNotEmpty) {
-      final id = editingId;
-      editingId = '';
-      _notify();
-      try {
-        await _repository.edit({'id': id, 't': trimmed});
-        await loadMessages();
-        return true;
-      } catch (error) {
-        onError(error.toString());
-        return false;
-      }
+    final room = roomId;
+    final id = editingId;
+    if (_disposed || sending || !canWrite) return false;
+    if (trimmed.isEmpty &&
+        image.isEmpty &&
+        (id.isEmpty || !messages.any((m) => m.id == id && m.img.isNotEmpty))) {
+      if (id.isNotEmpty) onError('لا يمكن حفظ رسالة فارغة.');
+      return false;
     }
-    if (trimmed.isEmpty) return true;
+    if (room == 'news' && (replyTo.isNotEmpty || image.isNotEmpty)) {
+      return false;
+    }
+    if (replyTo.isNotEmpty && !messages.any((m) => m.id == replyTo)) {
+      onError('الرسالة الأصلية غير متاحة. ألغِ الرد وأعد الإرسال.');
+      return false;
+    }
+    sending = true;
+    _notify();
     try {
-      if (roomId == 'news') {
+      if (id.isNotEmpty) {
+        await _repository.edit({'id': id, 't': trimmed});
+        editingId = '';
+      } else if (room == 'news') {
         await _repository.addNews({'t': trimmed});
       } else {
-        await _repository.send({'room': roomId, 't': trimmed});
+        await _repository.send({
+          'room': room,
+          't': trimmed,
+          if (replyTo.isNotEmpty) 'replyTo': replyTo,
+          if (image.isNotEmpty) 'img': image,
+        });
       }
-      _lastVersion = '';
-      await loadMessages(scrollBottom: true);
+      if (!_disposed && roomId == room) {
+        _lastVersion = '';
+        _idle = 0;
+        await loadMessages(scrollBottom: id.isEmpty);
+        _schedulePoll();
+      }
       return true;
     } catch (error) {
-      onError(error.toString());
+      if (!_disposed) onError(error.toString());
       return false;
+    } finally {
+      sending = false;
+      _notify();
     }
   }
 
@@ -222,24 +364,6 @@ class ChatScreenController extends ChangeNotifier {
       await refreshMessages();
     } catch (error) {
       onError(error.toString());
-    }
-  }
-
-  Future<bool> sendImage(
-    XFile file, {
-    required String roomId,
-    required String caption,
-  }) async {
-    try {
-      final raw = await file.readAsBytes();
-      final encoded = await compute(ImageHelper.compressChatImageBase64, raw);
-      await _repository.send({'room': roomId, 't': caption, 'img': encoded});
-      _lastVersion = '';
-      await loadMessages(scrollBottom: true);
-      return true;
-    } catch (error) {
-      onError(error.toString());
-      return false;
     }
   }
 
@@ -285,6 +409,13 @@ class ChatScreenController extends ChangeNotifier {
   }
 
   void editMessage(ChatMessage message, void Function(String text) setInput) {
+    if (_disposed ||
+        !canWrite ||
+        sending ||
+        roomId == 'news' ||
+        message.senderCode.toLowerCase() != userCode.toLowerCase()) {
+      return;
+    }
     editingId = message.id;
     setInput(message.text);
     _notify();

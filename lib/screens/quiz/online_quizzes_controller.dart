@@ -1,15 +1,13 @@
 import 'package:flutter/foundation.dart';
 
-import 'dart:convert';
-
-import '../../core/data/local_bank_exporter.dart';
-import '../../core/storage/prefs_storage.dart';
 import '../../core/utils/app_log.dart';
 import '../../models/quiz_model.dart';
 import '../../repositories/quiz_repository.dart';
 
 class OnlineQuizzesController extends ChangeNotifier {
-  OnlineQuizzesController() {
+  final QuizRepository _repo;
+  OnlineQuizzesController([QuizRepository? repo])
+    : _repo = repo ?? QuizRepository.instance {
     _quizzes = _cachedQuizzes;
     _challenges = _cachedChallenges;
     loading = _quizzes.isEmpty;
@@ -26,31 +24,10 @@ class OnlineQuizzesController extends ChangeNotifier {
     _cachedChallenges = [];
   }
 
-  static const String _deletedQuizIdsKey = 'deleted_online_quiz_ids_v1';
-
-  Set<String> _deletedQuizIds() {
-    final raw = PrefsStorage.getString(_deletedQuizIdsKey);
-    if (raw.isEmpty) return {};
-    try {
-      final list = jsonDecode(raw);
-      if (list is List) return list.map((e) => e.toString()).toSet();
-    } catch (e, st) {
-      AppLog.error('online_quizzes_controller', e, st);
-    }
-    return {};
-  }
-
   Future<void> deleteQuiz(String quizId) async {
-    try {
-      await QuizRepository.instance.deleteQuiz(quizId);
-    } catch (error, stack) {
-      AppLog.error('online_quizzes_controller', error, stack);
-    }
-    final deleted = _deletedQuizIds()..add(quizId);
-    await PrefsStorage.setString(
-      _deletedQuizIdsKey,
-      jsonEncode(deleted.toList()),
-    );
+    await _repo.deleteQuiz(quizId);
+    if (!_active) return;
+    _quizRevision++;
     _quizzes = _quizzes.where((q) => q.id != quizId).toList();
     if (_createdIn == _session) _cachedQuizzes = _quizzes;
     _notify();
@@ -63,6 +40,16 @@ class OnlineQuizzesController extends ChangeNotifier {
   List<Map<String, dynamic>> _friends = [];
   List<Map<String, dynamic>> _incomingFriendRequests = [];
   List<Map<String, dynamic>> _outgoingFriendRequests = [];
+  int _friendLimit = 30;
+  Iterable<Map<String, dynamic>> get visibleFriends =>
+      _friends.take(_friendLimit);
+  bool get hasMoreFriends => _friends.length > _friendLimit;
+  void showMoreFriends() {
+    if (!_active || !hasMoreFriends) return;
+    _friendLimit += 30;
+    _notify();
+  }
+
   int friendsSubTab = 0; // 0: طلبات اللعب والأصدقاء, 1: طلبات الصداقة
   Map<String, dynamic>? _monthlyLeaderboard;
   bool loading = false;
@@ -84,78 +71,126 @@ class OnlineQuizzesController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  bool get _active => !_disposed && _createdIn == _session;
+  bool loadFailed = false;
+  int _quizRevision = 0;
+  final _running = <String, Future<void>>{};
+  final _failed = <String>{};
+
+  // A slow social feed must never delay a tournament or disable play.
+  Future<void> _fetch(
+    String key,
+    Future<Map<String, dynamic>> Function() request,
+    void Function(Map<String, dynamic>) apply,
+  ) {
+    return _running.putIfAbsent(key, () async {
+      try {
+        final data = await Future.sync(request);
+        if (!_active) return;
+        apply(data);
+        _failed.remove(key);
+      } catch (e, st) {
+        if (!_active) return;
+        _failed.add(key);
+        AppLog.error('quiz_$key', e, st);
+      } finally {
+        _running.removeWhere((k, _) => k == key);
+        if (_active) {
+          loadFailed = _failed.isNotEmpty;
+          if (key == 'quizzes') loading = false;
+          _notify();
+        }
+      }
+    });
+  }
+
+  static List<Map<String, dynamic>> _rows(dynamic value) =>
+      (value as List? ?? [])
+          .whereType<Map>()
+          .map(Map<String, dynamic>.from)
+          .toList();
+
+  bool _openingRound = false;
+  // The network request may be shared, but navigation must also happen once.
+  Future<void> openRoundOnce(Future<void> Function() action) async {
+    if (!_active || _openingRound) return;
+    _openingRound = true;
+    try {
+      await action();
+    } finally {
+      _openingRound = false;
+    }
+  }
+
+  final _details = <String, Future<OnlineQuizModel?>>{};
+
+  Future<OnlineQuizModel?> quizForPlay(String id) {
+    if (!_active) return Future.value();
+    final cached = _quizzes.where((q) => q.id == id).firstOrNull;
+    if (cached != null && cached.questions.isNotEmpty) {
+      return Future.value(cached);
+    }
+    return _details.putIfAbsent(id, () async {
+      final revision = _quizRevision;
+      try {
+        final data = await Future.sync(() => _repo.quizDetail(id));
+        if (!_active || revision != _quizRevision) return null;
+        final row = _rows(data['quizzes'])
+            .where((r) => r['id'] == id)
+            .firstOrNull;
+        return row == null ? null : OnlineQuizModel.fromJson(row);
+      } catch (e, st) {
+        AppLog.error('quiz.detail', e, st);
+        return null;
+      } finally {
+        _details.removeWhere((key, _) => key == id);
+      }
+    });
+  }
+
   Future<void> load() async {
-    if (_quizzes.isEmpty) {
+    if (!_active) return;
+    final revision = _quizRevision;
+    if (_quizzes.isEmpty && !loading) {
       loading = true;
       _notify();
     }
-    try {
-      final results = await Future.wait([
-        QuizRepository.instance.quizzes(),
-        QuizRepository.instance.challenges().catchError(
-          (_) => <String, dynamic>{},
-        ),
-        QuizRepository.instance.friends().catchError(
-          (_) => <String, dynamic>{},
-        ),
-        QuizRepository.instance.friendRequests().catchError(
-          (_) => <String, dynamic>{},
-        ),
-      ]);
-      if (_disposed) return;
-      final quizzes =
-          ((results[0]['quizzes'] as List?) ?? [])
-              .whereType<Map>()
-              .map(
-                (e) => OnlineQuizModel.fromJson(Map<String, dynamic>.from(e)),
-              )
-              .toList()
-            ..sort((a, b) => b.start.compareTo(a.start));
-      final challenges = ((results[1]['challenges'] as List?) ?? [])
-          .whereType<Map>()
-          .map((e) => ChallengeModel.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
-      final friends = ((results[2]['friends'] as List?) ?? [])
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      final incomingFr = ((results[3]['incoming'] as List?) ?? [])
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      final outgoingFr = ((results[3]['outgoing'] as List?) ?? [])
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
-      final localQuizzes = LocalBankExporter.localOnlineQuizzes();
-      final existingIds = quizzes.map((q) => q.id).toSet();
-      final deleted = _deletedQuizIds();
-      final mergedQuizzes = [
-        ...quizzes,
-        ...localQuizzes.where((q) => !existingIds.contains(q.id)),
-      ].where((q) => !deleted.contains(q.id)).toList();
-      if (_createdIn != _session || _disposed) return;
-      _cachedQuizzes = mergedQuizzes;
-      _cachedChallenges = challenges;
-      _quizzes = mergedQuizzes;
-      _challenges = challenges;
-      _friends = friends;
-      _incomingFriendRequests = incomingFr;
-      _outgoingFriendRequests = outgoingFr;
-      loading = false;
-      _notify();
-    } catch (error, stack) {
-      AppLog.error('online_quizzes_controller', error, stack);
-      if (_quizzes.isEmpty) {
-        final deleted = _deletedQuizIds();
-        _quizzes = LocalBankExporter.localOnlineQuizzes()
-            .where((q) => !deleted.contains(q.id))
+    await Future.wait([
+      _fetch('quizzes', _repo.quizzes, (data) {
+        if (revision != _quizRevision) return;
+        _cachedQuizzes = _quizzes =
+            _rows(data['quizzes']).map(OnlineQuizModel.fromJson).toList()
+              ..sort((a, b) => b.start.compareTo(a.start));
+      }),
+      _fetch('challenges', _repo.challenges, (data) {
+        _cachedChallenges = _challenges = _rows(data['challenges'])
+            .map(ChallengeModel.fromJson)
             .toList();
-        if (_createdIn == _session) _cachedQuizzes = _quizzes;
-      }
-      loading = false;
-      _notify();
-    }
+      }),
+      _loadFriends(),
+    ]);
+  }
+
+  Future<void> _loadFriends() async {
+    await Future.wait([
+      _fetch(
+        'friends',
+        _repo.friends,
+        (data) => _friends = _rows(data['friends']),
+      ),
+      _fetch('requests', _repo.friendRequests, (data) {
+        _incomingFriendRequests = _rows(data['incoming']);
+        _outgoingFriendRequests = _rows(data['outgoing']);
+      }),
+    ]);
+  }
+
+  Future<void> _refreshFriends() async {
+    await Future.wait([
+      for (final key in ['friends', 'requests'])
+        if (_running.containsKey(key)) _running[key]!,
+    ]);
+    if (_active) await _loadFriends();
   }
 
   Future<void> loadMonthlyLeaderboard() async {
@@ -163,7 +198,7 @@ class OnlineQuizzesController extends ChangeNotifier {
     _notify();
     try {
       monthlyLeaderboardError = null;
-      _monthlyLeaderboard = await QuizRepository.instance.monthlyLeaderboard();
+      _monthlyLeaderboard = await _repo.monthlyLeaderboard();
     } catch (error, stack) {
       monthlyLeaderboardError = error.toString();
       AppLog.error('online_quizzes_monthly', error, stack);
@@ -179,6 +214,8 @@ class OnlineQuizzesController extends ChangeNotifier {
   }
 
   void selectTab(int index) {
+    if (tabIndex == index) return;
+    if (index == 2) _repo.preload();
     tabIndex = index;
     _notify();
   }
@@ -199,7 +236,7 @@ class OnlineQuizzesController extends ChangeNotifier {
       body['mins'] = customQuiz.mins;
       body['qs'] = customQuiz.questions.map((q) => q.toJson()).toList();
     }
-    return QuizRepository.instance.randomChallenge(body);
+    return _repo.randomChallenge(body);
   }
 
   void selectFriendsSubTab(int index) {
@@ -208,8 +245,8 @@ class OnlineQuizzesController extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> sendFriendRequest(String code) async {
-    final res = await QuizRepository.instance.requestFriend(code);
-    await load();
+    final res = await _repo.requestFriend(code);
+    if (_active) await _refreshFriends();
     return res;
   }
 
@@ -224,8 +261,8 @@ class OnlineQuizzesController extends ChangeNotifier {
         .toList();
     _notify();
     try {
-      await QuizRepository.instance.respondFriendRequest(fromCode, accept);
-      await load();
+      await _repo.respondFriendRequest(fromCode, accept);
+      if (_active) await _refreshFriends();
     } catch (e) {
       _incomingFriendRequests = prevReqs;
       _notify();
@@ -234,7 +271,7 @@ class OnlineQuizzesController extends ChangeNotifier {
   }
 
   Future<void> addFriend(String code) async {
-    final response = await QuizRepository.instance.addFriend(code);
+    final response = await _repo.addFriend(code);
     _friends = ((response['friends'] as List?) ?? [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -254,17 +291,18 @@ class OnlineQuizzesController extends ChangeNotifier {
       body['mins'] = customQuiz.mins;
       body['qs'] = customQuiz.questions.map((q) => q.toJson()).toList();
     }
-    return QuizRepository.instance.createChallenge(body);
+    return _repo.createChallenge(body);
   }
 
-  Future<void> respondChallenge(String id, bool accept) async {
+  Future<int?> respondChallenge(String id, bool accept) async {
     final prev = List<ChallengeModel>.from(_challenges);
     if (!accept) {
       _challenges = _challenges.where((c) => c.id != id).toList();
       _notify();
     }
     try {
-      await QuizRepository.instance.respondChallenge(id, accept);
+      final res = await _repo.respondChallenge(id, accept);
+      return (res['challenge']?['roundEndsAt'] as num?)?.toInt();
     } catch (e) {
       _challenges = prev;
       _notify();
@@ -273,7 +311,7 @@ class OnlineQuizzesController extends ChangeNotifier {
   }
 
   Future<List<QuizLeaderboardEntry>> leaderboard(String quizId) async {
-    final response = await QuizRepository.instance.leaderboard(quizId);
+    final response = await _repo.leaderboard(quizId);
     return ((response['rows'] as List?) ?? [])
         .whereType<Map>()
         .map((e) => QuizLeaderboardEntry.fromJson(Map<String, dynamic>.from(e)))

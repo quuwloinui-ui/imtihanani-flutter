@@ -73,7 +73,8 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     StatusTag(
-                        'السؤال ${controller.qIndex + 1} من ${qs.length}'),
+                      'السؤال ${controller.qIndex + 1} من ${qs.length}',
+                    ),
                     StatusTag(
                       'أجبت ${controller.answeredCount}/${qs.length}',
                       tone: TagTone.primary,
@@ -117,9 +118,10 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                 Text(
                   q.text,
                   style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: colors.text),
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: colors.text,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 if (q.type == 'fill' || q.type == 'written') ...[
@@ -138,8 +140,8 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                           labelText: isCalc
                               ? 'اكتب الناتج النهائي فقط…'
                               : (q.type == 'fill'
-                                  ? 'اكتب الكلمة أو العبارة المناسبة…'
-                                  : 'اكتب إجابتك هنا بوضوح…'),
+                                    ? 'اكتب الكلمة أو العبارة المناسبة…'
+                                    : 'اكتب إجابتك هنا بوضوح…'),
                           helperText: isCalc
                               ? 'في المسائل الرياضية والحسابية يكفي كتابة الناتج النهائي فقط — وسيظهر الحل الكامل بعد التسليم.'
                               : 'سيُصحَّح جوابك وتظهر الإجابة النموذجية الكاملة بعد التسليم.',
@@ -149,8 +151,7 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                       );
                     },
                   ),
-                ]
-                else if (q.type == 'tf')
+                ] else if (q.type == 'tf')
                   Row(
                     children: [
                       for (int i = 0; i < 2; i++) ...[
@@ -212,7 +213,9 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 13),
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
                           decoration: BoxDecoration(
                             color: selected == i
                                 ? colors.primarySoft
@@ -243,7 +246,9 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                                 ),
                                 child: Center(
                                   child: Text(
-                                    const ['أ', 'ب', 'ج', 'د', 'هـ', 'و'][i < 6 ? i : 5],
+                                    const ['أ', 'ب', 'ج', 'د', 'هـ', 'و'][i < 6
+                                        ? i
+                                        : 5],
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w900,
@@ -267,8 +272,11 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                                 ),
                               ),
                               if (selected == i)
-                                Icon(Icons.check_circle_rounded,
-                                    color: colors.primary, size: 20),
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  color: colors.primary,
+                                  size: 20,
+                                ),
                             ],
                           ),
                         ),
@@ -296,11 +304,14 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
                       child: const Text('التالي'),
                     )
                   : ElevatedButton(
-                      onPressed:
-                          controller.submitting ? null : controller.submitQuiz,
-                      child: Text(controller.submitting
-                          ? 'جارٍ الإرسال…'
-                          : 'إنهاء وتسليم النقاط 🏆'),
+                      onPressed: controller.submitting
+                          ? null
+                          : controller.submitQuiz,
+                      child: Text(
+                        controller.submitting
+                            ? 'جارٍ الإرسال…'
+                            : 'إنهاء وتسليم النقاط',
+                      ),
                     ),
             ),
           ],
@@ -308,6 +319,35 @@ class _QuizQuestionViewState extends State<QuizQuestionView> {
       ],
     );
   }
+}
+
+Widget _resultLine(
+  IconData icon,
+  Color color,
+  String text, {
+  double size = 17,
+  bool centered = false,
+  String? status,
+}) {
+  return Row(
+    mainAxisAlignment: centered
+        ? MainAxisAlignment.center
+        : MainAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Icon(icon, size: size + 3, color: color, semanticLabel: status),
+      ),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(
+          text,
+          style: TextStyle(fontSize: size, fontWeight: FontWeight.w700),
+        ),
+      ),
+    ],
+  );
 }
 
 class QuizResultView extends StatelessWidget {
@@ -343,18 +383,20 @@ class QuizResultView extends StatelessWidget {
                 children: [
                   Text(
                     !isEnded
-                        ? '⏳ تم تسجيل نتيجتك!'
+                        ? 'تم تسجيل نتيجتك!'
                         : (won
-                            ? (isForfeited
-                                ? '🏆 مبروك! فزت بالانسحاب'
-                                : '🏆 مبروك! فزت بالتحدي')
-                            : (draw
-                                ? '🤝 تعادل!'
-                                : (isForfeited
-                                    ? '🏳️ انتهت الجولة بالانسحاب'
-                                    : '💪 حظاً أوفر في المرة القادمة'))),
+                              ? (isForfeited
+                                    ? 'مبروك! فزت بالانسحاب'
+                                    : 'مبروك! فزت بالتحدي')
+                              : (draw
+                                    ? 'تعادل!'
+                                    : (isForfeited
+                                          ? 'انتهت الجولة بالانسحاب'
+                                          : 'حظاً أوفر في المرة القادمة'))),
                     style: const TextStyle(
-                        fontSize: 19, fontWeight: FontWeight.w700),
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -369,9 +411,13 @@ class QuizResultView extends StatelessWidget {
                       ),
                       const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 10),
-                        child: Text('VS',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w800, fontSize: 16)),
+                        child: Text(
+                          'VS',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
                       ),
                       Expanded(
                         child: _PlayerBox(
@@ -385,8 +431,10 @@ class QuizResultView extends StatelessWidget {
                   ),
                   if (!isEnded) ...[
                     const SizedBox(height: 12),
-                    Text('بانتظار إكمال المنافس للتحدي (يتحدث تلقائياً)…',
-                        style: TextStyle(color: colors.muted, fontSize: 13)),
+                    Text(
+                      'بانتظار إكمال المنافس للتحدي (يتحدث تلقائياً)…',
+                      style: TextStyle(color: colors.muted, fontSize: 13),
+                    ),
                     const SizedBox(height: 8),
                     TextButton.icon(
                       onPressed: controller.refreshChallengeResult,
@@ -413,20 +461,27 @@ class QuizResultView extends StatelessWidget {
               padding: const EdgeInsets.all(18),
               child: Column(
                 children: [
-                  const Text('🏆 نتيجتك في المسابقة',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  _resultLine(
+                    Icons.emoji_events_outlined,
+                    colors.gold,
+                    'نتيجتك في المسابقة',
+                    size: 18,
+                    centered: true,
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     '${controller.finalScore} / ${controller.quiz.maxPoints} نقطة',
                     style: TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: colors.primary),
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: colors.primary,
+                    ),
                   ),
                   const SizedBox(height: 4),
-                  Text('كلما جمعت نقاطاً أكثر تتصدر قائمة الفائزين!',
-                      style: TextStyle(color: colors.muted, fontSize: 13)),
+                  Text(
+                    'كلما جمعت نقاطاً أكثر تتصدر قائمة الفائزين!',
+                    style: TextStyle(color: colors.muted, fontSize: 13),
+                  ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
                     onPressed: () {
@@ -436,7 +491,7 @@ class QuizResultView extends StatelessWidget {
                       );
                     },
                     icon: const Icon(Icons.share_rounded, size: 18),
-                    label: const Text('📤 مشاركة نتيجتي وتحدي الأصدقاء'),
+                    label: const Text('مشاركة نتيجتي وتحدي الأصدقاء'),
                   ),
                 ],
               ),
@@ -449,9 +504,11 @@ class QuizResultView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('🥇 قائمة الفائزين والمتصدرين',
-                      style:
-                          TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  _resultLine(
+                    Icons.leaderboard_outlined,
+                    colors.primary,
+                    'قائمة الفائزين والمتصدرين',
+                  ),
                   const SizedBox(height: 10),
                   if (controller.loadingBoard)
                     const Center(
@@ -461,42 +518,60 @@ class QuizResultView extends StatelessWidget {
                       ),
                     )
                   else if (controller.leaderboard.isEmpty)
-                    Text('لا توجد مشاركات بعد',
-                        style: TextStyle(color: colors.muted))
+                    Text(
+                      'لا توجد مشاركات بعد',
+                      style: TextStyle(color: colors.muted),
+                    )
                   else
                     ...controller.leaderboard.map((row) {
                       final medal = switch (row.rank) {
-                        1 => '🥇',
-                        2 => '🥈',
-                        3 => '🥉',
-                        _ => '${row.rank}',
+                        1 => colors.gold,
+                        2 => colors.muted,
+                        3 => colors.warn,
+                        _ => colors.text,
                       };
                       return Container(
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: row.me ? colors.primarySoft : colors.bg,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                              color: row.me ? colors.primary : colors.border),
+                            color: row.me ? colors.primary : colors.border,
+                          ),
                         ),
                         child: Row(
                           children: [
-                            Text(medal,
-                                style: const TextStyle(
-                                    fontSize: 18, fontWeight: FontWeight.w700)),
+                            Text(
+                              '${row.rank}',
+                              semanticsLabel: 'المرتبة ${row.rank}',
+                              style: TextStyle(
+                                color: medal,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(row.name,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700)),
-                                  Text('الزمن: ${row.timeSec} ثانية',
-                                      style: TextStyle(
-                                          color: colors.muted, fontSize: 12)),
+                                  Text(
+                                    row.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'الزمن: ${row.timeSec} ثانية',
+                                    style: TextStyle(
+                                      color: colors.muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -505,8 +580,10 @@ class QuizResultView extends StatelessWidget {
                                 padding: EdgeInsetsDirectional.only(end: 6),
                                 child: StatusTag('أنت', tone: TagTone.green),
                               ),
-                            StatusTag('${row.score} نقطة',
-                                tone: TagTone.orange),
+                            StatusTag(
+                              '${row.score} نقطة',
+                              tone: TagTone.orange,
+                            ),
                           ],
                         ),
                       );
@@ -535,8 +612,11 @@ List<Widget> _buildReviewWidgets(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('📋 مراجعة إجاباتك',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            _resultLine(
+              Icons.fact_check_outlined,
+              colors.primary,
+              'مراجعة إجاباتك',
+            ),
             const SizedBox(height: 10),
             for (int i = 0; i < qs.length && i < review.length; i++)
               Container(
@@ -554,12 +634,30 @@ List<Widget> _buildReviewWidgets(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${review[i].ok ? '✅' : (review[i].half ? '🌓' : '❌')} ${i + 1}. ${qs[i].text}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    _resultLine(
+                      review[i].ok
+                          ? Icons.check_circle_outline_rounded
+                          : review[i].half
+                          ? Icons.contrast_rounded
+                          : Icons.cancel_outlined,
+                      review[i].ok
+                          ? colors.ok
+                          : review[i].half
+                          ? colors.warn
+                          : colors.danger,
+                      '${i + 1}. ${qs[i].text}',
+                      size: 14,
+                      status: review[i].ok
+                          ? 'صحيحة'
+                          : review[i].half
+                          ? 'صحيحة جزئياً'
+                          : 'خاطئة',
                     ),
-                    if (!review[i].ok && controller.answers[i] != null) ...[
+                    if (!review[i].ok &&
+                        i < controller.answers.length &&
+                        controller.answers[i] != null) ...[
                       if (controller.answers[i] is int &&
+                          (controller.answers[i] as int) >= 0 &&
                           (controller.answers[i] as int) < qs[i].options.length)
                         Text(
                           'إجابتك: ${qs[i].options[controller.answers[i] as int]}',
@@ -578,7 +676,10 @@ List<Widget> _buildReviewWidgets(
                         child: SelectableText(
                           'الحل الكامل والنموذجي:\n${review[i].modelAnswer}',
                           style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600, height: 1.5),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            height: 1.5,
+                          ),
                         ),
                       )
                     else if (review[i].correctIndex >= 0 &&
@@ -586,15 +687,23 @@ List<Widget> _buildReviewWidgets(
                       Text(
                         'الصحيحة: ${qs[i].options[review[i].correctIndex]}',
                         style: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w600),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     if (review[i].explanation.isNotEmpty &&
-                        review[i].explanation.trim() != review[i].modelAnswer.trim())
+                        review[i].explanation.trim() !=
+                            review[i].modelAnswer.trim())
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: SelectableText(review[i].explanation,
-                            style:
-                                TextStyle(color: colors.muted, fontSize: 12, height: 1.5)),
+                        child: SelectableText(
+                          review[i].explanation,
+                          style: TextStyle(
+                            color: colors.muted,
+                            fontSize: 12,
+                            height: 1.5,
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -630,10 +739,12 @@ class _PlayerBox extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Text(name,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
+          Text(
+            name,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           const SizedBox(height: 6),
           Text(
             score != null ? '$score نقطة' : 'بانتظار اللعب',
@@ -644,8 +755,10 @@ class _PlayerBox extends StatelessWidget {
             ),
           ),
           if (timeSec != null)
-            Text('$timeSec ثانية',
-                style: TextStyle(color: colors.muted, fontSize: 12)),
+            Text(
+              '$timeSec ثانية',
+              style: TextStyle(color: colors.muted, fontSize: 12),
+            ),
         ],
       ),
     );

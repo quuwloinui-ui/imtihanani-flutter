@@ -18,7 +18,7 @@ const now=Date.now();
 for(let j=0;j<100;j++)db.seed("royale","old"+j,{createdAt:now-j-500,status:"finished",finishedAt:now-j});
 db.seed("royale","game",{status:"lobby",startsAt:now+3600000,createdAt:now,players:[{code:"s0",alive:true}]});
 for(const gid of ["a","b"]){
- db.seed("qz",gid,{gids:[gid],title:gid,qs:[],start:now,mins:10});
+ db.seed("qz",gid,{gids:[gid],title:gid,subject:gid,qs:[],start:now,mins:10});
  db.seed("qbk",gid,{gids:[gid],subject:gid,t:gid,type:"mcq",opts:["1","2","3","4"],ans:0});
 }
 await call(worker,env,"student","GET","/api/royale/active");
@@ -37,6 +37,7 @@ for(const [index,path] of ["bank","quizzes","millionaire/meta","royale/active"].
    }else{
     const rows=r.json.questions??r.json.quizzes??r.json.items;
     assert.equal(rows.length,1);
+    if(index===1) assert.equal(rows[0].id,gid);
     assert.equal(rows[0].subject??rows[0].title??rows[0].name,gid);
    }
   }));

@@ -959,3 +959,69 @@ test("Ten participants can study; leaving cannot rejoin or win",async()=>{
   for(const code of friends.slice(0,-1))await leave({A:student(code),body:{roomId}});
   assert.equal(ctx.db.get("srm/"+roomId).winnerCode,friends.at(-1));
 });
+
+test("random lobby cannot submit before matchmaking or match after cancellation",async()=>{
+  const ctx=makeEnv();seedQuiz(ctx);
+  const A=student("p1");
+  const {body:{challenge:{id}}}=await runner(ctx,"/api/challenge/random")({A,body:{quizId:"q1"}});
+  const submission=await runner(ctx,"/api/challenge/submit")({A,body:{challengeId:id,answers:[1,0]}});
+  assert.equal(submission.status,409);
+  await runner(ctx,"/api/challenge/cancel")({A,body:{id}});
+  const status=await runner(ctx,"/api/challenge/status")({A,url:new URL("https://x/?id="+id),req:{method:"GET"}});
+  assert.equal(status.body.matched,false);
+  assert.equal(status.body.challenge.status,"cancelled");
+});
+
+test("a simultaneous cancellation wins against a stale matchmaking read",async()=>{
+  const ctx=makeEnv();seedQuiz(ctx);
+  ctx.db.set("chl/open",{id:"open",quizId:"q1",fromCode:"u",toCode:"RANDOM",status:"searching"});
+  const read=ctx.versionedDoc;
+  ctx.versionedDoc=async(...args)=>{
+    const slot=await read(...args);
+    ctx.db.set("chl/open",{...slot.value,toCode:"CANCELLED",status:"cancelled"});
+    return slot;
+  };
+  const r=await runner(ctx,"/api/challenge/random")({A:student("v"),body:{quizId:"q1"}});
+  assert.equal(r.body.matched,false);
+  assert.equal(ctx.db.get("chl/open").status,"cancelled");
+});
+
+test("a late repeat tap must not expire an already accepted invitation",async()=>{
+  const ctx=makeEnv();
+  ctx.db.set("chl/a",{id:"a",fromCode:"a",toCode:"b",status:"accepted",expiresAt:1});
+  const r=await runner(ctx,"/api/challenge/respond")({A:student("b"),body:{challengeId:"a",accept:true}});
+  assert.equal(r.status,409);
+  assert.equal(ctx.db.get("chl/a").status,"accepted");
+});
+
+test("Weekly planner uses only real selected slots, accurate totals and no model-controlled time", async () => {
+  const ctx=makeEnv();
+  const run=runner(ctx,"/api/ai/schedule");
+  const slots=[
+    {day:"الأحد",start:750,minutes:45,pause:10,subject:"الفيزياء"},
+    {day:"الأحد",start:805,minutes:45,pause:0,subject:"الأحياء"}
+  ];
+  const args={ A:student("s1"), body:{description:"أراجع الانقسام",subjects:["الأحياء","الفيزياء"],slots} };
+  const base=await run(args);
+  assert.equal(base.body.source,"local");
+  assert.equal(base.body.days.length,1);
+  assert.equal(base.body.summaryBySubject["الأحياء"],0.75);
+  assert.equal(base.body.days[0].blocks[1].time,"13:25 – 14:10");
+  for (const edit of [{start:800},{start:1440},{minutes:-8},{day:"أمس"},{subject:"الكيمياء"},{pause:17.5}]) {
+    const bad=await run({...args,body:{...args.body,slots:[slots[0],{...slots[1],...edit}]}});
+    assert.equal(bad.status,400);
+  }
+  const mock=lessons=>async()=>({ok:true,json:{candidates:[{content:{parts:[{text:JSON.stringify({lessons,advice:"استرح"})}]}}]}});
+  const tasks=[{subject:"الأحياء",topic:"لخص الانقسام",start:99},{subject:"الفيزياء",topic:"حل مسائل الحث"}];
+  const ai={...args,env:{GEMINI_API_KEY:"fixture"},callGeminiWithFallback:mock(tasks)};
+  const result=await run(ai);
+  assert.equal(result.body.source,"ai");
+  assert.equal(result.body.days[0].blocks[0].start,750);
+  assert.equal(result.body.days[0].blocks[0].topic,tasks[0].topic);
+  for(const malformed of [[tasks[0],tasks[0]],[tasks[1]]]){
+    const invalid=await run({...ai,callGeminiWithFallback:mock(malformed)});
+    assert.equal(invalid.body.source,"local");
+    assert.equal(invalid.body.days[0].blocks.length,2);
+  }
+  assert.equal((await run(ai)).status,429);
+});

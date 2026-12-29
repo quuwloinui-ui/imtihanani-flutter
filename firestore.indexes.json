@@ -1,6 +1,22 @@
 {
   "indexes": [
     {
+      "collectionGroup": "chl",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "fromCode", "order": "ASCENDING" },
+        { "fieldPath": "at", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "chl",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "toCode", "order": "ASCENDING" },
+        { "fieldPath": "at", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "srm",
       "queryScope": "COLLECTION",
       "fields": [

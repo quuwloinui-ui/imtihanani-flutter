@@ -1,18 +1,137 @@
+import 'dart:async';
+
+import '../../core/utils/formatters.dart';
+import '../../providers/student_exams_provider.dart';
+import '../../models/exam_model.dart';
+import 'student_exam_detail_screen.dart';
+import 'smart_coach.dart';
+import 'daily_review.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/storage/study_streak_service.dart';
+import '../../providers/auth_provider.dart';
+import '../vault/vault_screen.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
 
-class StudentHomeHub extends StatelessWidget {
+class StudentHomeHub extends StatefulWidget {
   const StudentHomeHub({super.key, required this.onOpenTab});
 
   final void Function(String tabKey) onOpenTab;
 
   @override
+  State<StudentHomeHub> createState() => _HomeHubState();
+}
+
+class _HomeHubState extends State<StudentHomeHub> with WidgetsBindingObserver {
+  Timer? _timeChange;
+  void _refresh() {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    unawaited(context.read<StudentExamsProvider>().ensureRecent(auth));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {});
+      _refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timeChange?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _schedule(int now, ExamModel? active, ExamModel? upcoming) {
+    _timeChange?.cancel();
+    final times = [
+      if (active != null)
+        (active.start + active.mins * 60000 - now) % 60000 + 1,
+      if (upcoming != null) upcoming.start - now + 1,
+    ];
+    if (times.isEmpty) return;
+    times.sort();
+    _timeChange = Timer(Duration(milliseconds: times.first), () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void onOpenTab(String key) => widget.onOpenTab(key);
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refresh();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.watch<ThemeProvider>().colors(context);
+    final auth = context.read<AuthProvider>();
+    final exams = context.watch<StudentExamsProvider>();
+    final now = auth.nowMs();
+    final activeExam = exams.error == null
+        ? exams.exams
+              .where(
+                (e) =>
+                    e.statusAt(now) == ExamStatus.open &&
+                    exams.mine[e.id]?.done != true &&
+                    exams.mine[e.id]?.graded != true,
+              )
+              .firstOrNull
+        : null;
+    final upcoming = exams.error == null
+        ? exams.exams.where((e) => e.statusAt(now) == ExamStatus.up).firstOrNull
+        : null;
+    _schedule(now, activeExam, upcoming);
+    final plan = StudyPlan(
+      exams.error == null ? exams.exams : [],
+      exams.mine,
+      0,
+    );
+    final weak = plan.subjects.firstOrNull;
+    final groupReview = DailyReview.focus(weak?.name);
+    final heading =
+        activeExam?.title ??
+        (groupReview.isNotEmpty
+            ? 'راجع أخطاءك في ${groupReview.first.subject}'
+            : weak != null
+            ? 'تدرّب على ${weak.name}'
+            : 'تدرّب على أسئلة الوزاري');
+    final detail = activeExam != null
+        ? 'امتحان مفتوح الآن • المتبقي ${((activeExam.start + activeExam.mins * 60000 - now) / 60000).ceil()} دقيقة'
+        : groupReview.isNotEmpty
+        ? DailyReview.summary(groupReview)
+        : weak != null
+        ? (plan.review[weak.name] ??
+              'متوسطك في هذه المادة ${weak.mean.toStringAsFixed(1)}% • راجع أسئلة السنوات السابقة')
+        : 'اختر المادة والفصل وراجع أسئلة السنوات السابقة';
+    Future<void> start() async {
+      if (activeExam != null) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => StudentExamDetailScreen(exam: activeExam),
+          ),
+        );
+        if (mounted) await exams.load(auth);
+      } else if (groupReview.isNotEmpty) {
+        await DailyReview.open(context, groupReview);
+        if (mounted) setState(() {});
+      } else if (weak != null) {
+        await DailyReview.practice(context, weak.name);
+      } else {
+        onOpenTab('min');
+      }
+    }
+
     final days = StudyStreakService.last7Days();
     final maxAct = days.fold<int>(
       1,
@@ -56,7 +175,7 @@ class StudentHomeHub extends StatelessWidget {
       _HubItem(
         keyName: 'sch',
         title: 'نظّم جدولي',
-        subtitle: 'جدول ذكي + عواميد',
+        subtitle: 'خطة أسبوعية ومتابعة الإنجاز',
         icon: Icons.calendar_month_outlined,
         accent: c.warn,
       ),
@@ -151,6 +270,7 @@ class StudentHomeHub extends StatelessWidget {
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
     );
     return ListView(
+      key: PageStorageKey(('home', auth.user?.code)),
       padding: const EdgeInsets.fromLTRB(18, 10, 18, 108),
       children: [
         Container(
@@ -226,7 +346,7 @@ class StudentHomeHub extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               Text(
-                'تدرّب على أسئلة الوزاري',
+                heading,
                 style: TextStyle(
                   fontSize: 21,
                   fontWeight: FontWeight.w900,
@@ -235,7 +355,7 @@ class StudentHomeHub extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                'اختر المادة والفصل وراجع أسئلة السنوات السابقة',
+                detail,
                 style: TextStyle(
                   color: c.muted,
                   fontSize: 14,
@@ -283,7 +403,7 @@ class StudentHomeHub extends StatelessWidget {
                   ),
                   const SizedBox(width: 16),
                   FilledButton.icon(
-                    onPressed: () => onOpenTab('min'),
+                    onPressed: start,
                     iconAlignment: IconAlignment.end,
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 19),
@@ -304,6 +424,22 @@ class StudentHomeHub extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        if (upcoming != null) ...[
+          group([
+            link(
+              'ex',
+              'القادم • ${upcoming.title}',
+              Formatters.formatDateTime(upcoming.start),
+              Icons.calendar_month_outlined,
+              c.primary,
+            ),
+          ]),
+          const SizedBox(height: 12),
+        ],
+        if (auth.user?.role == 'student') ...[
+          VaultEntry(account: auth.user!.code, now: auth.nowMs),
+          const SizedBox(height: 16),
+        ],
         _StudyStreakCard(colors: c, days: days),
         const SizedBox(height: 22),
         Row(

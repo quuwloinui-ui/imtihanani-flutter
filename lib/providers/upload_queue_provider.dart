@@ -52,6 +52,8 @@ class UploadQueueProvider extends ChangeNotifier {
   String? _owner;
   int _generation = 0;
   bool _online = true;
+  Future<void> _insertion = Future.value();
+  Future<void> _compression = Future.value();
   Future<void> _writes = Future.value();
   String get _persistKey => 'upq_v2_$_owner';
 
@@ -63,9 +65,11 @@ class UploadQueueProvider extends ChangeNotifier {
     if (code != null && code.isNotEmpty) unawaited(restoreQueue());
   }
 
+  bool get online => _online;
   void setOnline(bool online) {
     if (_online == online || _disposed) return;
     _online = online;
+    _notify();
     if (online) {
       retryAllFailedOnOnline();
       unawaited(_pump());
@@ -83,9 +87,14 @@ class UploadQueueProvider extends ChangeNotifier {
   List<UploadQueueItem> itemsForExam(String examId) =>
       _items.where((x) => x.examId == examId).toList();
 
-  bool get isBusy => _items.any(
-    (x) => x.status == UploadStatus.wait || x.status == UploadStatus.uploading,
-  );
+  int _preparing = 0;
+  bool get isBusy =>
+      _preparing > 0 ||
+      _replacing ||
+      _items.any(
+        (x) =>
+            x.status == UploadStatus.wait || x.status == UploadStatus.uploading,
+      );
 
   bool hasFailedForExam(String examId) =>
       _items.any((x) => x.examId == examId && x.status == UploadStatus.error);
@@ -106,6 +115,7 @@ class UploadQueueProvider extends ChangeNotifier {
         if (sig.isEmpty || _sigs.contains(sig)) continue;
         final exists = path.isNotEmpty && localFileExistsSync(path);
         final missing = !exists;
+        final resume = !missing && _online && row['retry'] == true;
         final durablePath = exists ? path : '';
         _sigs.add(sig);
         _items.add(
@@ -114,12 +124,14 @@ class UploadQueueProvider extends ChangeNotifier {
             examId: (row['e'] ?? '').toString(),
             sig: sig,
             filePath: durablePath,
-            retryOnReconnect: !missing && row['retry'] == true,
-            status: missing || row['st'] == 'er'
+            retryOnReconnect: !missing && !resume && row['retry'] == true,
+            status: missing || (row['st'] == 'er' && !resume)
                 ? UploadStatus.error
                 : UploadStatus.wait,
             errorMsg: missing
                 ? 'ملف الإجابة المحلي مفقود؛ أعد اختيار الصفحة لإعادة رفعها'
+                : resume
+                ? ''
                 : (row['m'] ?? '').toString(),
           ),
         );
@@ -134,21 +146,25 @@ class UploadQueueProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _persist() async {
-    if (kIsWeb) return;
+  Future<bool> _persist() async {
+    if (kIsWeb) return true;
     final pending = _items
         .where((x) => x.status != UploadStatus.ok)
         .map((x) => x.toPersistJson())
         .toList();
-    if (_owner == null) return;
+    if (_owner == null) return false;
     final key = _persistKey;
     final value = pending.isEmpty ? '' : jsonEncode(pending);
+    var saved = false;
     _writes = _writes
-        .then((_) => PrefsStorage.setString(key, value))
+        .then((_) async {
+          saved = await PrefsStorage.saveString(key, value);
+        })
         .catchError((Object e, StackTrace st) {
           AppLog.error('queue.save', e, st);
         });
     await _writes;
+    return saved;
   }
 
   void _discard(String key) {
@@ -170,26 +186,57 @@ class UploadQueueProvider extends ChangeNotifier {
   Future<int> enqueueFiles(String examId, List<XFile> files) async {
     final generation = _generation;
     if (_owner == null || _disposed) throw ApiException('سجّل الدخول أولاً');
+    final previous = _insertion;
+    final inserted = Completer<void>();
+    _insertion = inserted.future;
+    _preparing++;
+    _notify();
     int duplicates = 0;
+    var saveFailed = false;
     try {
+      await previous;
+      if (_disposed || generation != _generation) return duplicates;
       for (final f in files) {
         final len = await f.length();
         if (_disposed || generation != _generation) return duplicates;
-        final sig = '$examId|${f.name}|$len';
-        // A missing local copy must not prevent the student reselecting it.
-        final lost = _items
-            .where(
-              (i) =>
-                  i.sig == sig &&
-                  i.filePath.isEmpty &&
-                  i.status == UploadStatus.error,
-            )
-            .firstOrNull;
-        if (lost != null) _sigs.remove(sig);
-        if (!_sigs.add(sig)) {
+        final base = '$examId|${f.name}|$len';
+        // Phone cameras often reuse a name. Only compare bytes on a collision.
+        final matches = _items
+            .where((i) => i.sig == base || i.sig.startsWith('$base|'))
+            .toList();
+        Uint8List? incoming;
+        var duplicate = false;
+        for (final other in matches) {
+          if (other.filePath.isEmpty || other.status == UploadStatus.ok) {
+            continue;
+          }
+          incoming ??= await f.readAsBytes();
+          try {
+            final saved = await XFile(other.filePath).readAsBytes();
+            if (listEquals(saved, incoming) && _items.contains(other)) {
+              duplicate = true;
+              break;
+            }
+          } catch (e, st) {
+            AppLog.error('queue.compare', e, st);
+          }
+        }
+        if (_disposed || generation != _generation) return duplicates;
+        if (duplicate) {
           duplicates++;
           continue;
         }
+        final lost = matches
+            .where(
+              (i) =>
+                  i.filePath.isEmpty &&
+                  i.status == UploadStatus.error &&
+                  _items.contains(i),
+            )
+            .firstOrNull;
+        final sig =
+            lost?.sig ?? (_sigs.contains(base) ? '$base|${_genKey()}' : base);
+        _sigs.add(sig);
         if (lost != null) _items.remove(lost);
         final itemKey = lost?.key ?? _genKey();
         try {
@@ -218,16 +265,46 @@ class UploadQueueProvider extends ChangeNotifier {
           }
           rethrow;
         }
+        // Checkpoint each copied page before the next file picker read.
+        saveFailed = !await _persist();
+        if (_disposed || generation != _generation) return duplicates;
+        _notify();
       }
+      if (saveFailed) throw ApiException('تعذّر حفظ طابور الرفع على الجهاز');
     } finally {
+      inserted.complete();
       if (!_disposed && generation == _generation) {
-        await _persist();
+        _preparing--;
         _notify();
         unawaited(_pump());
         unawaited(_pump());
       }
     }
     return duplicates;
+  }
+
+  void forgetReceipt(String key) {
+    _items.removeWhere((x) {
+      if (x.key != key || x.status != UploadStatus.ok) return false;
+      _sigs.remove(x.sig);
+      return true;
+    });
+    _notify();
+  }
+
+  void cancelPending(String key) {
+    final idx = _items.indexWhere(
+      (item) =>
+          item.key == key &&
+          (item.status == UploadStatus.wait ||
+              item.status == UploadStatus.error),
+    );
+    if (idx < 0) return;
+    final item = _items.removeAt(idx);
+    _sigs.remove(item.sig);
+    _discard(item.key);
+    unawaited(_persist());
+    _notify();
   }
 
   void retryItem(String key) {
@@ -264,7 +341,13 @@ class UploadQueueProvider extends ChangeNotifier {
   }
 
   Future<void> _pump() async {
-    if (_disposed || !_online || _owner == null || _running >= 2) return;
+    if (_disposed ||
+        !_online ||
+        _owner == null ||
+        _preparing > 0 ||
+        _running >= 2) {
+      return;
+    }
     final generation = _generation;
     final idx = _items.indexWhere((x) => x.status == UploadStatus.wait);
     if (idx < 0) return;
@@ -275,28 +358,37 @@ class UploadQueueProvider extends ChangeNotifier {
 
     try {
       if (item.compressedBytes == null) {
-        final raw = await XFile(item.filePath).readAsBytes();
-        item.compressedBytes = await compute(
-          ImageHelper.compressAnswerJpeg,
-          raw,
-        );
-        _notify();
+        // Decode one camera photo at a time, while allowing two network sends.
+        final previous = _compression;
+        final finished = Completer<void>();
+        _compression = finished.future;
+        try {
+          await previous;
+          if (_disposed || generation != _generation) return;
+          if (!_online) throw ApiException(AppStrings.connectionError);
+          final raw = await XFile(item.filePath).readAsBytes();
+          if (_disposed || generation != _generation) return;
+          item.compressedBytes = await compute(
+            ImageHelper.compressAnswerJpeg,
+            raw,
+          );
+        } finally {
+          finished.complete();
+        }
       }
       if (_disposed || generation != _generation) return;
       await _sendWithRetry(item, generation);
       if (_disposed || generation != _generation) return;
       item.compressedBytes = null;
-      _discard(item.key);
       item.status = UploadStatus.ok;
-      await _persist();
+      if (await _persist()) _discard(item.key);
       _notify();
       if (_disposed || generation != _generation) return;
       late final Timer timer;
       timer = Timer(const Duration(seconds: 6), () {
         _cleanupTimers.remove(timer);
         if (_disposed) return;
-        _items.remove(item);
-        _sigs.remove(item.sig);
+        if (_items.remove(item)) _sigs.remove(item.sig);
         _notify();
       });
       _cleanupTimers.add(timer);
@@ -322,7 +414,7 @@ class UploadQueueProvider extends ChangeNotifier {
     if (_disposed || generation != _generation) return;
     _running--;
     _notify();
-    if (!isBusy) {
+    if (_running == 0 && !isBusy) {
       onBatchCompleted?.call();
     }
     unawaited(_pump());
@@ -335,16 +427,20 @@ class UploadQueueProvider extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       if (!_online) throw ApiException(AppStrings.connectionError);
       try {
-        await GradingRepository.instance.uploadPage(
+        final result = await GradingRepository.instance.uploadPage(
           item.examId,
           item.key,
           item.compressedBytes!,
         );
+        if (result['ok'] != true) {
+          throw ApiException('لم يؤكد الخادم استلام الصورة');
+        }
         return;
       } on ApiException catch (e) {
         if (e.statusCode == 401) rethrow;
         if (e.statusCode != null &&
             e.statusCode! < 500 &&
+            e.statusCode != 408 &&
             e.statusCode != 429) {
           rethrow;
         }
@@ -362,7 +458,12 @@ class UploadQueueProvider extends ChangeNotifier {
     throw last ?? ApiException('تعذّر الرفع');
   }
 
-  Future<void> replacePage(String examId, int pageIndex, XFile file) async {
+  Future<void> replacePage(
+    String examId,
+    int pageIndex,
+    XFile file, {
+    String expected = "",
+  }) async {
     final generation = _generation;
     if (!_online || _owner == null || _disposed) {
       throw ApiException(AppStrings.connectionError);
@@ -380,18 +481,23 @@ class UploadQueueProvider extends ChangeNotifier {
           throw ApiException(AppStrings.connectionError);
         }
         try {
-          await GradingRepository.instance.replacePage(
+          final result = await GradingRepository.instance.replacePage(
             examId,
             pageIndex,
             k,
             bytes,
+            expected: expected,
           );
+          if (result['ok'] != true) {
+            throw ApiException('لم يؤكد الخادم استبدال الصورة');
+          }
           last = null;
           break;
         } on ApiException catch (e) {
           if (e.statusCode == 401 ||
               (e.statusCode != null &&
                   e.statusCode! < 500 &&
+                  e.statusCode != 408 &&
                   e.statusCode != 429)) {
             rethrow;
           }
@@ -404,7 +510,10 @@ class UploadQueueProvider extends ChangeNotifier {
       }
       if (last != null) throw last;
     } finally {
-      _replacing = false;
+      if (generation == _generation) {
+        _replacing = false;
+        _notify();
+      }
     }
   }
 
@@ -439,6 +548,8 @@ class UploadQueueProvider extends ChangeNotifier {
     _items.clear();
     _sigs.clear();
     _running = 0;
+    _preparing = 0;
+    _replacing = false;
     _persist();
     _notify();
   }

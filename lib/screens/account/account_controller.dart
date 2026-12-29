@@ -35,35 +35,41 @@ class AccountController extends ChangeNotifier {
   bool get isStudent => auth.user?.role == 'student';
   bool get isFullAdmin => AppConstants.isFullAdmin(auth.user?.role ?? '');
 
+  int _loadRevision = 0;
+
   Future<void> loadStudentAccount({BuildContext? context}) async {
+    final owner = auth.user?.code;
+    final revision = ++_loadRevision;
+    bool current() =>
+        !_disposed && auth.user?.code == owner && revision == _loadRevision;
     loading = true;
     _notify();
     try {
       await auth.refreshUser();
-      if (_disposed) return;
+      if (!current()) return;
       if (!(auth.user?.isSubscriptionActive ?? false)) {
         loading = false;
         _notify();
         return;
       }
-      final res = await Future.wait([
-        ExamRepository.instance.examsRaw(),
-        ExamRepository.instance.mySubmissionsRaw(),
-      ]);
-      if (_disposed) return;
-      if (res[0]['now'] is num) {
-        auth.updateServerTime((res[0]['now'] as num).toInt());
+      final res = await ExamRepository.instance.studentOverview(
+        combined: auth.user?.examOverview == true,
+        averages: true,
+      );
+      if (!current()) return;
+      if (res['now'] is num) {
+        auth.updateServerTime((res['now'] as num).toInt());
       }
-      final loadedExams = ((res[0]['exams'] as List?) ?? [])
+      final loadedExams = ((res['exams'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => ExamModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-      final subs = ((res[1]['subs'] as List?) ?? [])
+      final subs = ((res['subs'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => SubmissionModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
       final avgMap = <String, double>{};
-      final avgRaw = res[1]['avg'];
+      final avgRaw = res['avg'];
       if (avgRaw is Map) {
         avgRaw.forEach((k, v) {
           if (v is num) avgMap[k.toString()] = v.toDouble();
@@ -75,6 +81,7 @@ class AccountController extends ChangeNotifier {
       loading = false;
       _notify();
     } catch (e) {
+      if (!current()) return;
       loading = false;
       _notify();
       if (!_disposed && context != null && context.mounted) {

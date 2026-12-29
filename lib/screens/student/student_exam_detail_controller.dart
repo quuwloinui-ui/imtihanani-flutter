@@ -38,6 +38,12 @@ class StudentExamDetailController extends ChangeNotifier {
   String _sv = '';
   bool loading = true;
   bool finishing = false;
+  bool removing = false;
+  bool ordering = false;
+  bool _paused = false;
+  ExamStatus? _lastStatus;
+  final clock = ValueNotifier<int>(0);
+  int _revision = 0;
   bool _warned5 = false;
   bool _warned1 = false;
   bool _celebrated = false;
@@ -58,20 +64,23 @@ class StudentExamDetailController extends ChangeNotifier {
   }
 
   void pausePolling() {
+    _paused = true;
     _pollTimer?.cancel();
   }
 
   void resumePolling() {
+    _paused = false;
+    onTick();
     pollOnce(force: true);
   }
 
   void onTick() {
-    if (_disposed) return;
+    if (_disposed || _paused) return;
     final nowMs = authProvider.nowMs();
     final st = exam.statusAt(nowMs);
-    if (st == ExamStatus.open) {
+    if (st == ExamStatus.open && !loading && !sub.done && !sub.graded) {
       final left = exam.start + exam.mins * 60000 - nowMs;
-      if (left <= 300000 && !_warned5) {
+      if (left <= 300000 && left > 60000 && !_warned5) {
         _warned5 = true;
         HapticFeedback.heavyImpact();
         onMessage('اقترب انتهاء الوقت — بقي أقل من 5 دقائق', isError: true);
@@ -82,13 +91,20 @@ class StudentExamDetailController extends ChangeNotifier {
         onMessage('بقيت أقل من دقيقة! أنهِ رفع صفحاتك', isError: true);
       }
     }
-    _notify();
+    if (st != ExamStatus.end) clock.value = nowMs;
+    if (_lastStatus != st) {
+      final previous = _lastStatus;
+      _lastStatus = st;
+      _notify();
+      if (previous != null) unawaited(pollOnce(force: true));
+    }
   }
 
   Future<void> loadInitial() async {
     try {
+      final revision = ++_revision;
       final res = await _repository.mySubmission(exam.id);
-      if (_disposed) return;
+      if (_disposed || revision != _revision) return;
       _applySubResponse(res);
       if (exam.pub) {
         unawaited(
@@ -115,6 +131,7 @@ class StudentExamDetailController extends ChangeNotifier {
   }
 
   void _applySubResponse(Map<String, dynamic> res) {
+    loading = false;
     _sv = (res['v'] ?? '').toString();
     sub = res['sub'] is Map
         ? SubmissionModel.fromJson(Map<String, dynamic>.from(res['sub']))
@@ -123,8 +140,9 @@ class StudentExamDetailController extends ChangeNotifier {
         ? ObjectionModel.fromJson(Map<String, dynamic>.from(res['obj']))
         : null;
 
-    if (sub.graded) {
+    if (sub.graded || sub.done) {
       NotificationService.instance.syncExamNotifications(
+        full: false,
         exams: [exam],
         submissions: {exam.id: sub},
         nowMs: authProvider.nowMs(),
@@ -149,6 +167,7 @@ class StudentExamDetailController extends ChangeNotifier {
     _pollTimer?.cancel();
     final nowMs = authProvider.nowMs();
     final st = exam.statusAt(nowMs);
+    if (_disposed || _paused) return;
     if (sub.graded && st != ExamStatus.open) return;
 
     final delays = st == ExamStatus.open
@@ -161,9 +180,14 @@ class StudentExamDetailController extends ChangeNotifier {
   Future<void> pollOnce({bool force = false}) async {
     if (_disposed) return;
     if (force) _pollIdle = 0;
+    final revision = ++_revision;
     try {
-      final res = await _repository.mySubmissionIfChanged(exam.id, _sv);
+      final res = force
+          ? await _repository.freshPaper(exam.id)
+          : await _repository.mySubmissionIfChanged(exam.id, _sv);
       if (_disposed) return;
+      if (revision != _revision) return;
+      loading = false;
       if (res['same'] == true) {
         _pollIdle++;
       } else {
@@ -173,13 +197,18 @@ class StudentExamDetailController extends ChangeNotifier {
       }
     } catch (e, st) {
       AppLog.error('student_exam_detail_controller', e, st);
+      if (loading && revision == _revision) {
+        loading = false;
+        _notify();
+        onMessage(e.toString(), isError: true);
+      }
       _pollIdle++;
     }
     _scheduleNextPoll();
   }
 
   Future<void> enqueueFiles(List<XFile> files) async {
-    if (files.isEmpty) return;
+    if (files.isEmpty || finishing || sub.done || sub.graded) return;
     try {
       final dups = await uploadQueueProvider.enqueueFiles(exam.id, files);
       if (!_disposed && dups > 0) {
@@ -196,10 +225,57 @@ class StudentExamDetailController extends ChangeNotifier {
     }
   }
 
-  Future<void> replacePage(int pageIndex, XFile file) async {
+  Future<void> removePage(SubmissionPage page) async {
+    if (_disposed || finishing || sub.done || sub.graded) return;
+    if (uploadQueueProvider.isBusy) {
+      onMessage('انتظر انتهاء رفع الصور', isError: true);
+      return;
+    }
+    removing = true;
+    finishing = true;
+    _notify();
+    try {
+      final result = await _repository.removePage(
+        exam.id,
+        page.i,
+        page.uploadKey,
+        page.v,
+      );
+      if (_disposed) return;
+      _revision++;
+      uploadQueueProvider.forgetReceipt(page.uploadKey);
+      AuthImageCache.invalidate('img?e=${exam.id}');
+      _applySubResponse(result);
+      _scheduleNextPoll();
+      onMessage('تم حذف الصورة');
+    } catch (e) {
+      if (!_disposed) {
+        onMessage(e.toString(), isError: true);
+        unawaited(pollOnce(force: true));
+      }
+    } finally {
+      if (!_disposed) {
+        removing = false;
+        finishing = false;
+        _notify();
+      }
+    }
+  }
+
+  Future<void> replacePage(
+    int pageIndex,
+    XFile file, {
+    String expected = '',
+  }) async {
+    if (finishing || sub.done || sub.graded) return;
     onMessage('جارٍ استبدال الصورة…');
     try {
-      await uploadQueueProvider.replacePage(exam.id, pageIndex, file);
+      await uploadQueueProvider.replacePage(
+        exam.id,
+        pageIndex,
+        file,
+        expected: expected,
+      );
       AuthImageCache.invalidate('img?e=${exam.id}');
       if (!_disposed) {
         onMessage('تم استبدال الصورة');
@@ -210,8 +286,41 @@ class StudentExamDetailController extends ChangeNotifier {
     }
   }
 
+  Future<void> reorder(List<SubmissionPage> pages) async {
+    if (_disposed || finishing || sub.done || sub.graded) return;
+    if (uploadQueueProvider.isBusy) {
+      onMessage('انتظر انتهاء رفع الصور', isError: true);
+      return;
+    }
+    ordering = finishing = true;
+    _notify();
+    try {
+      final result = await _repository.reorder(exam.id, [
+        for (final page in pages) page.identity,
+      ]);
+      if (_disposed) return;
+      if (result['ok'] != true || result['sub'] is! Map) {
+        throw StateError('لم يتأكد ترتيب الصفحات');
+      }
+      _revision++;
+      _applySubResponse(result);
+      _scheduleNextPoll();
+      onMessage('تم حفظ ترتيب الصفحات');
+    } catch (e) {
+      if (!_disposed) {
+        onMessage(e.toString(), isError: true);
+        unawaited(pollOnce(force: true));
+      }
+    } finally {
+      if (!_disposed) {
+        ordering = finishing = false;
+        _notify();
+      }
+    }
+  }
+
   Future<void> finishSubmission() async {
-    if (_disposed || finishing || sub.done) return;
+    if (_disposed || finishing || sub.done || sub.graded) return;
     if (uploadQueueProvider.isBusy) {
       onMessage('انتظر انتهاء رفع الصور', isError: true);
       return;
@@ -219,10 +328,31 @@ class StudentExamDetailController extends ChangeNotifier {
     finishing = true;
     _notify();
     try {
-      await _repository.finish(exam.id);
+      final pages = sub.pages;
+      final result = await _repository.finish(
+        exam.id,
+        pages: pages.isNotEmpty && pages.every((p) => p.uploadKey.isNotEmpty)
+            ? [for (final p in pages) p.identity]
+            : null,
+      );
       if (!_disposed) {
-        onMessage('تم إنهاء التسليم');
-        await pollOnce(force: true);
+        if (result['sub'] is Map && result['sub']['done'] == true) {
+          _revision++;
+          _applySubResponse(result);
+          _scheduleNextPoll();
+        } else {
+          await pollOnce(force: true);
+        }
+        if (!_disposed) {
+          if (sub.done) {
+            onMessage('تم إنهاء التسليم');
+          } else {
+            onMessage(
+              'لم يصل تأكيد التسليم. حدّث الصفحة للتحقق.',
+              isError: true,
+            );
+          }
+        }
       }
     } catch (e) {
       if (!_disposed) onMessage(e.toString(), isError: true);
@@ -245,6 +375,7 @@ class StudentExamDetailController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    clock.dispose();
     uploadQueueProvider.onBatchCompleted = null;
     _clockTimer?.cancel();
     _pollTimer?.cancel();

@@ -166,7 +166,7 @@ async function withIdempotency(req, fn) {
     const sc = r.headers.get("set-cookie") || "";
     // Persist small acknowledgments only, never a profile, a credential or exam content.
     if (!sc && body.byteLength <= 16384 && r.status >= 200 && r.status < 300 &&
-        ["/api/prefs","/api/finish","/api/upload","/api/replace","/api/chat/send","/api/grade","/api/obj/reply","/api/subscription/redeem"].includes(url.pathname)) {
+        ["/api/prefs","/api/upload","/api/replace","/api/chat/send","/api/grade","/api/obj/reply","/api/subscription/redeem"].includes(url.pathname)) {
       if (IDEMP.size >= 512) {
         const now = Date.now();
         for (const [x, y] of IDEMP) if (y.exp < now) IDEMP.delete(x);

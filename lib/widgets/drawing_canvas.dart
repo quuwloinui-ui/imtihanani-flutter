@@ -1,14 +1,16 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:image/image.dart' as img;
+
 import '../core/theme/app_theme.dart';
 import '../models/submission_model.dart';
 import 'status_tag.dart';
 import '../core/utils/app_log.dart';
 
-enum DrawTool { hand, pen, eraser }
+enum DrawTool { hand, pen, eraser, check, cross }
 
 class UndoEntry {
   final List<DrawStroke> targetList;
@@ -56,6 +58,7 @@ class AnnotatedPageWidget extends StatefulWidget {
   final String apiPath;
   final List<DrawStroke> strokes;
   final bool editable;
+  final Uint8List? initialBytes;
   final DrawTool tool;
   final Color inkColor;
   final double strokeWidth;
@@ -68,6 +71,7 @@ class AnnotatedPageWidget extends StatefulWidget {
     required this.apiPath,
     required this.strokes,
     this.editable = false,
+    this.initialBytes,
     this.tool = DrawTool.hand,
     this.inkColor = const Color(0xFFE11D48),
     this.strokeWidth = 3.0,
@@ -106,13 +110,22 @@ class _AnnotatedPageWidgetState extends State<AnnotatedPageWidget> {
       _loading = true;
       _error = false;
     });
+    final path = widget.apiPath;
     try {
-      final data = await AuthImageCache.load(widget.apiPath);
-      final codec = await ui.instantiateImageCodec(data);
-      final frame = await codec.getNextFrame();
-      final ratio = frame.image.width / frame.image.height;
-      frame.image.dispose();
-      if (mounted) {
+      final data = widget.initialBytes ?? await AuthImageCache.load(path);
+      final buffer = await ui.ImmutableBuffer.fromUint8List(data);
+      late double ratio;
+      try {
+        final descriptor = await ui.ImageDescriptor.encoded(buffer);
+        try {
+          ratio = descriptor.width / descriptor.height;
+        } finally {
+          descriptor.dispose();
+        }
+      } finally {
+        buffer.dispose();
+      }
+      if (mounted && widget.apiPath == path) {
         setState(() {
           _bytes = data;
           _aspectRatio = ratio;
@@ -121,7 +134,7 @@ class _AnnotatedPageWidgetState extends State<AnnotatedPageWidget> {
       }
     } catch (e, st) {
       AppLog.error('drawing_canvas', e, st);
-      if (mounted) {
+      if (mounted && widget.apiPath == path) {
         setState(() {
           _loading = false;
           _error = true;
@@ -150,7 +163,6 @@ class _AnnotatedPageWidgetState extends State<AnnotatedPageWidget> {
     }
     if (widget.strokes.length != before) {
       setState(() {});
-      widget.onStrokesChanged?.call();
     }
   }
 
@@ -188,7 +200,8 @@ class _AnnotatedPageWidgetState extends State<AnnotatedPageWidget> {
                     widget.onPushUndo?.call(
                       widget.strokes,
                       jsonEncode(
-                          widget.strokes.map((e) => e.toJson()).toList()),
+                        widget.strokes.map((e) => e.toJson()).toList(),
+                      ),
                     );
                     final pt = _toNorm(d.localPosition, size);
                     if (widget.tool == DrawTool.pen) {
@@ -199,7 +212,6 @@ class _AnnotatedPageWidgetState extends State<AnnotatedPageWidget> {
                       );
                       widget.strokes.add(_activeStroke!);
                       setState(() {});
-                      widget.onStrokesChanged?.call();
                     } else {
                       _eraseAt(pt.dx, pt.dy);
                     }
@@ -215,7 +227,6 @@ class _AnnotatedPageWidgetState extends State<AnnotatedPageWidget> {
                           2) {
                         l.addAll([pt.dx, pt.dy]);
                         setState(() {});
-                        widget.onStrokesChanged?.call();
                       }
                     } else if (widget.tool == DrawTool.eraser) {
                       _eraseAt(pt.dx, pt.dy);
@@ -225,6 +236,7 @@ class _AnnotatedPageWidgetState extends State<AnnotatedPageWidget> {
             onPanEnd: canDraw
                 ? (_) {
                     _activeStroke = null;
+                    widget.onStrokesChanged?.call();
                   }
                 : null,
             child: Stack(
@@ -253,8 +265,10 @@ Future<Uint8List> renderAnnotatedPageJpeg(
   final h = baseImg.height;
 
   final recorder = ui.PictureRecorder();
-  final canvas =
-      Canvas(recorder, Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()));
+  final canvas = Canvas(
+    recorder,
+    Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+  );
   canvas.drawImage(baseImg, Offset.zero, Paint());
   StrokePainter(strokes).paint(canvas, Size(w.toDouble(), h.toDouble()));
   final picture = recorder.endRecording();

@@ -1,85 +1,100 @@
 import 'package:imtihanani/core/utils/app_log.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../widgets/status_tag.dart';
 import '../constants/app_constants.dart';
 
-/// يفتح تطبيق تيليجرام مباشرة عبر بروتوكول tg:// دون المرور بمتصفح.
-/// وإذا تعذّر الفتح، يعرض رسالة مراسلة المعرف @Mostfai0.
+const adminPhone = '9647723484074';
+
+Uri contactUri({
+  bool whatsapp = false,
+  String? text,
+  String? startParam,
+  String username = AppConstants.adminTelegramHandle,
+}) {
+  final params = {
+    if (whatsapp)
+      'phone': adminPhone
+    else
+      'domain': username.replaceFirst('@', '').trim(),
+    if (!whatsapp && startParam != null && startParam.isNotEmpty)
+      'start': startParam,
+    if (text != null && text.isNotEmpty) 'text': text,
+  };
+  return Uri(
+    scheme: whatsapp ? 'whatsapp' : 'tg',
+    host: whatsapp ? 'send' : 'resolve',
+    query: params.entries
+        .map((e) => '${e.key}=${Uri.encodeComponent(e.value)}')
+        .join('&'),
+  );
+}
+
 Future<void> openTelegramDirect(
   BuildContext context, {
   String username = AppConstants.adminTelegramHandle,
   String? startParam,
   String? text,
-}) async {
-  final cleanUser = username.replaceFirst('@', '').trim();
-  final query = <String, String>{
-    'domain': cleanUser,
-    if (startParam != null && startParam.isNotEmpty) 'start': startParam,
-    if (text != null && text.isNotEmpty) 'text': text,
-  };
-  final tgUri = Uri(
-    scheme: 'tg',
-    host: 'resolve',
-    query: query.entries
-        .map(
-          (e) =>
-              '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value)}',
-        )
-        .join('&'),
-  );
+}) => _open(
+  context,
+  contactUri(username: username, startParam: startParam, text: text),
+  '@${username.replaceFirst('@', '')}',
+  text,
+);
 
-  final webUri = Uri.https('t.me', '/$cleanUser', {
-    if (text != null) 'text': text,
-    if (startParam != null) 'start': startParam,
-  });
+Future<void> openWhatsAppDirect(BuildContext context, {String? text}) => _open(
+  context,
+  contactUri(whatsapp: true, text: text),
+  '+$adminPhone',
+  text,
+);
+
+Future<void> _open(
+  BuildContext context,
+  Uri uri,
+  String contact,
+  String? draft,
+) async {
   try {
-    final launched = await launchUrl(
-      kIsWeb ? webUri : tgUri,
+    if (await launchUrl(
+      uri,
       mode: LaunchMode.externalApplication,
-    );
-    if (launched) return;
-  } catch (error, stack) {
-    AppLog.error('telegram_launcher', error, stack);
-  }
-
-  if (!kIsWeb) {
-    try {
-      if (await launchUrl(webUri, mode: LaunchMode.externalApplication)) return;
-    } catch (error, stack) {
-      AppLog.error('telegram_launcher', error, stack);
+      webOnlyWindowName: '_self',
+    )) {
+      return;
     }
+  } catch (e, st) {
+    AppLog.error('contact.open', e, st);
   }
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('تعذّر فتح تيليجرام مباشرة'),
-      content: SelectableText(
-        'يرجى مراسلة المعرف أدناه:\n@${AppConstants.adminTelegramHandle}\n${text ?? ''}',
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      title: const Text('تعذّر فتح التطبيق مباشرة'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('تأكد من تثبيت التطبيق، أو انسخ بيانات التواصل.'),
+            SelectableText(contact, textDirection: TextDirection.ltr),
+            if (draft != null) SelectableText(draft),
+          ],
+        ),
       ),
       actions: [
         TextButton(
-          onPressed: () {
-            Clipboard.setData(
-              const ClipboardData(text: '@${AppConstants.adminTelegramHandle}'),
-            );
-            Navigator.pop(ctx);
-            if (!context.mounted) return;
-            showAppToast(
-              context,
-              'تم نسخ المعرف @${AppConstants.adminTelegramHandle}',
-            );
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: contact));
+            if (ctx.mounted) Navigator.pop(ctx);
+            if (context.mounted) showAppToast(context, 'تم النسخ');
           },
-          child: const Text('نسخ المعرف'),
+          child: const Text('نسخ'),
         ),
-        ElevatedButton(
+        TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('حسناً'),
+          child: const Text('إغلاق'),
         ),
       ],
     ),

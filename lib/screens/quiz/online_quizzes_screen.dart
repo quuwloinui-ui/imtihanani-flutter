@@ -1,3 +1,5 @@
+import '../question_bank_gate.dart';
+
 import 'package:imtihanani/core/utils/app_log.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -29,7 +31,6 @@ class OnlineQuizzesScreen extends StatelessWidget {
   Widget build(BuildContext context) => ChangeNotifierProvider(
     create: (_) {
       LocalBankExporter.student = context.read<AuthProvider>().user?.code ?? '';
-      QuizRepository.instance.preload();
       return OnlineQuizzesController()..load();
     },
     child: const _OnlineQuizzesContent(),
@@ -66,6 +67,7 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
         .where(
           (q) =>
               !LocalBankExporter.isLocalQuizId(q.id) &&
+              q.questions.isNotEmpty &&
               q.statusAt(nowMs) == 'open',
         )
         .toList();
@@ -79,7 +81,18 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
     );
   }
 
+  bool _searching = false;
   Future<void> _startRandom() async {
+    if (_searching) return;
+    _searching = true;
+    try {
+      await _findOpponent();
+    } finally {
+      _searching = false;
+    }
+  }
+
+  Future<void> _findOpponent() async {
     final picked = await _pickChallengeQuiz(isRandom: true);
     if (picked == null || !mounted) return;
     final userProv = context.read<AuthProvider>().user?.prov ?? '';
@@ -106,32 +119,45 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       if (response['matched'] == true) {
         showAppToast(
           context,
-          'تم العثور على متسابق: ${challenge.fromName}! انطلقا ⚔️',
+          'تم العثور على متسابق: ${challenge.fromName}! انطلقا',
         );
         await AppNav.push(
           context,
-          QuizPlayScreen(quiz: quiz, challengeId: challenge.id),
+          QuizPlayScreen(
+            quiz: quiz,
+            challengeId: challenge.id,
+            roundEndsAt: challenge.roundEndsAt,
+          ),
         );
       } else {
-        final matched = await showDialog<ChallengeModel>(
+        final matched = await showDialog<Object>(
           context: context,
           barrierDismissible: false,
-          builder: (_) =>
-              MatchmakingRadarDialog(challenge: challenge, myProv: prov),
+          builder: (_) => MatchmakingRadarDialog(
+            challenge: challenge,
+            myProv: prov,
+            nowMs: context.read<AuthProvider>().nowMs,
+          ),
         );
         if (!mounted) return;
-        if (matched != null) {
+        if (matched == SearchExit.practice) {
+          await AppNav.push(context, const QuestionBankGate(SelfTestScreen()));
+        } else if (matched is ChallengeModel) {
           final matchedQuiz = matched.questions.isNotEmpty
               ? matched.toOnlineQuizModel()
               : quiz;
-          showAppToast(context, 'تم العثور على منافس! ابدأ التحدي الآن 🔥');
+          showAppToast(context, 'تم العثور على منافس! ابدأ التحدي الآن');
           await AppNav.push(
             context,
-            QuizPlayScreen(quiz: matchedQuiz, challengeId: matched.id),
+            QuizPlayScreen(
+              quiz: matchedQuiz,
+              challengeId: matched.id,
+              roundEndsAt: matched.roundEndsAt,
+            ),
           );
         }
       }
-      await controller.load();
+      if (mounted) await controller.load();
     } catch (error) {
       _error(error);
     }
@@ -152,12 +178,12 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
       } else if (res['autoAccepted'] == true) {
         showAppToast(
           context,
-          'كان لديك طلب صداقة منه — تم قبول الصداقة فوراً! 🤝',
+          'كان لديك طلب صداقة منه — تم قبول الصداقة فوراً!',
         );
       } else if (res['already'] == true) {
         showAppToast(context, 'تم إرسال طلب الصداقة مسبقاً، بانتظار موافقته');
       } else {
-        showAppToast(context, 'تم إرسال طلب الصداقة! بانتظار موافقة صديقك 🤝');
+        showAppToast(context, 'تم إرسال طلب الصداقة! بانتظار موافقة صديقك');
       }
     } catch (error) {
       _error(error);
@@ -195,22 +221,26 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
         quiz.mins,
       );
       if (!mounted) return;
-      if (accepted == true) {
-        showAppToast(context, 'وافق $name على التحدي! دخلتما الجولة معاً ⚔️');
+      if (accepted != null && accepted.accepted) {
+        showAppToast(context, 'وافق $name على التحدي! دخلتما الجولة معاً');
         await AppNav.push(
           context,
-          QuizPlayScreen(quiz: quiz, challengeId: challenge.id),
+          QuizPlayScreen(
+            quiz: quiz,
+            challengeId: challenge.id,
+            roundEndsAt: accepted.roundEnd,
+          ),
         );
-      } else if (accepted == false) {
+      } else if (accepted != null) {
         showAppToast(context, 'رفض $name طلب اللعب', isError: true);
       }
-      await controller.load();
+      if (mounted) await controller.load();
     } catch (error) {
       _error(error);
     }
   }
 
-  Future<bool?> _waitForFriendAcceptance(
+  Future<({bool accepted, int? roundEnd})?> _waitForFriendAcceptance(
     String challengeId,
     String name,
     String quizTitle,
@@ -219,7 +249,7 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
   ) {
     final colors = context.read<ThemeProvider>().colors(context);
     final myName = context.read<AuthProvider>().user?.name ?? 'أنت';
-    return showDialog<bool>(
+    return showDialog<({bool accepted, int? roundEnd})>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _DuelWaitingDialog(
@@ -236,23 +266,32 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
 
   Future<void> _respond(ChallengeModel challenge, bool accept) async {
     try {
-      await controller.respondChallenge(challenge.id, accept);
-      if (!mounted) return;
+      OnlineQuizModel? quiz;
       if (accept) {
-        final quiz = challenge.questions.isNotEmpty
+        quiz = challenge.questions.isNotEmpty
             ? challenge.toOnlineQuizModel()
-            : controller.quizzes.firstWhere(
-                (q) => q.id == challenge.quizId,
-                orElse: () => controller.quizzes.first,
-              );
+            : await controller.quizForPlay(challenge.quizId);
+        if (!mounted) return;
+        if (quiz == null || quiz.questions.isEmpty) {
+          _error('أسئلة هذا التحدي غير متاحة، حدّث القائمة ثم حاول مجدداً');
+          return;
+        }
+      }
+      final deadline = await controller.respondChallenge(challenge.id, accept);
+      if (!mounted) return;
+      if (quiz != null) {
         await AppNav.push(
           context,
-          QuizPlayScreen(quiz: quiz, challengeId: challenge.id),
+          QuizPlayScreen(
+            quiz: quiz,
+            challengeId: challenge.id,
+            roundEndsAt: deadline,
+          ),
         );
       } else {
         showAppToast(context, 'تم رفض التحدي');
       }
-      await controller.load();
+      if (mounted) unawaited(controller.load());
     } catch (error) {
       _error(error);
     }
@@ -384,10 +423,10 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
                       itemBuilder: (_, i) {
                         final row = rows[i];
                         final medal = switch (row.rank) {
-                          1 => '🥇',
-                          2 => '🥈',
-                          3 => '🥉',
-                          _ => '${row.rank}',
+                          1 => colors.warn,
+                          2 => colors.muted,
+                          3 => const Color(0xffc47b4c),
+                          _ => colors.faint,
                         };
                         return Container(
                           padding: const EdgeInsets.symmetric(
@@ -405,11 +444,9 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
                             children: [
                               CircleAvatar(
                                 radius: 16,
-                                backgroundColor: row.rank <= 3
-                                    ? colors.warnBg
-                                    : colors.surface,
+                                backgroundColor: medal.withValues(alpha: .18),
                                 child: Text(
-                                  medal,
+                                  '${row.rank}',
                                   style: TextStyle(
                                     fontSize: row.rank <= 3 ? 16 : 12.5,
                                     fontWeight: FontWeight.w800,
@@ -488,7 +525,8 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
               onStartRandom: _startRandom,
               onAddFriend: _addFriend,
               onChallengeFriend: _challengeFriend,
-              onRespondChallenge: _respond,
+              onRespondChallenge: (challenge, accept) =>
+                  controller.openRoundOnce(() => _respond(challenge, accept)),
               onCreateQuiz: () async {
                 if (await showCreateQuizDialog(context) == true &&
                     context.mounted) {
@@ -513,21 +551,40 @@ class _OnlineQuizzesContentState extends State<_OnlineQuizzesContent> {
                     ],
                   ),
                 );
-                if (ok == true) {
-                  await controller.deleteQuiz(quiz.id);
+                if (ok == true && context.mounted) {
+                  try {
+                    await controller.deleteQuiz(quiz.id);
+                  } catch (e) {
+                    _error(e);
+                    return;
+                  }
                   if (context.mounted) {
                     showAppToast(context, 'تم حذف البطولة بنجاح');
                   }
                 }
               },
-              onPlayQuiz: (q) async {
-                await AppNav.push(context, QuizPlayScreen(quiz: q));
-                if (context.mounted) {
-                  await controller.load();
+              onPlayQuiz: (q) => controller.openRoundOnce(() async {
+                if (q.questions.isEmpty) {
+                  final found = await controller.quizForPlay(q.id);
+                  if (!context.mounted) return;
+                  if (found == null ||
+                      found.questions.isEmpty ||
+                      found.statusAt(auth.nowMs()) != 'open') {
+                    _error('أسئلة هذه البطولة غير متاحة الآن');
+                    return;
+                  }
+                  q = found;
                 }
-              },
+                await AppNav.push(context, QuizPlayScreen(quiz: q));
+                if (context.mounted && !LocalBankExporter.isLocalQuizId(q.id)) {
+                  unawaited(controller.load());
+                }
+              }),
               onShowLeaderboard: _leaderboard,
-              onSelfTest: () => AppNav.push(context, const SelfTestScreen()),
+              onSelfTest: () => AppNav.push(
+                context,
+                const QuestionBankGate(SelfTestScreen()),
+              ),
               onRetryMonthly: controller.loadMonthlyLeaderboard,
             ),
           ),
@@ -563,21 +620,62 @@ class _DuelWaitingDialog extends StatefulWidget {
 class _DuelWaitingDialogState extends State<_DuelWaitingDialog> {
   Timer? _pollTimer;
   Timer? _secTimer;
+  bool _cancelling = false;
   int _remainingSec = 300;
   bool _closed = false;
+  bool _checking = false;
+  Future<void> _cancel() async {
+    if (_closed) return;
+    final id = widget.challengeId;
+    if (_cancelling) return;
+    _cancelling = true;
+    try {
+      await QuizRepository.instance
+          .cancelChallenge(id)
+          .timeout(const Duration(seconds: 5));
+      _close(null);
+    } catch (e, st) {
+      AppLog.error('duel.cancel', e, st);
+      try {
+        final res = await QuizRepository.instance
+            .challengeStatus(id)
+            .timeout(const Duration(seconds: 4));
+        final row = res['challenge'];
+        if (row is Map && row['status'] == 'accepted') {
+          _close(true, (row['roundEndsAt'] as num?)?.toInt());
+          return;
+        }
+      } catch (err, stack) {
+        AppLog.error('duel.verify', err, stack);
+      }
+      if (mounted && !_closed) {
+        showAppToast(
+          context,
+          'تحقق من حالة الدعوة في المبارزات',
+          isError: true,
+        );
+      }
+      _close(null);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    final deadline = DateTime.now().millisecondsSinceEpoch + 300000;
     _secTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _closed) return;
-      if (_remainingSec <= 1) {
-        _close(null);
+      final remaining =
+          ((deadline - DateTime.now().millisecondsSinceEpoch) / 1000).ceil();
+      if (remaining <= 0) {
+        unawaited(_cancel());
       } else {
-        setState(() => _remainingSec--);
+        setState(() => _remainingSec = remaining);
       }
     });
     _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (_closed || _checking || !mounted) return;
+      _checking = true;
       try {
         final res = await QuizRepository.instance.challengeStatus(
           widget.challengeId,
@@ -586,23 +684,32 @@ class _DuelWaitingDialogState extends State<_DuelWaitingDialog> {
         if (ch is Map && mounted && !_closed) {
           final st = (ch['status'] ?? '').toString();
           if (st == 'accepted') {
-            _close(true);
-          } else if (st == 'declined' || st == 'expired' || st == 'cancelled') {
+            _close(true, (ch['roundEndsAt'] as num?)?.toInt());
+          } else if (st == 'expired' || st == 'cancelled') {
+            _close(null);
+          } else if (st == 'declined') {
             _close(false);
           }
         }
       } catch (e) {
         AppLog.error('challenge_poll', e);
+      } finally {
+        _checking = false;
       }
     });
   }
 
-  void _close(bool? result) {
+  void _close(bool? result, [int? roundEnd]) {
     if (_closed) return;
     _closed = true;
     _pollTimer?.cancel();
     _secTimer?.cancel();
-    if (mounted) Navigator.pop(context, result);
+    if (mounted) {
+      Navigator.pop(
+        context,
+        result == null ? null : (accepted: result, roundEnd: roundEnd),
+      );
+    }
   }
 
   @override
@@ -622,10 +729,7 @@ class _DuelWaitingDialogState extends State<_DuelWaitingDialog> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        await QuizRepository.instance
-            .cancelChallenge(widget.challengeId)
-            .catchError((_) => <String, dynamic>{});
-        _close(null);
+        await _cancel();
       },
       child: Dialog(
         backgroundColor: c.surface,
@@ -733,12 +837,7 @@ class _DuelWaitingDialogState extends State<_DuelWaitingDialog> {
               ),
               const SizedBox(height: 16),
               OutlinedButton(
-                onPressed: () async {
-                  await QuizRepository.instance
-                      .cancelChallenge(widget.challengeId)
-                      .catchError((_) => <String, dynamic>{});
-                  _close(null);
-                },
+                onPressed: _cancel,
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 44),
                   shape: RoundedRectangleBorder(

@@ -13,20 +13,18 @@ Future<void> openChatRoomPicker({
   required String selectedRoomId,
   required ChatProvider chatProvider,
   required ValueChanged<ChatRoom> onSelected,
-}) =>
-    showChatRoomPicker(
-      context: context,
-      rooms: rooms,
-      selectedRoomId: selectedRoomId,
-      chatProvider: chatProvider,
-      onSelected: onSelected,
-    );
+}) => showChatRoomPicker(
+  context: context,
+  rooms: rooms,
+  selectedRoomId: selectedRoomId,
+  chatProvider: chatProvider,
+  onSelected: onSelected,
+);
 
 Future<void> showChatHistory({
   required BuildContext context,
   required List<Map<String, dynamic>> history,
-}) =>
-    showChatEditHistory(context: context, history: history);
+}) => showChatEditHistory(context: context, history: history);
 
 Future<void> clearChatRoom({
   required BuildContext context,
@@ -50,12 +48,15 @@ Future<void> openChatMessageActions({
   required bool canWrite,
   required Future<void> Function(String reaction) onReact,
   required VoidCallback onEdit,
+  required VoidCallback onReply,
   required VoidCallback onHistory,
   required Future<void> Function() onDelete,
 }) async {
-  final mine = message.senderCode == userCode;
-  final canDelete = AppConstants.isStaff(userRole) &&
-      (roomId != 'staff' || AppConstants.isAdmin(userRole) || mine);
+  final mine = message.senderCode.toLowerCase() == userCode.toLowerCase();
+  final canDelete = roomId == 'news'
+      ? AppConstants.isFullAdmin(userRole)
+      : AppConstants.isManager(userRole) &&
+            (roomId != 'staff' || AppConstants.isAdmin(userRole) || mine);
   await showChatMessageActions(
     context: context,
     message: message,
@@ -65,9 +66,16 @@ Future<void> openChatMessageActions({
     canWrite: canWrite,
     canDelete: canDelete,
     onReact: onReact,
-    onCopy: () {
-      Clipboard.setData(ClipboardData(text: message.text));
-      showAppToast(context, 'تم النسخ');
+    onReply: onReply,
+    onCopy: () async {
+      try {
+        await Clipboard.setData(ClipboardData(text: message.text));
+        if (context.mounted) showAppToast(context, 'تم النسخ');
+      } catch (_) {
+        if (context.mounted) {
+          showAppToast(context, 'تعذّر النسخ', isError: true);
+        }
+      }
     },
     onEdit: onEdit,
     onHistory: onHistory,

@@ -27,6 +27,42 @@ class SelfTestController extends ChangeNotifier {
 
   bool loading = true;
   List<BankQuestionModel> all = [];
+  final _groups = <String, List<BankQuestionModel>>{};
+  List<String> chapters = [];
+  List<BankQuestionModel> practice = [];
+  List<BankQuestionModel>? _pending;
+  int _sequence = 0;
+  final _owner = MistakeNotebookService.account;
+  void _install(List<BankQuestionModel> questions) {
+    final recent = LocalBankExporter.history(_owner).toSet();
+    final older = <BankQuestionModel>[], seen = <BankQuestionModel>[];
+    for (final q in questions) {
+      (recent.contains(q.text.trim()) ? seen : older).add(q);
+    }
+    all = [...older, ...seen];
+    _groups.clear();
+    for (final q in all) {
+      _groups.putIfAbsent(q.subject, () => []).add(q);
+    }
+    loading = false;
+    _notify();
+  }
+
+  void _remember() {
+    if (qIndex < practice.length) {
+      LocalBankExporter.remember(_owner, practice[qIndex].text);
+    }
+  }
+
+  void _invalidate() {
+    _sequence++;
+    checking = false;
+    if (listening) {
+      listening = false;
+      unawaited(_speech.stop());
+    }
+  }
+
   String? selectedSubject;
   String selectedChapter = AppStrings.all;
   int qIndex = 0;
@@ -62,39 +98,46 @@ class SelfTestController extends ChangeNotifier {
   }
 
   Future<void> loadBank() async {
-    loading = true;
-    _notify();
-    List<BankQuestionModel> cloud = [];
+    final local = LocalBankExporter.allBankQuestions();
+    if (local.isNotEmpty) _install(local);
     try {
-      final res = await _repository.bank();
-      if (_disposed) return;
-      cloud = ((res['questions'] as List?) ?? [])
+      final response = await _repository.bank();
+      if (_disposed || MistakeNotebookService.account != _owner) return;
+      final cloud = ((response['questions'] as List?) ?? [])
           .whereType<Map>()
           .map((e) => BankQuestionModel.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-    } catch (e, st) { AppLog.error('self_test_controller', e, st); }
-    if (_disposed) return;
-    final seen = cloud.map((q) => q.text.trim()).toSet();
-    final local = LocalBankExporter.allBankQuestions()
-        .where((q) => !seen.contains(q.text.trim()))
-        .toList();
-    all = [...cloud, ...local];
-    loading = false;
-    _notify();
-  }
-
-  Map<String, List<BankQuestionModel>> get groupedSubjects {
-    final subjects = <String, List<BankQuestionModel>>{};
-    for (final q in all) {
-      subjects.putIfAbsent(q.subject, () => []).add(q);
+      if (cloud.isNotEmpty) {
+        final seen = cloud
+            .map((q) => (q.subject, q.chapter, q.text.trim()))
+            .toSet();
+        final combined = [
+          ...cloud,
+          ...local.where(
+            (q) => !seen.contains((q.subject, q.chapter, q.text.trim())),
+          ),
+        ];
+        if (selectedSubject == null) {
+          _install(combined);
+        } else {
+          _pending = combined;
+        }
+      }
+    } catch (e, st) {
+      AppLog.error('selftest.bank', e, st);
     }
-    return subjects;
+    if (!_disposed && loading) _install(local);
   }
 
+  Map<String, List<BankQuestionModel>> get groupedSubjects => _groups;
   void selectSubject(String name) {
+    _invalidate();
     selectedSubject = name;
+    practice = groupedSubjects[name] ?? [];
+    chapters = {AppStrings.all, ...practice.map((q) => q.chapter)}.toList();
     selectedChapter = AppStrings.all;
     qIndex = 0;
+    _remember();
     selectedMcq = null;
     result = null;
     totalPoints = 0;
@@ -104,19 +147,31 @@ class SelfTestController extends ChangeNotifier {
 
   void clearSubject() {
     _qTimer?.cancel();
+    _invalidate();
     selectedSubject = null;
+    if (_pending != null) {
+      _install(_pending!);
+      _pending = null;
+    }
     _notify();
   }
 
   void setTimerMinutes(int mins) {
+    if (checking || result != null) return;
     selectedMinutes = mins.clamp(1, 30);
     startQuestionTimer();
     _notify();
   }
 
   void selectChapter(String chapter) {
+    _invalidate();
     selectedChapter = chapter;
+    final list = groupedSubjects[selectedSubject] ?? [];
+    practice = chapter == AppStrings.all
+        ? list
+        : list.where((q) => q.chapter == chapter).toList();
     qIndex = 0;
+    _remember();
     selectedMcq = null;
     result = null;
     _notify();
@@ -124,17 +179,19 @@ class SelfTestController extends ChangeNotifier {
   }
 
   void selectMcq(int index) {
-    if (result != null) return;
+    if (checking || result != null) return;
     selectedMcq = index;
     _notify();
   }
 
   void nextOrRestart(int totalQuestions) {
+    _invalidate();
     if (qIndex < totalQuestions - 1) {
       qIndex++;
     } else {
       qIndex = 0;
     }
+    _remember();
     selectedMcq = null;
     result = null;
     _notify();
@@ -144,22 +201,29 @@ class SelfTestController extends ChangeNotifier {
   void startQuestionTimer() {
     _qTimer?.cancel();
     qRemainingSec = selectedMinutes * 60;
-    _qTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_disposed || selectedSubject == null || result != null) return;
-      if (qRemainingSec > 1) {
-        qRemainingSec--;
-        _notify();
-      } else {
-        _qTimer?.cancel();
-        final qs = all
-            .where((q) =>
-                q.subject == selectedSubject &&
-                (selectedChapter == AppStrings.all || q.chapter == selectedChapter))
-            .toList();
-        if (qIndex < qs.length) {
-          revealBookletAnswer(qs[qIndex], timedOut: true);
+    _notify();
+    _resumeTimer();
+  }
+
+  void _resumeTimer() {
+    _qTimer?.cancel();
+    final deadline =
+        DateTime.now().millisecondsSinceEpoch + qRemainingSec * 1000;
+    _qTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_disposed || selectedSubject == null || result != null) {
+        timer.cancel();
+        return;
+      }
+      final left = ((deadline - DateTime.now().millisecondsSinceEpoch) / 1000)
+          .ceil();
+      qRemainingSec = left.clamp(0, qRemainingSec - 1);
+      if (qRemainingSec == 0) {
+        timer.cancel();
+        if (qIndex < practice.length) {
+          unawaited(revealBookletAnswer(practice[qIndex], timedOut: true));
         }
       }
+      _notify();
     });
   }
 
@@ -167,6 +231,8 @@ class SelfTestController extends ChangeNotifier {
     BankQuestionModel q, {
     bool timedOut = false,
   }) async {
+    if (_disposed || checking || result != null) return;
+    final seq = _sequence;
     _qTimer?.cancel();
     var bookletAns = 'غير متوفرة';
     if (LocalBankExporter.isLocalQuestionId(q.id)) {
@@ -175,24 +241,34 @@ class SelfTestController extends ChangeNotifier {
       result = (
         correct: false,
         score: 0,
-        feedback: (timedOut ? 'انتهى وقت الاختبار ($selectedMinutes دقيقة).\n\n' : '') + bookletAns,
+        feedback:
+            (timedOut
+                ? 'انتهى وقت الاختبار ($selectedMinutes دقيقة).\n\n'
+                : '') +
+            bookletAns,
       );
       _notify();
       return;
     }
+    checking = true;
+    _notify();
     try {
-      final res =
-          await _repository.checkBankAnswer({'id': q.id, 'giveUp': true});
+      final res = await _repository.checkBankAnswer({
+        'id': q.id,
+        'giveUp': true,
+      });
       bookletAns = (res['feedback'] ?? bookletAns).toString();
     } catch (e, st) {
       AppLog.error('selftest.reveal', e, st);
     }
-    if (_disposed) return;
+    if (_disposed || seq != _sequence) return;
+    checking = false;
     result = (
       correct: false,
       score: 0,
       feedback:
-          (timedOut ? 'انتهى وقت السؤال (5 دقائق).\n\n' : '') + bookletAns,
+          (timedOut ? 'انتهى وقت السؤال ($selectedMinutes دقيقة).\n\n' : '') +
+          bookletAns,
     );
     _notify();
   }
@@ -204,11 +280,13 @@ class SelfTestController extends ChangeNotifier {
       _notify();
       return;
     }
+    final seq = _sequence;
     listening = true;
     _notify();
     await _speech.listen(
       listenOptions: SpeechListenOptions(localeId: 'ar-IQ'),
       onResult: (res) {
+        if (_disposed || seq != _sequence) return;
         if (res.finalResult && res.recognizedWords.trim().isNotEmpty) {
           onVoiceAppend(res.recognizedWords.trim());
         }
@@ -217,114 +295,78 @@ class SelfTestController extends ChangeNotifier {
   }
 
   Future<void> checkAnswer(BankQuestionModel q, String writtenAnswer) async {
-    _qTimer?.cancel();
-    if (q.type == 'mcq') {
-      if (selectedMcq == null) {
-        onError('اختر إجابة أولاً');
-        return;
-      }
-      if (checking || result != null) return;
-      if (LocalBankExporter.isLocalQuestionId(q.id) || q.correctIndex >= 0) {
-        final res = LocalBankExporter.gradeLocalBankAnswer(q, choice: selectedMcq);
-        final sc = (res['score'] as num?)?.toInt() ?? 0;
-        totalPoints += sc;
-        result = (
-          correct: res['correct'] == true,
-          score: sc,
-          feedback: (res['feedback'] ?? '').toString(),
-        );
-        _notify();
-        return;
-      }
-      checking = true;
-      _notify();
-      try {
-        final res = await _repository
-            .checkBankAnswer({'id': q.id, 'choice': selectedMcq});
-        if (_disposed) return;
-        final sc = (res['score'] as num?)?.toInt() ?? 0;
-        totalPoints += sc;
-        result = (
-          correct: res['correct'] == true,
-          score: sc,
-          feedback: (res['feedback'] ?? '').toString(),
-        );
-        checking = false;
-        _notify();
-      } catch (e, st) {
-        AppLog.error('selftest.mcq', e, st);
-        if (!_disposed) {
-          checking = false;
-          _notify();
-          onError(e.toString());
-        }
-      }
+    if (checking || result != null || _disposed) return;
+    final choice = q.type == 'mcq' || q.type == 'tf';
+    final index = selectedMcq;
+    final text = writtenAnswer.trim();
+    if (choice && (index == null || index >= q.options.length || index < 0)) {
+      onError('اختر إجابة أولاً');
       return;
     }
-
-    if (checking || result != null) return;
-    final ans = writtenAnswer.trim();
-    if (ans.isEmpty) {
+    if (!choice && text.isEmpty) {
       onError('اكتب إجابتك أو سجّلها صوتياً أولاً');
       return;
     }
-    if (LocalBankExporter.isLocalQuestionId(q.id) || q.modelAnswer.trim().isNotEmpty) {
-      checking = true;
-      _notify();
-      try {
-        final res = LocalBankExporter.gradeLocalBankAnswer(q, writtenAnswer: ans);
-        final sc = (res['score'] as num?)?.toInt() ?? 0;
-        final ok = res['correct'] == true;
-        await StudyStreakService.recordActivity(questions: 1);
-        if (ok) {
-          await MistakeNotebookService.recordCorrect(q.text);
-        } else {
-          await MistakeNotebookService.recordMistake(
-            subject: q.subject,
-            chapter: q.chapter,
-            question: q.text,
-            modelAnswer: q.modelAnswer,
-            userAnswer: ans,
-          );
-        }
-        if (_disposed) return;
-        totalPoints += sc;
-        result = (
-          correct: ok,
-          score: sc,
-          feedback: (res['feedback'] ?? q.modelAnswer).toString(),
-        );
-      } finally {
-        if (!_disposed) {
-          checking = false;
-          _notify();
-        }
-      }
-      return;
-    }
+    final seq = _sequence;
+    _qTimer?.cancel();
     checking = true;
     _notify();
     try {
-      final res = await _repository.checkBankAnswer({
-        'id': q.id,
-        'answer': ans,
-      });
-      if (_disposed) return;
-      final sc = (res['score'] as num?)?.toInt() ?? 0;
-      final ok = res['correct'] == true || sc >= (q.points / 2);
-      totalPoints += sc;
-      result = (
-        correct: ok,
-        score: sc,
-        feedback: (res['feedback'] ?? q.modelAnswer).toString(),
-      );
-      checking = false;
-      _notify();
-    } catch (e) {
-      if (!_disposed) {
+      final local =
+          LocalBankExporter.isLocalQuestionId(q.id) ||
+          (choice ? q.correctIndex >= 0 : q.modelAnswer.trim().isNotEmpty);
+      final res = local
+          ? LocalBankExporter.gradeLocalBankAnswer(
+              q,
+              choice: index,
+              writtenAnswer: text,
+            )
+          : await _repository.checkBankAnswer({
+              'id': q.id,
+              if (choice) 'choice': index else 'answer': text,
+            });
+      if (_disposed ||
+          seq != _sequence ||
+          _owner != MistakeNotebookService.account) {
+        return;
+      }
+      final score = (res['score'] as num?)?.toInt() ?? 0;
+      final ok =
+          res['correct'] == true ||
+          (!choice && !local && score >= q.points / 2);
+      totalPoints += score;
+      final feedback = (res['feedback'] ?? q.modelAnswer).toString();
+      result = (correct: ok, score: score, feedback: feedback);
+      final correct = (res['correctIndex'] as num?)?.toInt() ?? q.correctIndex;
+      final model = choice && correct >= 0 && correct < q.options.length
+          ? q.options[correct]
+          : (res['modelAnswer'] ?? q.modelAnswer).toString();
+      if (ok) {
+        await MistakeNotebookService.recordCorrect(
+          q.text,
+          subject: q.subject,
+          chapter: q.chapter,
+        );
+      } else if (model.trim().isNotEmpty) {
+        await MistakeNotebookService.recordMistake(
+          subject: q.subject,
+          chapter: q.chapter,
+          question: q.text,
+          modelAnswer: model,
+          userAnswer: choice ? q.options[index!] : text,
+        );
+      }
+      await StudyStreakService.recordActivity(questions: 1);
+    } catch (e, st) {
+      AppLog.error('selftest.check', e, st);
+      if (!_disposed && seq == _sequence && result == null) {
+        _resumeTimer();
+        onError(e.toString());
+      }
+    } finally {
+      if (!_disposed && seq == _sequence) {
         checking = false;
         _notify();
-        onError(e.toString());
       }
     }
   }

@@ -107,3 +107,61 @@ test("Tribes: final idle study interval reaches ranking without opening the trib
   assert.equal(rows[0].id,id);
   assert.equal(rows[0].seconds,90);
 });
+
+test("Committed membership is immediately available and codes work in uppercase",async()=>{
+  const {ok,run}=await game();
+  assert.equal((await ok("one","home")).pending,null);
+  const result=await ok("one","create",{title:"  نسور  الرافدين ",avatar:6});
+  assert.equal(result.role,"leader");
+  assert.equal(result.tribe.id,result.id);
+  assert.equal(result.tribe.name,"نسور الرافدين");
+  assert.equal(result.tribe.avatar,6);
+  assert.equal((await ok("two","search?q="+result.id.toUpperCase())).items[0].id,result.id);
+  assert.equal((await run("two","create",{title:"نسور الرافدين"})).status,409);
+  assert.equal((await run("one","create",{title:"نسور العراق"})).status,409);
+  assert.equal((await ok("one","home")).tribe.count,1);
+});
+
+test("Custom names, moderation, duplicate prevention, administration and disbanding",async()=>{
+ const w=await loadWorker(),{db,env}=makeApp();
+ const run=(role,path,body,code)=>call(w,env,role,body?"POST":"GET","/api/tribe/"+path,body,{code});
+ for(const title of ["قَحْـبة","مدير المنصة","رسالة خاصة","f u c k","abc@me","https://a","123","أ".repeat(31)]){
+  assert.equal((await run("student","create",{title})).status,400,title);
+ }
+ const title="رواد  العلم";
+ const created=await run("student","create",{title});
+ assert.equal(created.status,200);
+ const id=created.json.id;
+ assert.equal((await run("student","create",{title},"student2")).status,409);
+ await run("student","join",{id},"student2");
+ assert.equal((await run("admin","search")).json.items[0].name,"رواد العلم");
+ assert.equal((await run("owner","search?q="+encodeURIComponent("رواد"))).json.items.length,1);
+ for(const r of ["student","grader","teacher","deputy"])assert.equal((await run(r,"delete",{id})).status,403);
+ assert.equal((await run("admin","delete",{id})).status,200);
+ assert.equal(db.store.has("tribes/"+id),false);
+ assert.equal(db.store.get("presence/student1").tribe,"");
+ assert.equal((await run("student","search")).json.items.length,0);
+ assert.equal((await run("student","create",{title},"student2")).status,200);
+ assert.equal((await run("student","create",{title:"Elite Science"})).status,200);
+});
+
+test("Owner disbands a 500-seat tribe across bounded batches and releases its rival",async()=>{
+ const {env,db}=makeApp(), w=await loadWorker();
+ const req=(role,path,body,code)=>call(w,env,role,body?"POST":"GET","/api/tribe/"+path,body,{code});
+ const {id}= (await req("student","create",{title:"أهل العلم"})).json;
+ const other=(await req("student","create",{title:"طلاب المستقبل"},"student2")).json.id;
+ db.store.get("tribes/"+id).count=500;
+ for(let i=0;i<499;i++){
+  db.seed("tribeMembers","m"+i,{tribe:id,directory:id+":m:m"+i});
+  db.seed("presence","m"+i,{tribe:id,activeAt:123});
+ }
+ assert.equal((await req("owner","delete",{id})).status,200);
+ for(let i=0;i<499;i++){
+  assert.equal(db.store.get("tribeMembers/m"+i).tribe,undefined);
+  assert.equal(db.store.get("presence/m"+i).tribe,"");
+  assert.equal(db.store.get("presence/m"+i).activeAt,123);
+ }
+ const home=await req("student","home",null,"student2");
+ assert.equal(home.json.tribe.id,other);
+ assert.equal(home.json.war.rival,null);
+});

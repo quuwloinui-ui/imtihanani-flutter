@@ -30,7 +30,7 @@ class StudentExamsScreen extends StatefulWidget {
 
 class _StudentExamsScreenState extends State<StudentExamsScreen> {
   int _filter = 0;
-  final StudentExamsProvider _vm = StudentExamsProvider();
+  late final StudentExamsProvider _vm;
 
   bool get _loading => _vm.loading;
   String? get _error => _vm.error;
@@ -40,19 +40,21 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
   @override
   void initState() {
     super.initState();
+    _vm = context.read<StudentExamsProvider>();
     _vm.addListener(_onVmChanged);
-    _load();
+    _load(reuse: true);
   }
 
   void _onVmChanged() {
     if (mounted) setState(() {});
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool reuse = false}) async {
     final auth = context.read<AuthProvider>();
     final radar = context.read<DreamRadarProvider>();
     await radar.ensureLoaded(auth.user?.code ?? 'guest');
-    await _vm.load(auth);
+    if (!mounted) return;
+    await (reuse ? _vm.ensureRecent(auth) : _vm.load(auth));
     if (mounted) {
       radar.syncFromExams(_vm.exams, _vm.mine);
     }
@@ -61,7 +63,7 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
   @override
   void dispose() {
     _vm.removeListener(_onVmChanged);
-    _vm.dispose();
+
     super.dispose();
   }
 
@@ -122,6 +124,7 @@ class _StudentExamsScreenState extends State<StudentExamsScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
+        key: PageStorageKey(('exams', auth.user?.code, _filter)),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
         children: [
           // 3 بطاقات إحصائية

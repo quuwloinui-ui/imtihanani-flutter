@@ -72,7 +72,7 @@ export function makeDb() {
           const start=dec(sq.startAt.values[0]);
           if(!value||value<start||(!sq.startAt.before&&value===start)||value>dec(sq.endAt.values[0]))continue;
         }
-        if (flt.every((f) => f.fieldFilter.op==="LESS_THAN_OR_EQUAL"?d[f.fieldFilter.field.fieldPath]<=dec(f.fieldFilter.value):f.fieldFilter.op==="ARRAY_CONTAINS"?d[f.fieldFilter.field.fieldPath]?.includes(dec(f.fieldFilter.value)):f.fieldFilter.op==="GREATER_THAN"?d[f.fieldFilter.field.fieldPath]>dec(f.fieldFilter.value):JSON.stringify(d[f.fieldFilter.field.fieldPath] ?? null) === JSON.stringify(dec(f.fieldFilter.value)))) out.push({ document: docRes(k) });
+        if (flt.every((f) => f.fieldFilter.op==="IN"?dec(f.fieldFilter.value).includes(d[f.fieldFilter.field.fieldPath]):f.fieldFilter.op==="LESS_THAN_OR_EQUAL"?d[f.fieldFilter.field.fieldPath]<=dec(f.fieldFilter.value):f.fieldFilter.op==="ARRAY_CONTAINS"?d[f.fieldFilter.field.fieldPath]?.includes(dec(f.fieldFilter.value)):f.fieldFilter.op==="GREATER_THAN"?d[f.fieldFilter.field.fieldPath]>dec(f.fieldFilter.value):JSON.stringify(d[f.fieldFilter.field.fieldPath] ?? null) === JSON.stringify(dec(f.fieldFilter.value)))) out.push({ document: docRes(k) });
       }
       if(rel===":runAggregationQuery")return R(200,[{result:{aggregateFields:{ahead:{integerValue:String(out.length)}}}}]);
       const field=sq.orderBy?.[0]?.field.fieldPath;

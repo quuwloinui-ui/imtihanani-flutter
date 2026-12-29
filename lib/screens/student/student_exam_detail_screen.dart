@@ -23,8 +23,11 @@ import 'widgets/objection_card.dart';
 class StudentExamDetailScreen extends StatefulWidget {
   final ExamModel exam;
   final GradingRepository? repository;
-  const StudentExamDetailScreen(
-      {super.key, required this.exam, this.repository});
+  const StudentExamDetailScreen({
+    super.key,
+    required this.exam,
+    this.repository,
+  });
 
   @override
   State<StudentExamDetailScreen> createState() =>
@@ -85,10 +88,104 @@ class _StudentExamDetailScreenState extends State<StudentExamDetailScreen>
     await _ctrl.enqueueFiles(files);
   }
 
+  Future<void> _removePage(SubmissionPage page) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('حذف الصورة رقم ${page.i + 1}؟'),
+        content: const Text('ستُحذف هذه الصورة فقط من ورقة إجابتك.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حذف الصورة'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && ok == true) await _ctrl.removePage(page);
+  }
+
   Future<void> _replacePage(int pageIndex) async {
+    final expected = _ctrl.sub.pages
+        .firstWhere((p) => p.i == pageIndex)
+        .uploadKey;
     final file = await _picker.pickImage(source: ImageSource.gallery);
     if (file == null || !mounted) return;
-    await _ctrl.replacePage(pageIndex, file);
+    await _ctrl.replacePage(pageIndex, file, expected: expected);
+  }
+
+  Future<void> _orderPages() async {
+    final pages = List.of(_ctrl.sub.pages);
+    final save = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (_, redraw) => FractionallySizedBox(
+          heightFactor: .85,
+          child: Column(
+            children: [
+              const ListTile(
+                title: Text('ترتيب صور الإجابة'),
+                subtitle: Text('اسحب من المقبض ثم احفظ الترتيب'),
+              ),
+              Expanded(
+                child: ReorderableListView.builder(
+                  buildDefaultDragHandles: false,
+                  itemCount: pages.length,
+                  onReorderItem: (from, to) => redraw(() {
+                    pages.insert(to, pages.removeAt(from));
+                  }),
+                  itemBuilder: (_, i) {
+                    final p = pages[i];
+                    return ListTile(
+                      key: ValueKey(p.uploadKey),
+                      leading: AuthImage(
+                        apiPath:
+                            'img?e=${widget.exam.id}&c=${context.read<AuthProvider>().user?.code}&i=${p.i}&v=${p.v}',
+                        width: 48,
+                        height: 56,
+                        fit: BoxFit.contain,
+                      ),
+                      title: Text('الصفحة ${i + 1}'),
+                      subtitle: Text('الصورة الأصلية ${p.i + 1}'),
+                      trailing: ReorderableDragStartListener(
+                        index: i,
+                        child: const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Icon(Icons.drag_handle),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(sheet, false),
+                      child: const Text('إلغاء'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(sheet, true),
+                      child: const Text('حفظ الترتيب'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mounted && save == true) await _ctrl.reorder(pages);
   }
 
   Future<void> _finishSubmission() async {
@@ -97,19 +194,26 @@ class _StudentExamDetailScreenState extends State<StudentExamDetailScreen>
       showAppToast(context, AppStrings.waitForUploads, isError: true);
       return;
     }
-    if (uq.hasFailedForExam(widget.exam.id)) {
+    final failed = uq.hasFailedForExam(widget.exam.id);
+    if (failed || _ctrl.sub.pages.isNotEmpty) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('تأكيد'),
-          content: const Text('بعض الصور لم تُرفع بعد. إنهاء التسليم بدونها؟'),
+          content: Text(
+            failed
+                ? 'بعض الصور لم تُرفع بعد. إنهاء التسليم بدونها؟'
+                : 'استلم الخادم ${_ctrl.sub.n} صفحة. تأكد من عددها وترتيبها، فلن تستطيع تعديلها بعد التسليم.',
+          ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text(AppStrings.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text(AppStrings.cancel),
+            ),
             ElevatedButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text(AppStrings.continueLabel)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(AppStrings.continueLabel),
+            ),
           ],
         ),
       );
@@ -131,42 +235,52 @@ class _StudentExamDetailScreenState extends State<StudentExamDetailScreen>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('السؤال',
-                    style:
-                        TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                const Text(
+                  'السؤال',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
                 const SizedBox(height: 6),
                 DropdownButtonFormField<int>(
                   initialValue: selectedQ,
                   items: [
                     const DropdownMenuItem(
-                        value: -1, child: Text(AppStrings.overallGrade)),
+                      value: -1,
+                      child: Text(AppStrings.overallGrade),
+                    ),
                     for (int i = 0; i < widget.exam.qs.length; i++)
                       DropdownMenuItem(
-                          value: i, child: Text(widget.exam.qs[i].n)),
+                        value: i,
+                        child: Text(widget.exam.qs[i].n),
+                      ),
                   ],
                   onChanged: (v) => setS(() => selectedQ = v ?? -1),
                 ),
                 const SizedBox(height: 12),
-                const Text('سبب الطلب',
-                    style:
-                        TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                const Text(
+                  'سبب الطلب',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
                 const SizedBox(height: 6),
                 TextField(
                   controller: textCtrl,
                   maxLines: 4,
                   maxLength: 500,
-                  decoration:
-                      const InputDecoration(hintText: 'اشرح بإيجاز سبب طلبك'),
+                  decoration: const InputDecoration(
+                    hintText: 'اشرح بإيجاز سبب طلبك',
+                  ),
                 ),
-                const Text('طلب واحد في كل مرة، وبحد أقصى 3 طلبات لكل امتحان.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey)),
+                const Text(
+                  'طلب واحد في كل مرة، وبحد أقصى 3 طلبات لكل امتحان.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                ),
               ],
             ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text(AppStrings.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text(AppStrings.cancel),
+            ),
             ElevatedButton(
               onPressed: () async {
                 if (textCtrl.text.trim().isEmpty) {
@@ -199,8 +313,9 @@ class _StudentExamDetailScreenState extends State<StudentExamDetailScreen>
     AppNav.push(
       context,
       FullscreenViewer(
-        items:
-            picIds.map((id) => ViewerPageItem(apiPath: 'pic?id=$id')).toList(),
+        items: picIds
+            .map((id) => ViewerPageItem(apiPath: 'pic?id=$id'))
+            .toList(),
         initialIndex: index,
       ),
       fullscreenDialog: true,
@@ -255,13 +370,22 @@ class _StudentExamDetailScreenState extends State<StudentExamDetailScreen>
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
                           children: [
-                            ExamInfoCard(exam: e, status: st, nowMs: nowMs),
+                            ValueListenableBuilder<int>(
+                              valueListenable: _ctrl.clock,
+                              builder: (_, __, child) => ExamInfoCard(
+                                exam: e,
+                                status: st,
+                                nowMs: auth.nowMs(),
+                              ),
+                            ),
                             if (st != ExamStatus.up && e.qimgs.isNotEmpty)
                               ExamQuestionSheetCard(
                                 images: e.qimgs,
                                 onOpen: (i) => _openPlainGallery(e.qimgs, i),
                               ),
-                            if (st == ExamStatus.open)
+                            if (st == ExamStatus.open &&
+                                !_ctrl.sub.done &&
+                                !_ctrl.sub.graded)
                               ExamUploadSection(
                                 colors: c,
                                 queue: queue,
@@ -277,20 +401,29 @@ class _StudentExamDetailScreenState extends State<StudentExamDetailScreen>
                                 status: st,
                                 userCode: userCode,
                                 finishing: _ctrl.finishing,
+                                removing: _ctrl.removing,
+                                ordering: _ctrl.ordering,
+                                onReorder: _orderPages,
                                 onOpenGraded: _openGradedGallery,
                                 onReplacePage: _replacePage,
+                                onRemovePage: _removePage,
                                 onFinish: _finishSubmission,
                               ),
                             if (_ctrl.sub.graded)
                               ExamResultSection(
-                                  colors: c, exam: e, sub: _ctrl.sub)
+                                colors: c,
+                                exam: e,
+                                sub: _ctrl.sub,
+                              )
                             else if (st == ExamStatus.end)
                               Card(
                                 child: Padding(
                                   padding: const EdgeInsets.all(16),
                                   child: Center(
-                                    child: Text('قيد التصحيح…',
-                                        style: TextStyle(color: c.muted)),
+                                    child: Text(
+                                      'قيد التصحيح…',
+                                      style: TextStyle(color: c.muted),
+                                    ),
                                   ),
                                 ),
                               ),

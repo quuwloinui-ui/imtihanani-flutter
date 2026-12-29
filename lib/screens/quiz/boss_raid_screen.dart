@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_provider.dart';
@@ -21,6 +22,7 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
   bool _busy = false;
   String? _error;
   int _qIdx = 0;
+  int _request = 0;
   final _writtenCtrl = TextEditingController();
 
   @override
@@ -36,17 +38,23 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
   }
 
   Future<void> _load({String? id}) async {
-    setState(() => _loading = true);
+    if (_busy) return;
+    final token = ++_request;
+    if (_raid == null) setState(() => _loading = true);
     try {
       final res = await QuizRepository.instance.activeRaids(id: id);
-      if (!mounted) return;
+      if (!mounted || _busy || token != _request) return;
       setState(() {
+        if (_raid?['id'] != res['raid']?['id']) {
+          _qIdx = 0;
+          _writtenCtrl.clear();
+        }
         _raid = res['raid'] as Map<String, dynamic>?;
         _loading = false;
         _error = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || token != _request) return;
       setState(() {
         _loading = false;
         _error = e.toString();
@@ -57,25 +65,35 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
   Future<void> _attack(String questionId, dynamic answer) async {
     final r = _raid;
     if (r == null || _busy) return;
+    if (answer is String && answer.trim().isEmpty) {
+      showAppToast(context, 'اكتب إجابتك أولاً');
+      return;
+    }
+    ++_request;
     setState(() => _busy = true);
     try {
-      final res = await QuizRepository.instance
-          .attackRaid(r['id'].toString(), questionId, answer);
+      final res = await QuizRepository.instance.attackRaid(
+        r['id'].toString(),
+        questionId,
+        answer,
+      );
       if (!mounted) return;
       _writtenCtrl.clear();
       final qs = (res['raid']?['questions'] as List?) ?? const [];
       setState(() {
         _raid = res['raid'] as Map<String, dynamic>? ?? _raid;
         _busy = false;
-        if (qs.isNotEmpty) _qIdx = (_qIdx + 1) % qs.length;
+        if (qs.isNotEmpty && res['correct'] != true && res['half'] != true) {
+          _qIdx++;
+        }
       });
       final dmg = res['damage'] ?? 0;
       final ok = res['correct'] == true;
       showAppToast(
         context,
         ok
-            ? 'ضربة ناجحة! -$dmg طاقة للزعيم (Combo x${res['multiplier'] ?? 1}) 🔥'
-            : 'أخطأت! انكسر الـ Combo 💥',
+            ? 'ضربة ناجحة! -$dmg طاقة للزعيم (Combo x${res['multiplier'] ?? 1})'
+            : 'أخطأت! انكسر الـ Combo',
         isError: !ok,
       );
     } catch (e) {
@@ -104,7 +122,7 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
         builder: (ctx, setDlg) => Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            title: const Text('إطلاق غارة فصل جديدة ⚔️'),
+            title: const Text('إطلاق غارة فصل جديدة'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -127,18 +145,21 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
                 TextField(
                   controller: hpCtrl,
                   keyboardType: TextInputType.number,
-                  decoration:
-                      const InputDecoration(labelText: 'طاقة الزعيم (HP)'),
+                  decoration: const InputDecoration(
+                    labelText: 'طاقة الزعيم (HP)',
+                  ),
                 ),
               ],
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('إلغاء')),
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('إلغاء'),
+              ),
               ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('إطلاق الغارة')),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('إطلاق الغارة'),
+              ),
             ],
           ),
         ),
@@ -165,7 +186,7 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
         _raid = res['raid'] as Map<String, dynamic>?;
         _busy = false;
       });
-      showAppToast(context, 'تم إطلاق غارة الفصل بنجاح! ⚔️');
+      showAppToast(context, 'تم إطلاق غارة الفصل بنجاح!');
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -184,13 +205,16 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
       child: Scaffold(
         backgroundColor: colors.bg,
         appBar: AppBar(
-          backgroundColor: colors.surface,
+          backgroundColor: colors.bg,
           elevation: 0,
-          title: Text('غارات الفصول (إسقاط الزعيم ⚔️)',
-              style: TextStyle(
-                  color: colors.text,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16.5)),
+          title: Text(
+            'غارات الفصول (إسقاط الزعيم)',
+            style: TextStyle(
+              color: colors.text,
+              fontWeight: FontWeight.w800,
+              fontSize: 16.5,
+            ),
+          ),
           iconTheme: IconThemeData(color: colors.text),
           actions: [
             if (isManager)
@@ -208,31 +232,39 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null && _raid == null
-                ? Center(
-                    child: Text(_error!, style: TextStyle(color: colors.muted)))
-                : _raid == null
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.shield_outlined,
-                                size: 48, color: colors.primary),
-                            const SizedBox(height: 10),
-                            Text('لا توجد غارة نشطة حالياً',
-                                style: TextStyle(
-                                    color: colors.text,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16)),
-                            if (isManager) ...[
-                              const SizedBox(height: 12),
-                              ElevatedButton(
-                                  onPressed: _openCreateDialog,
-                                  child: const Text('إطلاق غارة فصل الآن ⚔️')),
-                            ],
-                          ],
-                        ),
-                      )
-                    : _buildBody(colors),
+            ? Center(
+                child: Text(_error!, style: TextStyle(color: colors.muted)),
+              )
+            : _raid == null
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.shield_outlined,
+                      size: 48,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'لا توجد غارة نشطة حالياً',
+                      style: TextStyle(
+                        color: colors.text,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                    if (isManager) ...[
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: _openCreateDialog,
+                        child: const Text('إطلاق غارة فصل الآن'),
+                      ),
+                    ],
+                  ],
+                ),
+              )
+            : _buildBody(colors),
       ),
     );
   }
@@ -243,13 +275,18 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
     final maxHp = ((r['bossMaxHp'] as num?)?.toInt() ?? 5000).clamp(1, 9999999);
     final ratio = (hp / maxHp).clamp(0.0, 1.0);
     final status = (r['status'] ?? 'active').toString();
-    final qs = (r['questions'] as List?)
+    final qs =
+        (r['questions'] as List?)
             ?.whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList() ??
         const [];
-    final curQ = qs.isNotEmpty ? qs[_qIdx % qs.length] : null;
-    final top = (r['topAttackers'] as List?)
+    final remaining = qs.where((q) => q['solved'] != true).toList();
+    final curQ = remaining.isNotEmpty
+        ? remaining[_qIdx % remaining.length]
+        : null;
+    final top =
+        (r['topAttackers'] as List?)
             ?.whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList() ??
@@ -264,35 +301,50 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
             color: colors.surface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-                color: status == 'defeated' ? colors.success : colors.danger),
+              color: status == 'defeated' ? colors.success : colors.danger,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text((r['title'] ?? '').toString(),
-                  style: TextStyle(
-                      color: colors.text,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16)),
+              Text(
+                (r['title'] ?? '').toString(),
+                style: TextStyle(
+                  color: colors.text,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
               const SizedBox(height: 4),
-              Text('${r['subject']} · ${r['chapter']}',
-                  style: TextStyle(color: colors.primary, fontSize: 13)),
+              Text(
+                '${r['subject']} · ${r['chapter']}',
+                style: TextStyle(color: colors.primary, fontSize: 13),
+              ),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 4,
+                spacing: 8,
                 children: [
-                  Text('طاقة الزعيم (HP)',
-                      style: TextStyle(
-                          color: colors.text,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5)),
-                  Text('$hp / $maxHp',
-                      style: TextStyle(
-                          color: status == 'defeated'
-                              ? colors.success
-                              : colors.danger,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13)),
+                  Text(
+                    'طاقة الزعيم (HP)',
+                    style: TextStyle(
+                      color: colors.text,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  Text(
+                    '$hp / $maxHp',
+                    style: TextStyle(
+                      color: status == 'defeated'
+                          ? colors.success
+                          : colors.danger,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 6),
@@ -308,23 +360,29 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
               const SizedBox(height: 10),
               Text(
                 status == 'defeated'
-                    ? '🏆 تم إسقاط الزعيم وتحرير الفصل بالكامل!'
-                    : 'ضررك الإجمالي: ${r['myDamage'] ?? 0} · Combo الحالي: ${r['myCombo'] ?? 0} 🔥',
+                    ? 'تم إسقاط الزعيم وتحرير الفصل بالكامل!'
+                    : 'ضررك الإجمالي: ${r['myDamage'] ?? 0} · Combo الحالي: ${r['myCombo'] ?? 0}',
                 style: TextStyle(
-                    color: colors.text,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13),
+                  color: colors.text,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
+        if (status == 'active' && qs.isNotEmpty && remaining.isEmpty)
+          const Text('أكملت أسئلة الغارة. تابِع تقدّم فريقك من زر التحديث.'),
         if (status == 'active' && curQ != null) ...[
           Text(
-              'السؤال ${_qIdx % qs.length + 1} من ${qs.length} • ${r['subject'] ?? ''}'),
-          LinearProgressIndicator(value: (_qIdx % qs.length + 1) / qs.length),
+            'المتبقي ${remaining.length} من ${qs.length} • ${r['subject'] ?? ''}',
+          ),
+          LinearProgressIndicator(
+            value: (qs.length - remaining.length) / qs.length,
+          ),
           const SizedBox(height: 8),
-          _buildQuestionCard(colors, curQ)
+          _buildQuestionCard(colors, curQ),
         ],
         if (top.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -338,28 +396,38 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('أقوى المهاجمين ⚔️',
-                    style: TextStyle(
-                        color: colors.text,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5)),
+                Text(
+                  'أقوى المهاجمين',
+                  style: TextStyle(
+                    color: colors.text,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                  ),
+                ),
                 const SizedBox(height: 8),
-                ...top.map((a) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        children: [
-                          Expanded(
-                              child: Text('${a['name']} (${a['prov']})',
-                                  style: TextStyle(
-                                      color: colors.text, fontSize: 13))),
-                          Text('${a['damage']} ضرر',
-                              style: TextStyle(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12.5)),
-                        ],
-                      ),
-                    )),
+                ...top.map(
+                  (a) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${a['name']} (${a['prov']})',
+                            style: TextStyle(color: colors.text, fontSize: 13),
+                          ),
+                        ),
+                        Text(
+                          '${a['damage']} ضرر',
+                          style: TextStyle(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -383,24 +451,29 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text((q['t'] ?? '').toString(),
-              style: TextStyle(
-                  color: colors.text,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14)),
+          Text(
+            (q['t'] ?? '').toString(),
+            style: TextStyle(
+              color: colors.text,
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+            ),
+          ),
           const SizedBox(height: 10),
-          if (type == 'written') ...[
+          if (type == 'written' || type == 'fill') ...[
             TextField(
               controller: _writtenCtrl,
               maxLines: 2,
-              decoration:
-                  const InputDecoration(hintText: 'اكتب الإجابة هنا للهجوم...'),
+              decoration: const InputDecoration(
+                hintText: 'اكتب الإجابة هنا للهجوم...',
+              ),
             ),
             const SizedBox(height: 8),
             ElevatedButton(
-              onPressed:
-                  _busy ? null : () => _attack(qid, _writtenCtrl.text.trim()),
-              child: const Text('توجيه الضربة ⚔️'),
+              onPressed: _busy
+                  ? null
+                  : () => _attack(qid, _writtenCtrl.text.trim()),
+              child: const Text('توجيه الضربة'),
             ),
           ] else
             ...List.generate(opts.length, (i) {
@@ -409,7 +482,8 @@ class _BossRaidScreenState extends State<BossRaidScreen> {
                 child: ElevatedButton(
                   onPressed: _busy ? null : () => _attack(qid, i),
                   style: ElevatedButton.styleFrom(
-                      minimumSize: const Size(double.infinity, 44)),
+                    minimumSize: const Size(double.infinity, 44),
+                  ),
                   child: Text(opts[i]),
                 ),
               );

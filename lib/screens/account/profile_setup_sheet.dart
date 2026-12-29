@@ -58,6 +58,7 @@ class UserAvatarBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
           child: Image.memory(
             bytes,
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
             width: size,
             height: size,
             fit: BoxFit.cover,
@@ -117,6 +118,7 @@ class ProfileSetupSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       isDismissible: !mandatory,
       enableDrag: !mandatory,
       backgroundColor: Colors.transparent,
@@ -168,10 +170,15 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
 
   Future<void> _pickPhoto() async {
     try {
-      final file = await _picker.pickImage(source: ImageSource.gallery);
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 768,
+        maxHeight: 768,
+      );
       if (file == null || !mounted) return;
       final raw = await file.readAsBytes();
-      final b64 = await compute(ImageHelper.compressChatImageBase64, raw);
+      final b64 = await compute(ImageHelper.compressAvatarBase64, raw);
+      if (!mounted) return;
       setState(() {
         _avatar = 'data:image/jpeg;base64,$b64';
       });
@@ -180,7 +187,15 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
     }
   }
 
+  String _phone(String value) => value
+      .trim()
+      .replaceAllMapped(
+        RegExp('[٠-٩۰-۹]'),
+        (m) => (m[0]!.codeUnitAt(0) % 16).toString(),
+      )
+      .replaceAll(RegExp(r'[\s()-]'), '');
   Future<void> _save() async {
+    if (_saving) return;
     final name = _nameCtrl.text.trim();
     if (name.length < 2) {
       setState(
@@ -197,8 +212,8 @@ class _ProfileSetupSheetState extends State<ProfileSetupSheet> {
         name: name,
         prov: _prov,
         avatar: _avatar,
-        sph: _studentPhone.text.trim(),
-        pph: _parentPhone.text.trim(),
+        sph: _phone(_studentPhone.text),
+        pph: _phone(_parentPhone.text),
       );
       if (mounted) {
         showAppToast(context, 'تم حفظ ملفك الشخصي بنجاح ✓');

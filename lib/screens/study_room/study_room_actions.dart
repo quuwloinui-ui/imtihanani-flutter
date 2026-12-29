@@ -8,8 +8,7 @@ extension _StudyRoomActions on StudyRoomState {
         if (_polling ||
             (_pollFailures > 0 &&
                 _pollTimer!.tick % (1 << _pollFailures) != 0) ||
-            WidgetsBinding.instance.lifecycleState ==
-                AppLifecycleState.paused) {
+            !appInForeground) {
           return;
         }
         _pollActiveRoom();

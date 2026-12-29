@@ -39,6 +39,7 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _clock.dispose();
     _writtenCtrl.dispose();
     super.dispose();
   }
@@ -60,28 +61,25 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
     }
   }
 
+  final _clock = ValueNotifier<int>(100000);
   final _elapsed = Stopwatch();
   void _startTicker() {
+    _clock.value = _timeLeftMs;
     _elapsed
       ..reset()
       ..start();
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (!mounted || _finished) return;
-      var justFinished = false;
-      setState(() {
-        _timeLeftMs = (_timeLeftMs - _elapsed.elapsedMilliseconds).clamp(
-          0,
-          9999999,
-        );
-        _elapsed.reset();
-        if (_timeLeftMs == 0) {
-          _finished = true;
-          _timer?.cancel();
-          justFinished = true;
-        }
-      });
-      if (justFinished) {
+      _timeLeftMs = (_timeLeftMs - _elapsed.elapsedMilliseconds).clamp(
+        0,
+        100000,
+      );
+      _elapsed.reset();
+      _clock.value = _timeLeftMs;
+      if (_timeLeftMs == 0) {
+        setState(() => _finished = true);
+        _timer?.cancel();
         _loadLeaderboard();
       }
     });
@@ -116,6 +114,10 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
     final sid = _sessionId;
     final q = _question;
     if (sid == null || q == null || _busy || _finished) return;
+    if (ans is String && ans.trim().isEmpty) {
+      showAppToast(context, 'اكتب إجابتك أولاً');
+      return;
+    }
     setState(() => _busy = true);
     try {
       final res = await QuizRepository.instance.answerBlitz(
@@ -130,7 +132,9 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
         _score = (res['score'] as num?)?.toInt() ?? _score;
         _streak = (res['streak'] as num?)?.toInt() ?? 0;
         _elapsed.reset();
-        _timeLeftMs = (res['timeLeftMs'] as num?)?.toInt() ?? 0;
+        _timeLeftMs = ((res['timeLeftMs'] as num?)?.toInt() ?? _timeLeftMs)
+            .clamp(0, _timeLeftMs);
+        _clock.value = _timeLeftMs;
         _finished = fin;
         _question = res['nextQuestion'] as Map<String, dynamic>?;
         _busy = false;
@@ -142,7 +146,7 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
         final delta = (res['deltaPoints'] as num?)?.toInt() ?? 0;
         showAppToast(
           context,
-          delta > 0 ? '+5 نقاط! 🔥' : '-5 نقاط! ⏱️',
+          delta > 0 ? '+5 نقاط!' : '-5 نقاط!',
           isError: delta < 0,
         );
       }
@@ -156,17 +160,16 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.watch<ThemeProvider>().colors(context);
-    final secs = (_timeLeftMs / 1000).toStringAsFixed(1);
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: colors.bg,
         appBar: AppBar(
-          backgroundColor: colors.surface,
+          backgroundColor: colors.bg,
           elevation: 0,
           title: Text(
-            'تحدي الـ 100 ثانية ⚡',
+            'تحدي الـ 100 ثانية',
             style: TextStyle(
               color: colors.text,
               fontWeight: FontWeight.w800,
@@ -191,8 +194,8 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
                   children: [
                     Text(
                       _finished
-                          ? 'انتهى الوقت! نتيجتك: $_score نقطة 🏆'
-                          : 'البقاء للتركيز: 100 ثانية على الثوابت الوزارية',
+                          ? 'انتهى الوقت! نتيجتك: $_score نقطة'
+                          : 'اختبر تركيزك خلال 100 ثانية',
                       style: TextStyle(
                         color: colors.text,
                         fontWeight: FontWeight.w800,
@@ -233,7 +236,7 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
                       ),
                       icon: const Icon(Icons.flash_on_rounded),
                       label: Text(
-                        _finished ? 'جولة جديدة ⚡' : 'ابدأ الـ 100 ثانية ⚡',
+                        _finished ? 'جولة جديدة' : 'ابدأ الـ 100 ثانية',
                       ),
                     ),
                   ],
@@ -247,17 +250,21 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: colors.primary),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
-                    Text(
-                      '⏱️ $secs ث',
-                      style: TextStyle(
-                        color: _timeLeftMs < 15000
-                            ? colors.danger
-                            : colors.primary,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 22,
+                    ValueListenableBuilder<int>(
+                      valueListenable: _clock,
+                      builder: (context, ms, child) => Text(
+                        '⏱️ ${(ms / 1000).toStringAsFixed(1)} ث',
+                        style: TextStyle(
+                          color: ms < 15000 ? colors.danger : colors.primary,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 22,
+                        ),
                       ),
                     ),
                     Text(
@@ -269,7 +276,7 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
                       ),
                     ),
                     Text(
-                      '🔥 $_streak متتالية',
+                      '$_streak متتالية',
                       style: TextStyle(
                         color: colors.warning,
                         fontWeight: FontWeight.w800,
@@ -295,7 +302,7 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'أرقام العراق القياسية (100 ثانية) 🏅',
+                      'أرقام العراق القياسية (100 ثانية)',
                       style: TextStyle(
                         color: colors.text,
                         fontWeight: FontWeight.w800,
@@ -364,7 +371,7 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          if (type == 'written') ...[
+          if (type == 'written' || type == 'fill') ...[
             TextField(
               controller: _writtenCtrl,
               decoration: const InputDecoration(
@@ -374,7 +381,7 @@ class _Blitz100sScreenState extends State<Blitz100sScreen> {
             const SizedBox(height: 8),
             ElevatedButton(
               onPressed: _busy ? null : () => _answer(_writtenCtrl.text.trim()),
-              child: const Text('إرسال ⚡'),
+              child: const Text('إرسال'),
             ),
           ] else
             ...List.generate(opts.length, (i) {

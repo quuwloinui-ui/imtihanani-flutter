@@ -73,13 +73,13 @@ async function fget(env, col, id, fields) {
   return toDoc(await r.json());
 }
 /** جلب عدة مستندات بطلب واحد (:batchGet) لتفادي مشكلة N+1 */
-async function fbatchGet(env, col, ids, fields, strict=false) {
+async function fbatchGet(env, col, ids, fields, strict=false, batchSize=100) {
   const uniq = [...new Set((ids || []).filter(Boolean))];
   if (!uniq.length) return [];
   const t = await getToken(env);
   const out = [];
-  for (let i = 0; i < uniq.length; i += 100) {
-    const chunk = uniq.slice(i, i + 100);
+  for (let i = 0; i < uniq.length; i += batchSize) {
+    const chunk = uniq.slice(i, i + batchSize);
     const body = { documents: chunk.map((id) => "projects/" + t.project + "/databases/(default)/documents/" + col + "/" + eid(id)) };
     if (fields && fields.length) body.mask = { fieldPaths: fields };
     try {
@@ -92,6 +92,7 @@ async function fbatchGet(env, col, ids, fields, strict=false) {
         }
       }
     } catch (_) { /* non-fatal */ }
+    if (strict && batchSize > 100) throw Error("roster batch unavailable");
     for (let j = 0; j < chunk.length; j += 10) {
       const subChunk = chunk.slice(j, j + 10);
       const fallback = await Promise.all(subChunk.map((id) => strict ? fget(env,col,id,fields) : fget(env, col, id, fields).catch(() => null)));
@@ -208,4 +209,18 @@ async function versionedDoc(env,col,id) {
 async function discardPage(env,ref) {
   if (ref.startsWith("p/") && env.R2) await env.R2.delete(ref).catch(()=>{});
   if (ref.startsWith("f/")) await fdel(env,"pgi",ref.slice(2)).catch(()=>{});
+}
+
+// Only use the unbounded legacy query while a required index is being built.
+async function latestChallenges(env, fieldPath, code) {
+  const r = await F(env, "POST", ":runQuery", {structuredQuery:{
+    from:[{collectionId:"chl"}],
+    where:{fieldFilter:{field:{fieldPath},op:"EQUAL",value:enc(code)}},
+    orderBy:[{field:{fieldPath:"at"},direction:"DESCENDING"}], limit:30
+  }});
+  if (r.status === 400 && /FAILED_PRECONDITION|requires an index/i.test(await r.text())) {
+    return fq(env,"chl",[[fieldPath,code]]);
+  }
+  if (!r.ok) throw Error("challenge list " + r.status);
+  return (await r.json()).filter(row=>row.document).map(row=>toDoc(row.document));
 }

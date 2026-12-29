@@ -50,7 +50,13 @@ class MistakeItem {
 }
 
 class MistakeNotebookService {
-  static const String _storageKey = 'mistake_notebook_v1';
+  static String? _account;
+  static String get _storageKey => 'mistakes_v2_${_account ?? "guest"}';
+  static void bindAccount(String? code) {
+    _account = code;
+  }
+
+  static String get account => _account ?? 'guest';
 
   static List<MistakeItem> loadAll() {
     final raw = PrefsStorage.getString(_storageKey);
@@ -79,8 +85,12 @@ class MistakeNotebookService {
 
   static Future<void> _lock = Future.value();
 
-  static Future<T> _synchronized<T>(Future<T> Function() fn) {
-    final next = _lock.then((_) => fn());
+  static Future<void> _synchronized(Future<void> Function() fn) {
+    final owner = account;
+    final next = _lock.then((_) async {
+      await PrefsStorage.init();
+      if (account == owner) await fn();
+    });
     _lock = next.then((_) {}, onError: (_) {});
     return next;
   }
@@ -101,13 +111,12 @@ class MistakeNotebookService {
     required String modelAnswer,
     required String userAnswer,
   }) => _synchronized(() async {
-    await PrefsStorage.init();
     final qTrim = question.trim();
     if (qTrim.isEmpty) return;
     final items = loadAll();
-    final id = _stableId(qTrim);
+    final id = _stableId(jsonEncode([subject, chapter, qTrim]));
     final idx = items.indexWhere(
-      (e) => e.id == id || e.question.trim() == qTrim,
+      (e) => e.id == id && e.question.trim() == qTrim,
     );
     final now = DateTime.now().millisecondsSinceEpoch;
     final entry = MistakeItem(
@@ -128,17 +137,27 @@ class MistakeNotebookService {
     await _saveAll(items);
   });
 
-  static Future<void> recordCorrect(String question) => _synchronized(() async {
-    await PrefsStorage.init();
+  static Future<void> recordCorrect(
+    String question, {
+    String? subject,
+    String? chapter,
+  }) => _synchronized(() async {
     final qTrim = question.trim();
     final items = loadAll();
-    final idx = items.indexWhere((e) => e.question.trim() == qTrim);
+    final idx = items.indexWhere(
+      (e) =>
+          e.question.trim() == qTrim &&
+          (subject == null || subject == e.subject) &&
+          (chapter == null || chapter == e.chapter),
+    );
     if (idx < 0) return;
     final cur = items[idx];
     final nextStreak = cur.streak + 1;
     if (nextStreak >= 2) {
       items.removeAt(idx);
+      await _saveAll(items);
       await AchievementsService.incrementMetric('mistakes_cleared');
+      return;
     } else {
       items[idx] = MistakeItem(
         id: cur.id,
@@ -155,7 +174,6 @@ class MistakeNotebookService {
   });
 
   static Future<void> removeById(String id) => _synchronized(() async {
-    await PrefsStorage.init();
     final items = loadAll()..removeWhere((e) => e.id == id);
     await _saveAll(items);
   });

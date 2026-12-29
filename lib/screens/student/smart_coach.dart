@@ -1,3 +1,5 @@
+import 'daily_review.dart';
+import 'student_exam_detail_screen.dart';
 import '../ai/ai_assistant_screen.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -39,11 +41,13 @@ class StudyPlan {
       }
       // The most recent marked paper supersedes older weak questions.
       review.remove(name);
+      papers.remove(name);
       double lost = 0;
       for (final (i, q) in e.qs.indexed) {
         final score = i < s.scores.length ? s.scores[i] : null;
         if (score == null || q.max - score <= lost) continue;
         lost = q.max - score;
+        papers[name] = e;
         review[name] =
             'في «${e.title}» راجع السؤال ${q.n}. فقدت فيه ${lost.toStringAsFixed(1)} درجة.';
       }
@@ -57,6 +61,7 @@ class StudyPlan {
     subjects.sort((a, b) => a.mean.compareTo(b.mean));
   }
   final double target;
+  final papers = <String, ExamModel>{};
   final review = <String, String>{};
   final subjects = <SubjectProgress>[];
   int unknown = 0;
@@ -98,17 +103,17 @@ class _SmartCoachState extends State<SmartCoach> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) load();
+      if (mounted) load(reuse: true);
     });
   }
 
-  Future<void> load() async {
+  Future<void> load({bool reuse = false}) async {
     final auth = context.read<AuthProvider>();
     final radar = context.read<DreamRadarProvider>();
     final data = context.read<StudentExamsProvider>();
     await radar.ensureLoaded(auth.user?.code ?? 'guest');
     if (!mounted) return;
-    await data.load(auth);
+    await (reuse ? data.ensureRecent(auth) : data.load(auth));
     if (mounted && data.error == null) {
       radar.syncFromExams(data.exams, data.mine);
     }
@@ -226,6 +231,10 @@ class _SmartCoachState extends State<SmartCoach> {
                 ),
               ),
             ),
+            DailyReviewLink(
+              weak: plan.subjects.firstOrNull?.name,
+              onReturn: () => setState(() {}),
+            ),
             quickActions,
             const SizedBox(height: 10),
             ExpansionTile(
@@ -269,6 +278,21 @@ class _SmartCoachState extends State<SmartCoach> {
                             ),
                             if (plan.review[s.name] != null)
                               Text(plan.review[s.name]!),
+                            if (plan.papers[s.name] case final exam?)
+                              TextButton.icon(
+                                icon: const Icon(Icons.fact_check_outlined),
+                                label: const Text('راجع ورقتك المصحّحة'),
+                                onPressed: () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          StudentExamDetailScreen(exam: exam),
+                                    ),
+                                  );
+                                  if (mounted) await load();
+                                },
+                              ),
                             if (s.trend != null)
                               Text(
                                 'تغيّر آخر امتحان عن السابق ${s.trend! > 0 ? "+" : ""}${s.trend!.toStringAsFixed(1)} نقطة',

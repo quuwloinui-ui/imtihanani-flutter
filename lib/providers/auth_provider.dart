@@ -53,6 +53,8 @@ class AuthProvider extends ChangeNotifier {
     _timeOffsetMs = serverNowMs - DateTime.now().millisecondsSinceEpoch;
   }
 
+  // Boot must not wait for native notification permission or token retrieval.
+  // unbindUser clears its identity synchronously and checks the session on resume.
   Future<void> boot(ThemeProvider themeProvider) async {
     _booting = true;
     _bootError = null;
@@ -81,13 +83,13 @@ class AuthProvider extends ChangeNotifier {
       } else {
         _user = null;
         QuizRepository.instance.clearPreload();
-        await NotificationService.instance.unbindUser();
+        unawaited(NotificationService.instance.unbindUser());
       }
     } on ApiException catch (e) {
       if (e.statusCode == 401 || e.statusCode == 403) {
         _user = null;
         QuizRepository.instance.clearPreload();
-        await NotificationService.instance.unbindUser();
+        unawaited(NotificationService.instance.unbindUser());
       } else {
         _user = null;
         _bootError = e.message;
@@ -202,6 +204,7 @@ class AuthProvider extends ChangeNotifier {
     String? sph,
     String? pph,
   }) async {
+    final code = _user?.code;
     final res = await _repo.updateProfile(
       name: name,
       prov: prov,
@@ -209,22 +212,52 @@ class AuthProvider extends ChangeNotifier {
       sph: sph,
       pph: pph,
     );
-    if (res['user'] is Map) {
-      _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
-      _notify();
-      await NotificationService.instance.syncTopics(
-        _user!.role,
-        _user!.gids,
-        province: _user!.prov,
-      );
+    if (_disposed || code != _user?.code) throw StateError('تغير الحساب');
+    if (res['user'] is! Map) throw StateError('تعذّر تأكيد حفظ الملف الشخصي');
+    final updated = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+    if (updated.code.isEmpty ||
+        (code != null && updated.code.toLowerCase() != code.toLowerCase())) {
+      throw StateError('تعذّر مطابقة حساب الطالب');
     }
+    _user = updated;
+    _notify();
+    unawaited(
+      NotificationService.instance
+          .syncTopics(updated.role, updated.gids, province: updated.prov)
+          .catchError((Object e, StackTrace st) {
+            AppLog.error('profile.topics', e, st);
+          }),
+    );
   }
 
-  Future<void> refreshUser() async {
+  Future<void>? _refresh;
+  UserModel? _refreshOwner;
+
+  Future<void> refreshUser() {
+    final owner = _user;
+    if (_disposed || owner == null) return Future.value();
+    if (_refresh != null && identical(_refreshOwner, owner)) return _refresh!;
+    _refreshOwner = owner;
+    late final Future<void> request;
+    request = _refreshProfile(owner).whenComplete(() {
+      if (identical(request, _refresh)) {
+        _refresh = null;
+        _refreshOwner = null;
+      }
+    });
+    return _refresh = request;
+  }
+
+  Future<void> _refreshProfile(UserModel owner) async {
     try {
       final res = await _repo.boot();
+      if (_disposed || !identical(owner, _user)) return;
       if (res['user'] is Map) {
-        _user = UserModel.fromJson(Map<String, dynamic>.from(res['user']));
+        final fresh = UserModel.fromJson(
+          Map<String, dynamic>.from(res['user']),
+        );
+        if (fresh.code != owner.code || fresh.role != owner.role) return;
+        _user = fresh;
         if (res['now'] is num) {
           updateServerTime((res['now'] as num).toInt());
         }

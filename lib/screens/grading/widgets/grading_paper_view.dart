@@ -9,14 +9,17 @@ import '../../../widgets/status_tag.dart';
 import 'grading_paper_sections.dart';
 import 'grading_paper_view_data.dart';
 import 'grading_toolbar.dart';
+import '../grading_paper_controller.dart';
 
 class GradingPaperView extends StatelessWidget {
   const GradingPaperView({
     super.key,
+    required this.controller,
     required this.data,
     required this.callbacks,
   });
 
+  final GradingPaperController controller;
   final GradingPaperViewData data;
   final GradingPaperViewCallbacks callbacks;
 
@@ -30,10 +33,20 @@ class GradingPaperView extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: SubPageHeader(
-            title: '${canEdit ? "تصحيح: " : "ورقة: "}${data.name}'),
+          title: '${canEdit ? "تصحيح: " : "ورقة: "}${data.name}',
+        ),
         body: data.loading
             ? const Center(child: CircularProgressIndicator())
+            : controller.loadError
+            ? Center(
+                child: FilledButton.icon(
+                  onPressed: controller.loadPaper,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('إعادة تحميل الورقة'),
+                ),
+              )
             : ListView(
+                key: ValueKey(data.code),
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
                 children: [
                   if (data.submission.n > 0)
@@ -52,6 +65,14 @@ class GradingPaperView extends StatelessWidget {
                       onZoomChanged: callbacks.onZoomChanged,
                       onUndo: callbacks.onUndo,
                     ),
+                  if (canEdit && controller.redoStack.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: controller.redo,
+                      icon: const Icon(Icons.redo),
+                      label: const Text('إعادة التأشير'),
+                    ),
+                  if (controller.draftStatus.isNotEmpty)
+                    Text(controller.draftStatus, textAlign: TextAlign.center),
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(14),
@@ -61,7 +82,9 @@ class GradingPaperView extends StatelessWidget {
                             textDirection: TextDirection.ltr,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 2),
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: colors.primarySoft,
                                 borderRadius: BorderRadius.circular(7),
@@ -69,18 +92,25 @@ class GradingPaperView extends StatelessWidget {
                               child: Text(
                                 data.code.toUpperCase(),
                                 style: TextStyle(
-                                    color: colors.primary,
-                                    fontWeight: FontWeight.w700),
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                              child: Text(data.name,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700))),
-                          Text('${data.submission.n} صفحة',
-                              style: TextStyle(color: colors.muted)),
+                            child: Text(
+                              data.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${data.submission.n} صفحة',
+                            style: TextStyle(color: colors.muted),
+                          ),
                         ],
                       ),
                     ),
@@ -88,10 +118,16 @@ class GradingPaperView extends StatelessWidget {
                   if (data.exam.aimgs.isNotEmpty)
                     Card(
                       child: ExpansionTile(
-                        title: const Text(AppStrings.modelAnswer,
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                        childrenPadding:
-                            const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        title: const Text(
+                          AppStrings.modelAnswer,
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          12,
+                          0,
+                          12,
+                          12,
+                        ),
                         children: [
                           for (final image in data.exam.aimgs)
                             Padding(
@@ -109,15 +145,19 @@ class GradingPaperView extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Center(
-                          child: Text('لم يسلّم الطالب أي صفحة',
-                              style: TextStyle(color: colors.muted)),
+                          child: Text(
+                            'لم يسلّم الطالب أي صفحة',
+                            style: TextStyle(color: colors.muted),
+                          ),
                         ),
                       ),
                     )
                   else
-                    for (var index = 0;
-                        index < data.submission.pages.length;
-                        index++)
+                    for (
+                      var index = 0;
+                      index < data.submission.pages.length;
+                      index++
+                    )
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(10),
@@ -127,21 +167,27 @@ class GradingPaperView extends StatelessWidget {
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 5),
+                                      horizontal: 12,
+                                      vertical: 5,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: colors.bg,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(color: colors.border),
                                     ),
-                                    child: Text('صفحة ${index + 1}',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w700)),
+                                    child: Text(
+                                      'صفحة ${index + 1}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
                                   const Spacer(),
                                   if (data.submission.graded)
                                     Padding(
                                       padding: const EdgeInsetsDirectional.only(
-                                          end: 6),
+                                        end: 6,
+                                      ),
                                       child: StatusTag(
                                         'الدرجة ${Formatters.formatNum(data.submission.total)}',
                                         tone: TagTone.green,
@@ -149,17 +195,19 @@ class GradingPaperView extends StatelessWidget {
                                     ),
                                   ElevatedButton(
                                     onPressed: () => callbacks.onOpenFullscreen(
-                                        index, canEdit),
+                                      index,
+                                      canEdit,
+                                    ),
                                     style: ElevatedButton.styleFrom(
                                       minimumSize: const Size(0, 34),
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 12),
+                                        horizontal: 12,
+                                      ),
                                     ),
                                     child: Text(
-                                        canEdit
-                                            ? '🔍 تكبير وتصحيح'
-                                            : '🔍 تكبير',
-                                        style: const TextStyle(fontSize: 13)),
+                                      canEdit ? '🔍 تكبير وتصحيح' : '🔍 تكبير',
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -172,7 +220,7 @@ class GradingPaperView extends StatelessWidget {
                                 child: SizedBox(
                                   width:
                                       (MediaQuery.of(context).size.width - 56) *
-                                          data.zoom,
+                                      data.zoom,
                                   child: AnnotatedPageWidget(
                                     apiPath:
                                         'img?e=${data.exam.id}&c=${data.code}&i=${data.submission.pages[index].i}',
@@ -182,6 +230,11 @@ class GradingPaperView extends StatelessWidget {
                                     inkColor: data.inkColor,
                                     strokeWidth: data.strokeWidth,
                                     onPushUndo: callbacks.onPushUndo,
+                                    onStrokesChanged:
+                                        controller.notifyViewChanged,
+                                    initialBytes: index == 0
+                                        ? controller.firstPage
+                                        : null,
                                   ),
                                 ),
                               ),
@@ -242,14 +295,16 @@ class _ObjectionCard extends StatelessWidget {
             Row(
               children: [
                 const Expanded(
-                  child: Text('📩 طلب مراجعة من الطالب',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                  child: Text(
+                    '📩 طلب مراجعة من الطالب',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                  ),
                 ),
                 StatusTag(
                   objection.status == 'open' ? 'مفتوح' : 'تم الرد',
-                  tone:
-                      objection.status == 'open' ? TagTone.red : TagTone.green,
+                  tone: objection.status == 'open'
+                      ? TagTone.red
+                      : TagTone.green,
                 ),
               ],
             ),
@@ -280,11 +335,15 @@ class _ObjectionCard extends StatelessWidget {
                   child: const Text('إرسال الرد وإغلاق الطلب'),
                 ),
               ] else
-                Text('بانتظار رد المصحح.',
-                    style: TextStyle(color: colors.muted))
+                Text(
+                  'بانتظار رد المصحح.',
+                  style: TextStyle(color: colors.muted),
+                )
             else
-              Text('الرد: ${objection.reply}',
-                  style: TextStyle(color: colors.muted)),
+              Text(
+                'الرد: ${objection.reply}',
+                style: TextStyle(color: colors.muted),
+              ),
           ],
         ),
       ),

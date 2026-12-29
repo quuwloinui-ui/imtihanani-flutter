@@ -67,7 +67,7 @@
       snapshot = await versionedDoc(env,"sub",id);
       if (await fget(env,"dup",id+"__"+k)) {
         await discardPage(env,ref);
-        return J({ok:true,dup:true,n:keys(snapshot.value).size});
+        return keys(snapshot.value).has(k)?J({ok:true,dup:true,n:keys(snapshot.value).size}):bad("سبق حذف هذه الصورة أو استبدالها، اخترها من جديد",409);
       }
     }
     await discardPage(env,ref);
@@ -89,6 +89,8 @@
     if (s0 && s0.done) return bad("تم إنهاء التسليم مسبقاً", 403);
     const arr0 = (s0 && s0.pages) || [];
     if (i >= arr0.length) return bad("الصفحة غير موجودة", 404);
+    const expected=url.searchParams.get("expected");
+    if(expected&&String(arr0[i]).split("|")[3]!==expected)return bad("تغيّرت الصورة، حدّث الصفحة",409);
     const same = (x) => String(x).split("|");
     if (arr0.some((x) => (same(x)[3] || same(x)[0]) === k)) return J({ ok: true, dup: true });
     const buf = await req.arrayBuffer();

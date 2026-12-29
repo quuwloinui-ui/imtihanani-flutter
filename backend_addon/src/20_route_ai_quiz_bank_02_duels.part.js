@@ -87,8 +87,8 @@ if (p === "/api/challenge/create" && req.method === "POST") {
 if (p === "/api/challenges") {
   const challenges = await memo("chl:" + A.c, 15000, async () => {
     const [sent, recv] = await Promise.all([
-      fq(env, "chl", [["fromCode", A.c]]),
-      fq(env, "chl", [["toCode", A.c]]),
+      latestChallenges(env, "fromCode", A.c),
+      latestChallenges(env, "toCode", A.c),
     ]);
     const map = new Map();
     [...sent, ...recv].forEach((c) => map.set(c.id, c));
@@ -125,6 +125,7 @@ if (p === "/api/challenge/submit" && req.method === "POST") {
   if (["forfeited", "expired", "declined", "cancelled"].includes(ch.status)) {
     return J({ score: isFrom ? (ch.fromScore ?? 0) : (ch.toScore ?? 0), challenge: publicChallenge(ch), already: true, review: [] });
   }
+  if (ch.toCode === "RANDOM" || ch.status === "searching") return bad("انتظر اكتمال المطابقة أولاً",409);
   const alreadyDoneEarly = isFrom ? ch.fromScore != null : ch.toScore != null;
   if (ch.status && !["accepted", "matched", "searching", "completed", "ended"].includes(ch.status)) {
     return bad("التحدي غير متاح للتسليم", 409);
@@ -210,6 +211,7 @@ if (p === "/api/challenge/random" && req.method === "POST") {
     quiz = await fget(env, "qz", quizId);
     if (!quiz || !(await visibleQuizzes([quiz],A,env,fget,currentQuizUser)).length) return bad("المسابقة غير موجودة", 404);
     if (Date.now() < Number(quiz.start || 0)) return bad("لم تبدأ المسابقة بعد", 403);
+    if (quiz.ended || Date.now()>quizEndMs(quiz)) return bad("انتهت المسابقة",410);
   }
   const isCustomRandom = hasCustomQs || quizId.startsWith("custom");
   const lockKey = "rnd:" + (isCustomRandom ? "custom" : quizId);
@@ -243,12 +245,15 @@ if (p === "/api/challenge/random" && req.method === "POST") {
       if (sameCode(cand.fromCode, A.c)) continue;
       const expAt = cand.expiresAt ? Number(cand.expiresAt) : (cand.at ? Number(cand.at) + 5 * 60000 : Infinity);
       if (now > expAt) continue;
-      const fresh = await fget(env, "chl", cand.id).catch(() => null);
-      if (!fresh || fresh.toCode !== "RANDOM") continue;
+      const slot=await versionedDoc(env,"chl",cand.id);
+      const fresh=slot.value;
+      if (!fresh || fresh.toCode !== "RANDOM" || (fresh.status && fresh.status!=="searching") ||
+          sameCode(fresh.fromCode,A.c) || (fresh.expiresAt && Date.now()>Number(fresh.expiresAt))) continue;
       const mins = Math.max(3, Math.min(30, Number(fresh.mins) || 10));
       const roundEndsAt = now + mins * 60000;
       const updated = { ...fresh, toCode: A.c, toName: myName, toProv: myProv, status: "matched", startedAt: now, roundEndsAt };
-      await fupd(env, "chl", fresh.id, { toCode: A.c, toName: myName, toProv: myProv, status: "matched", startedAt: now, roundEndsAt });
+      // Workers do not share QLOCK. Only one can commit this invitation version.
+      if (!await slot.save(updated)) continue;
       bust("chl:" + fresh.fromCode);
       bust("chl:" + A.c);
       return J({ matched: true, challenge: publicChallenge(updated) });

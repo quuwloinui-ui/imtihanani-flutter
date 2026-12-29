@@ -11,9 +11,9 @@ class NotificationOptions extends StatefulWidget {
 }
 
 class _NotificationOptionsState extends State<NotificationOptions> {
-  bool busy = false;
+  final pending = <String, bool>{};
   Future<void> toggle(String type, bool value) async {
-    setState(() => busy = true);
+    setState(() => pending[type] = value);
     try {
       await NotificationService.instance.setCategory(
         widget.user.code,
@@ -36,7 +36,7 @@ class _NotificationOptionsState extends State<NotificationOptions> {
         );
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => pending.remove(type));
     }
   }
 
@@ -63,8 +63,12 @@ class _NotificationOptionsState extends State<NotificationOptions> {
       for (final e in NotificationService.categories.entries)
         SwitchListTile.adaptive(
           title: Text(e.value),
-          value: NotificationService.enabled(widget.user.code, e.key),
-          onChanged: busy ? null : (v) => toggle(e.key, v),
+          value:
+              pending[e.key] ??
+              NotificationService.enabled(widget.user.code, e.key),
+          onChanged: pending.containsKey(e.key)
+              ? null
+              : (v) => toggle(e.key, v),
         ),
     ],
   );

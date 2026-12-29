@@ -2,15 +2,43 @@
 // الباتل رويال الوزاري (معركة الـ 100 طالب الحية — إقصاء فوري + حرب المحافظات)
 // ============================================================================
 
+async function royaleSnapshot(env,id){
+  const current=id||(await _loadOrCreateActiveRoyale(env))?.id;
+  if(!current)return {value:null,save:async(_value)=>false};
+  return versionedDoc(env,"royale",current);
+}
+async function currentRoyaleRoom(env,id){
+  for(let i=0;i<4;i++){
+    const state=await versionedDoc(env,"royale",id);
+    const room=state.value;
+    if(!room || !advanceRoyaleRoom(room,Date.now()).changed || await state.save(room))return room;
+  }
+  return fget(env,"royale",id);
+}
 async function _loadOrCreateActiveRoyale(env) {
   const now = Date.now();
-  const list = await fq(env, "royale", []).catch(() => []);
-  list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-  let room = list.find((r) => r.status === "live" || r.status === "lobby") || list[0] || null;
+  // A single indexed query for current rooms, shared only while in flight.
+  // Check the most recent historical result only if no active room exists.
+  const active = await F(env,"POST",":runQuery",{structuredQuery:{
+    from:[{collectionId:"royale"}],
+    where:{fieldFilter:{field:{fieldPath:"status"},op:"IN",value:enc(["live","lobby"])}}
+  }});
+  if (!active.ok) throw Error("active royale " + active.status);
+  const list = (await active.json()).filter(row=>row.document).map(row=>toDoc(row.document));
+  let room = list.sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0))[0];
+  if (!room) {
+    const latest = await F(env,"POST",":runQuery",{structuredQuery:{
+      from:[{collectionId:"royale"}],
+      orderBy:[{field:{fieldPath:"createdAt"},direction:"DESCENDING"}],limit:1
+    }});
+    if(!latest.ok)throw Error("latest royale " + latest.status);
+    room = toDoc((await latest.json())[0]?.document);
+  }
   if (room) {
     const adv = advanceRoyaleRoom(room, now);
     if (adv.changed) {
-      await fset(env, "royale", room.id, room);
+      room=await currentRoyaleRoom(env,room.id);
+      if(!room)return null;
     }
     if (room.status === "lobby" || room.status === "live") {
       return room;
@@ -184,12 +212,14 @@ if (p === "/api/royale/create" && req.method === "POST") {
 if (p === "/api/royale/open" && req.method === "POST") {
   if (!MGR.includes(A.r)) return bad("الفتح للطلاب صلاحية المدير والقائد فقط", 403);
   const roomId = String(body.roomId || "").trim();
-  const room = roomId ? await fget(env, "royale", roomId).catch(() => null) : await _loadOrCreateActiveRoyale(env);
+  const state=await royaleSnapshot(env,roomId);
+  const room=state.value;
   if (!room) return bad("الغرفة غير موجودة", 404);
   const now = Date.now();
+  if(["live","finished"].includes(room.status))return bad("لا يمكن إعادة فتح معركة بدأت بالفعل",409);
   room.status = "lobby";
   room.startsAt = Number(body.startsAt) > now ? Number(body.startsAt) : now + Math.max(15, Number(body.startsInSecs) || 120) * 1000;
-  await fset(env, "royale", room.id, room);
+  if(!await state.save(room))return bad("تغيّرت الغرفة. حدّث الصفحة",409);
   try {
     await sendPushToTopic(
       env,
@@ -205,29 +235,33 @@ if (p === "/api/royale/open" && req.method === "POST") {
 if (p === "/api/royale/start-now" && req.method === "POST") {
   if (!MGR.includes(A.r)) return bad("بدء الجولة صلاحية المدير والقائد فقط", 403);
   const roomId = String(body.roomId || "").trim();
-  const room = roomId ? await fget(env, "royale", roomId).catch(() => null) : await _loadOrCreateActiveRoyale(env);
+  const state=await royaleSnapshot(env,roomId);
+  const room=state.value;
   if (!room) return bad("الغرفة غير موجودة", 404);
   if (!Array.isArray(room.qs) || room.qs.length === 0) return bad("يرجى اختيار أسئلة البطولة أولاً");
   const now = Date.now();
+  if(["live","finished"].includes(room.status))return bad("بدأت المعركة بالفعل",409);
   room.status = "live";
   room.startedAt = now;
   room.roundIndex = 0;
   room.roundEndsAt = now + royaleRoundDurationSecs(room.roundSecs, 0) * 1000;
-  await fset(env, "royale", room.id, room);
+  if(!await state.save(room))return bad("تغيّرت الغرفة. حدّث الصفحة",409);
   return J({ started: true, room: publicRoyaleView(room, A.c) });
 }
 
 if (p === "/api/royale/join" && req.method === "POST") {
   if (!ipRate("ryj|" + A.c, 15, 60000)) return bad("طلبات كثيرة، انتظر قليلاً", 429);
   const roomId = String(body.roomId || "").trim();
-  const lockKey = "ryj:" + (roomId || "active");
+  const lockKey = "ryj:" + (roomId || "active")+":"+A.c;
   if (QLOCK.has(lockKey)) return bad("حاول مرة أخرى بعد لحظات", 429);
   QLOCK.add(lockKey);
   try {
+    for(let attempt=0;attempt<5;attempt++){
     const now = Date.now();
-    const room = roomId ? await fget(env, "royale", roomId).catch(() => null) : await _loadOrCreateActiveRoyale(env);
+    const state=await royaleSnapshot(env,roomId);
+  const room=state.value;
     if (!room) return bad("الغرفة غير موجودة", 404);
-    advanceRoyaleRoom(room, now);
+    const advanced=advanceRoyaleRoom(room, now).changed;
 
     if (room.status === "draft") {
       return bad("البطولة مقفولة حالياً حتى يجهزها المدير ويفتحها للطلاب", 403);
@@ -235,7 +269,7 @@ if (p === "/api/royale/join" && req.method === "POST") {
     const players = Array.isArray(room.players) ? room.players : [];
     const existing = players.find((pl) => sameCode(pl.code, A.c));
     if (existing) {
-      await fset(env, "royale", room.id, room);
+      if(advanced && !await state.save(room))continue;
       return J({ joined: true, alreadyJoined: true, room: publicRoyaleView(room, A.c) });
     }
     if (room.status === "finished") return bad("انتهت هذه المعركة بالفعل", 409);
@@ -262,8 +296,10 @@ if (p === "/api/royale/join" && req.method === "POST") {
     });
     room.players = players;
     room.govScores = recomputeRoyaleGovScores(players);
-    await fset(env, "royale", room.id, room);
+    if(!await state.save(room))continue;
     return J({ joined: true, room: publicRoyaleView(room, A.c) });
+    }
+    return bad("ازدحام مؤقت، حاول مرة أخرى",409);
   } finally {
     QLOCK.delete(lockKey);
   }
@@ -277,21 +313,23 @@ if (p === "/api/royale/answer" && req.method === "POST") {
   if (!roomId) return bad("معرف الغرفة مطلوب");
   if (!Number.isInteger(roundIndex) || roundIndex < 0) return bad("رقم الجولة غير صالح");
 
-  const lockKey = "rya:" + roomId;
+  const lockKey = "rya:" + roomId+":"+A.c;
   if (QLOCK.has(lockKey)) return bad("حاول مرة أخرى بعد لحظة", 429);
   QLOCK.add(lockKey);
   try {
+    for(let attempt=0;attempt<5;attempt++){
     const now = Date.now();
-    const room = await fget(env, "royale", roomId).catch(() => null);
+    const state=await royaleSnapshot(env,roomId);
+    const room=state.value;
     if (!room) return bad("الغرفة غير موجودة", 404);
-    advanceRoyaleRoom(room, now);
+    const advanced=advanceRoyaleRoom(room, now).changed;
 
     if (room.status !== "live") {
-      await fset(env, "royale", room.id, room);
+      if(advanced && !await state.save(room))continue;
       return bad("المعركة ليست قيد التشغيل حالياً", 409);
     }
     if (roundIndex !== Number(room.roundIndex || 0)) {
-      await fset(env, "royale", room.id, room);
+      if(advanced && !await state.save(room))continue;
       return bad("انتهت هذه الجولة بالفعل", 409);
     }
 
@@ -306,6 +344,7 @@ if (p === "/api/royale/answer" && req.method === "POST") {
     const q = Array.isArray(room.qs) ? room.qs[roundIndex] : null;
     if (!q) return bad("السؤال غير موجود", 404);
 
+    if (!Number.isInteger(body.selectedIndex) || selectedIndex<0 || selectedIndex>=(q.opts?.length||0)) return bad("اختيار غير صالح");
     const isCorrect = Number.isInteger(selectedIndex) && selectedIndex === Number(q.ans);
     const totalMs = royaleRoundDurationSecs(room.roundSecs, roundIndex) * 1000;
     const remainingMs = Math.max(0, Number(room.roundEndsAt || now) - now);
@@ -323,7 +362,7 @@ if (p === "/api/royale/answer" && req.method === "POST") {
     }
 
     room.govScores = recomputeRoyaleGovScores(players);
-    await fset(env, "royale", room.id, room);
+    if(!await state.save(room))continue;
 
     await recordRound(env,A,1,+isCorrect,pointsEarned);
     return J({
@@ -336,6 +375,8 @@ if (p === "/api/royale/answer" && req.method === "POST") {
       message: isCorrect ? "إجابة صحيحة! تأهلت للجولة التالية 🔥" : "تم إقصاؤك في هذه الجولة — يمكنك البقاء كمشاهد!",
       room: publicRoyaleView(room, A.c),
     });
+    }
+    return bad("ازدحام مؤقت، حاول مرة أخرى",409);
   } finally {
     QLOCK.delete(lockKey);
   }
@@ -343,12 +384,8 @@ if (p === "/api/royale/answer" && req.method === "POST") {
 
 if (p === "/api/royale/status" && req.method === "GET") {
   const id = String(url.searchParams.get("id") || "").trim();
-  const room = id ? await fget(env, "royale", id).catch(() => null) : await _loadOrCreateActiveRoyale(env);
+  const room=await shareCurrentRead("royaleStatus:"+id,()=>id?currentRoyaleRoom(env,id):_loadOrCreateActiveRoyale(env));
   if (!room) return bad("الغرفة غير موجودة", 404);
-  const adv = advanceRoyaleRoom(room, Date.now());
-  if (adv.changed) {
-    await fset(env, "royale", room.id, room);
-  }
   return J({ room: publicRoyaleView(room, A.c) });
 }
 

@@ -123,6 +123,7 @@ const pub = (u) => {
   const st = subStatusOf(u, now);
   const endMs = Math.max(sEnd, tEnd, Number(u.exp || 0));
   return {
+    ...(u.role === "student" ? {examOverview: true} : {}),
     code: u.code || u.id, name: u.name, role: u.role, email: u.email || "",
     grd: u.grd || "", gid: sg(u)[0] || "", gids: sg(u),
     prov: u.prov || "", pph: u.pph || "", sph: u.sph || "",

@@ -75,11 +75,13 @@ if (p === "/api/raid/attack" && req.method === "POST") {
   const answer = body.answer;
   if (!raidId || !questionId) return bad("معرف الغارة والسؤال مطلوبان");
 
-  const lockKey = "rda:" + raidId;
+  const lockKey = "rda:" + raidId+":"+A.c;
   if (QLOCK.has(lockKey)) return bad("حاول مرة أخرى بعد لحظات", 429);
   QLOCK.add(lockKey);
   try {
-    const raid = await fget(env, "raid", raidId).catch(() => null);
+    for(let attempt=0;attempt<5;attempt++){
+    const state=await versionedDoc(env,"raid",raidId);
+    const raid=state.value;
     if (!raid) return bad("الغارة غير موجودة", 404);
     const now = Date.now();
     if (raid.bossHp <= 0 || raid.status === "defeated") {
@@ -87,7 +89,7 @@ if (p === "/api/raid/attack" && req.method === "POST") {
     }
     if (Number(raid.endsAt || 0) > 0 && now >= Number(raid.endsAt)) {
       raid.status = "expired";
-      await fset(env, "raid", raid.id, raid);
+      if(!await state.save(raid))continue;
       return bad("انتهى وقت هذه الغارة", 409);
     }
 
@@ -130,7 +132,8 @@ if (p === "/api/raid/attack" && req.method === "POST") {
     }
 
     raid.attackers = attackers;
-    await fset(env, "raid", raid.id, raid);
+    if(!repeat && !await state.save(raid))continue;
+    if(!repeat)bust("recent:raid");
     if(first)await recordRound(env,A,1,+grade.correct,damage);
     return J({
       correct: grade.correct,
@@ -141,6 +144,8 @@ if (p === "/api/raid/attack" && req.method === "POST") {
       exp: q.exp || "",
       raid: publicRaidView(raid, A.c),
     });
+    }
+    return bad("ازدحام مؤقت، حاول مرة أخرى",409);
   } finally {
     QLOCK.delete(lockKey);
   }
